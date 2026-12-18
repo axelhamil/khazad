@@ -4,6 +4,7 @@ import type { Session } from "@packages/pg/connection";
 import type { MeasuredQuery } from "@packages/pg/guard";
 import { runComparison } from "./commands/compare.ts";
 import { explainQuery } from "./commands/explain.ts";
+import type { SourceLocation } from "./domain/plan-analysis.ts";
 import { SETUP_SEED, type SetupScript } from "./infrastructure/measure.ts";
 import type { CandidateChange } from "./services/comparison.ts";
 import { MEASURE_OPTIONS, readSetups } from "./services/query-input.ts";
@@ -21,12 +22,14 @@ export interface QueryMeasurer {
 		context: CommandContext<Session>,
 		query: MeasuredQuery,
 		params: unknown[],
+		location?: SourceLocation,
 	): Promise<CommandOutput & { json: CommandResult<"explain"> }>;
 	compare(
 		context: CommandContext<Session>,
 		query: MeasuredQuery,
 		params: unknown[],
 		candidate: CandidateChange,
+		location?: SourceLocation,
 	): Promise<CommandOutput & { json: CommandResult<"compare"> }>;
 }
 

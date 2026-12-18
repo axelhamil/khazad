@@ -5,6 +5,7 @@ import { type ContractFinding, SARIF_LEVEL, toSarif } from "../sarif.ts";
 import vendoredSchema from "./sarif-schema-2.1.0.json" with { type: "json" };
 
 const TOOL = { name: "khazad", version: "0.0.0" } as const;
+const PATHS = { root: "/repo", cwd: "/repo" };
 
 const seqScan: ContractFinding = {
 	rule: "seq_scan_selective_filter",
@@ -34,7 +35,7 @@ beforeAll(() => {
 
 describe("toSarif", () => {
 	test("a finding with file and line becomes one result with startLine and the rule id", () => {
-		const log = toSarif([seqScan], TOOL);
+		const log = toSarif([seqScan], TOOL, PATHS);
 		const results = log.runs[0]?.results ?? [];
 
 		expect(results).toHaveLength(1);
@@ -45,15 +46,36 @@ describe("toSarif", () => {
 		expect(results[0]?.locations[0]?.physicalLocation.region.startLine).toBe(3);
 	});
 
+	test("uris are relative to %SRCROOT%, the root: a cwd relative or absolute file is rewritten, one outside is dropped", () => {
+		const log = toSarif(
+			[
+				{ ...seqScan, location: { file: "tenant.sql", line: 3 } },
+				{ rule: "n_plus_one", hint: "batch it", location: { file: "/repo/src/orders.repository.ts", line: 12 } },
+				{ rule: "stale_stats", hint: "outside", location: { file: "/elsewhere/q.sql", line: 1 } },
+				{ rule: "stale_stats", hint: "parent", location: { file: "../../q.sql", line: 1 } },
+			],
+			TOOL,
+			{ root: "/repo", cwd: "/repo/queries" },
+		);
+		const artifacts = log.runs[0].results.map((result) => result.locations[0].physicalLocation.artifactLocation);
+
+		expect(artifacts).toEqual([
+			{ uri: "queries/tenant.sql", uriBaseId: "%SRCROOT%" },
+			{ uri: "src/orders.repository.ts", uriBaseId: "%SRCROOT%" },
+		]);
+		expect(log.runs[0].originalUriBaseIds).toEqual({ "%SRCROOT%": { uri: "file:///repo/" } });
+		expect(validate(log)).toBe(true);
+	});
+
 	test("a finding without location is skipped and the log is valid with zero results", () => {
-		const log = toSarif([{ rule: "stale_stats", hint: "ANALYZE events" }], TOOL);
+		const log = toSarif([{ rule: "stale_stats", hint: "ANALYZE events" }], TOOL, PATHS);
 
 		expect(log.runs[0]?.results).toEqual([]);
 		expect(validate(log)).toBe(true);
 	});
 
 	test("log has version 2.1.0, one run, driver name khazad, rules unique by id", () => {
-		const log = toSarif([seqScan], TOOL);
+		const log = toSarif([seqScan], TOOL, PATHS);
 		const ids = log.runs[0]?.tool.driver.rules.map((rule) => rule.id) ?? [];
 
 		expect(log.version).toBe("2.1.0");
@@ -72,6 +94,7 @@ describe("toSarif", () => {
 				{ rule: "stale_stats", hint: "a", location: { file: "a.sql", line: 2 } },
 			],
 			TOOL,
+			PATHS,
 		);
 		const order = log.runs[0]?.results.map((result) => {
 			const physical = result.locations[0]?.physicalLocation;
@@ -95,7 +118,7 @@ describe("toSarif", () => {
 	});
 
 	test("output validates against the vendored SARIF 2.1.0 JSON schema", () => {
-		const valid = validate(toSarif([seqScan, { rule: "n_plus_one", hint: "batch it" }], TOOL));
+		const valid = validate(toSarif([seqScan, { rule: "n_plus_one", hint: "batch it" }], TOOL, PATHS));
 
 		expect(validate.errors ?? []).toEqual([]);
 		expect(valid).toBe(true);

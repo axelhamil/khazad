@@ -34,14 +34,17 @@ function metricsTable(measurement: Measurement): string {
 }
 
 /**
- * Node (with its path when nested) and `key=value` numbers of a finding, shared by every findings block.
+ * Node (with its path when nested, then `at file:line` when its source is known) and `key=value` numbers
+ * of a finding, shared by every findings block.
  */
 export function findingParts(finding: Finding): { where: string; numbers: string } {
 	const numbers = Object.entries(finding.numbers)
 		.map(([key, value]) => `${key}=${value}`)
 		.join(" ");
+	const node = finding.path ? `${finding.node} [${finding.path}]` : finding.node;
+	const at = finding.location ? ` at ${finding.location.file}:${finding.location.line}` : "";
 
-	return { where: finding.path ? `${finding.node} [${finding.path}]` : finding.node, numbers };
+	return { where: `${node}${at}`, numbers };
 }
 
 function findingsText(findings: Finding[]): string {

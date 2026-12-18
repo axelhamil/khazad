@@ -74,6 +74,7 @@ export interface InvestigatedStatement {
 	statistics: TableStatistics;
 	measurements: ScenarioMeasurement[];
 	findings: DossierFinding[];
+	location?: SourceLocation;
 }
 
 /** The investigate result: environment, then one entry per statement. */
@@ -164,6 +165,7 @@ export async function investigateStatement(
 		statistics: facts.statistics,
 		measurements: measured.map(scenarioMeasurement),
 		findings: findings(source, facts.tables, measured, position),
+		location: source.location,
 	};
 }
 

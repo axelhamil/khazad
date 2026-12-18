@@ -1,3 +1,5 @@
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 import { compareText } from "@packages/kit/values";
 import type { z } from "zod";
 import type { FindingSchema } from "./outputs.ts";
@@ -47,26 +49,51 @@ interface SarifResult {
 	ruleIndex: number;
 	level: SarifLevel;
 	message: { text: string };
-	locations: [{ physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } }];
+	locations: [
+		{
+			physicalLocation: { artifactLocation: { uri: string; uriBaseId: typeof SRCROOT }; region: { startLine: number } };
+		},
+	];
+}
+
+/**
+ * Where the finding files sit: `root` is the directory `%SRCROOT%` stands for (the git root, where code
+ * scanning resolves uris), `cwd` the directory a relative `location.file` is relative to. Both absolute.
+ */
+export interface SarifPaths {
+	root: string;
+	cwd: string;
 }
 
 /** A SARIF 2.1.0 log with one run: the shape `toSarif` writes, a subset of the OASIS schema. */
 export interface SarifLog {
 	$schema: string;
 	version: "2.1.0";
-	runs: [{ tool: { driver: { name: string; version: string; rules: SarifRule[] } }; results: SarifResult[] }];
+	runs: [
+		{
+			tool: { driver: { name: string; version: string; rules: SarifRule[] } };
+			originalUriBaseIds: Record<typeof SRCROOT, { uri: string }>;
+			results: SarifResult[];
+		},
+	];
 }
 
 const SARIF_SCHEMA_URI = "https://json.schemastore.org/sarif-2.1.0.json";
+const SRCROOT = "%SRCROOT%";
 
 /**
  * Builds the SARIF 2.1.0 log of a run's findings, for code scanning. Pure.
- * Contract: only findings with a `location` (file and line) become results, never a made up URI, so a
- * run without one is a valid log with zero results; the driver lists every rule id of `RULE_IDS`;
+ * Contract: only findings with a `location` (file and line) inside `paths.root` become results, their
+ * uri relative to `%SRCROOT%` (never absolute nor `../`, which code scanning drops), never a made up URI,
+ * so a run without one is a valid log with zero results; the driver lists every rule id of `RULE_IDS`;
  * results are sorted by uri, line, then rule id.
  */
-export function toSarif(findings: readonly ContractFinding[], tool: { name: "khazad"; version: string }): SarifLog {
-	const results = findings.flatMap(toResult).sort(compareResults);
+export function toSarif(
+	findings: readonly ContractFinding[],
+	tool: { name: "khazad"; version: string },
+	paths: SarifPaths,
+): SarifLog {
+	const results = findings.flatMap((finding) => toResult(finding, paths)).sort(compareResults);
 
 	return {
 		$schema: SARIF_SCHEMA_URI,
@@ -80,14 +107,31 @@ export function toSarif(findings: readonly ContractFinding[], tool: { name: "kha
 						rules: RULE_IDS.map((id) => ({ id, defaultConfiguration: { level: SARIF_LEVEL[id] } })),
 					},
 				},
+				originalUriBaseIds: { [SRCROOT]: { uri: rootUri(paths.root) } },
 				results,
 			},
 		],
 	};
 }
 
-function toResult(finding: ContractFinding): SarifResult[] {
-	if (!finding.location) return [];
+function rootUri(root: string): string {
+	const uri = pathToFileURL(root).href;
+
+	return uri.endsWith("/") ? uri : `${uri}/`;
+}
+
+function rootRelative(file: string, paths: SarifPaths): string | undefined {
+	const path = relative(paths.root, resolve(paths.cwd, file));
+
+	if (path === "" || path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path)) return undefined;
+
+	return encodeURI(path.replaceAll("\\", "/"));
+}
+
+function toResult(finding: ContractFinding, paths: SarifPaths): SarifResult[] {
+	const uri = finding.location ? rootRelative(finding.location.file, paths) : undefined;
+
+	if (!finding.location || uri === undefined) return [];
 
 	return [
 		{
@@ -98,7 +142,7 @@ function toResult(finding: ContractFinding): SarifResult[] {
 			locations: [
 				{
 					physicalLocation: {
-						artifactLocation: { uri: encodeURI(finding.location.file.replaceAll("\\", "/")) },
+						artifactLocation: { uri, uriBaseId: SRCROOT },
 						region: { startLine: finding.location.line },
 					},
 				},

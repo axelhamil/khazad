@@ -13,6 +13,11 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 - A table is carried as `schema.table` text, the format of a VERBOSE plan, so a schema whose name holds a dot is split at the wrong place and its candidates fail to build.
 - A column whose type has no btree operator class (`json`, `point`, `xml`) used by `=` yields a btree candidate that PostgreSQL refuses: `advise-index` fails with the server error (exit 4). Rare in filters; leave that query out or index an expression of a supported type.
 
+## Drizzle call sites
+
+- The call site is the line where the `db` chain starts (`db.select()`, `db.query.x.findMany()`), not the line of the `await`: a builder made in a helper and awaited elsewhere points at the helper. Bun's stack inside the Drizzle logger stops at `QueryPromise.then`, so the start of the chain is the last line khazad can read.
+- A statement sent through `db.$client`, or built by a `db` the snippet makes itself, has no call site (no `location`, left out of `--sarif`). Build mode never has one: nothing runs.
+
 ## Health commands
 
 - `probe` and `audit` read catalogs under `--lock-timeout` (2 s by default). Concurrent DDL holding a lock on a table they read makes them fail with SQLSTATE 55P03 (exit 4) instead of waiting; rerun once the DDL ends.

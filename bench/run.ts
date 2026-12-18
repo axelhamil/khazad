@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { join } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { type Envelope, parseEnvelope } from "@packages/contract/envelope";
 import { EXIT, type ExitCode } from "@packages/contract/exit-codes";
@@ -13,8 +13,11 @@ import { DEFECTS, type Defect } from "./defects.ts";
 import { loadEvalDatabase } from "./eval-database.ts";
 import { type AdvisorWinner, type DefectResult, score } from "./score.ts";
 
-const CLI = join(import.meta.dir, "..", "apps", "cli", "src", "main.ts");
+const ROOT = join(import.meta.dir, "..");
+const CLI = join(ROOT, "apps", "cli", "src", "main.ts");
 const CONTAINER = "khazad-eval-pg18";
+
+type Finding = ReturnType<typeof FindingSchema.parse>;
 
 /**
  * Runs one defect through the khazad binary, as a user would, with `--url` and `--json`, and judges
@@ -22,6 +25,7 @@ const CONTAINER = "khazad-eval-pg18";
  */
 export async function runDefect(defect: Defect, url: string): Promise<DefectResult> {
 	const run = Bun.spawn(["bun", CLI, defect.command, ...defect.args, "--url", url, "--json"], {
+		cwd: ROOT,
 		stdout: "pipe",
 		stderr: "pipe",
 	});
@@ -39,13 +43,15 @@ export async function runDefect(defect: Defect, url: string): Promise<DefectResu
 }
 
 /**
- * Judges one run on rule ids, audit sections and verdicts only, never timings or buffer counts:
- * it passes when khazad exited `0` with a valid success envelope that meets every expectation.
+ * Judges one run on rule ids, finding locations, audit sections and verdicts only, never timings or
+ * buffer counts: it passes when khazad exited `0` with a valid success envelope that meets every
+ * expectation. A location is resolved from the repo root, the working directory of `runDefect`.
  */
 export function judge(defect: Defect, exitCode: number, stdout: string): DefectResult {
 	const envelope = readEnvelope(stdout);
 	const result = envelope?.ok === true ? envelope.result : undefined;
-	const found = rulesIn(result);
+	const findings = findingsIn(result);
+	const found = [...new Set(findings.map((finding) => finding.rule))].sort();
 	const verdict = verdictIn(result);
 	const winner = winnerIn(result);
 	const reasons = [
@@ -53,6 +59,7 @@ export function judge(defect: Defect, exitCode: number, stdout: string): DefectR
 		...envelopeReasons(envelope),
 		...(result === undefined ? [] : expectationReasons(defect, result, found, verdict)),
 		...(result === undefined ? [] : advisorReasons(defect, result, winner)),
+		...(result === undefined ? [] : locationReasons(defect, findings)),
 	];
 
 	return { id: defect.id, found, verdict, winner, exitCode, pass: reasons.length === 0, reasons };
@@ -127,15 +134,31 @@ function advisorReasons(defect: Defect, result: unknown, winner: AdvisorWinner |
 	];
 }
 
-/** Every rule id under a `findings` array of the result, sorted and unique. */
-function rulesIn(value: unknown): RuleId[] {
-	const rules = new Set<RuleId>();
+function locationReasons(defect: Defect, findings: Finding[]): string[] {
+	const expected = defect.expect.location;
+
+	if (!expected) return [];
+
+	const located = findings.some(
+		(finding) =>
+			finding.rule === expected.rule &&
+			finding.location !== undefined &&
+			resolve(ROOT, finding.location.file) === expected.file &&
+			finding.location.line === expected.line,
+	);
+
+	return located ? [] : [`no ${expected.rule} finding at ${relative(ROOT, expected.file)}:${expected.line}`];
+}
+
+/** Every finding under a `findings` array of the result. */
+function findingsIn(value: unknown): Finding[] {
+	const findings: Finding[] = [];
 	const visit = (node: unknown, key?: string): void => {
 		if (Array.isArray(node)) {
 			for (const item of node) {
 				const finding = key === "findings" ? FindingSchema.safeParse(item) : undefined;
 
-				if (finding?.success) rules.add(finding.data.rule);
+				if (finding?.success) findings.push(finding.data);
 				else visit(item);
 			}
 
@@ -147,7 +170,7 @@ function rulesIn(value: unknown): RuleId[] {
 
 	visit(value);
 
-	return [...rules].sort();
+	return findings;
 }
 
 function winnerIn(result: unknown): AdvisorWinner | undefined {

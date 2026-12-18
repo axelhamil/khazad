@@ -18,7 +18,8 @@ const EVAL_DRIZZLE_SCHEMA = ["--repo", EVAL_DRIZZLE_APP, "--schema", join(EVAL_D
  * One planted defect or control: the khazad command and its arguments, without `--url` and `--json`
  * that the runner adds (paths are absolute, the working directory does not matter), and what the run
  * must show: rule ids present or absent, a non-empty audit section, a compare verdict, an advisor winner
- * whose key columns are exactly `winnerColumns` and whose verdict is `keep`, or no advisor winner (`noWinner`).
+ * whose key columns are exactly `winnerColumns` and whose verdict is `keep`, or no advisor winner (`noWinner`),
+ * or a finding of `location.rule` at `location.file` (absolute) and `location.line`.
  */
 export interface Defect {
 	id: string;
@@ -31,6 +32,7 @@ export interface Defect {
 		verdict?: CommandResult<"compare">["verdict"]["decision"];
 		winnerColumns?: string[];
 		noWinner?: boolean;
+		location?: { rule: RuleId; file: string; line: number };
 	};
 }
 
@@ -80,7 +82,11 @@ export const DEFECTS: readonly Defect[] = [
 		id: "n-plus-one",
 		command: "investigate",
 		args: ["--drizzle", defectFile("n-plus-one.ts"), "--repo", EVAL_DRIZZLE_APP, "--run"],
-		expect: { rules: ["n_plus_one"], absentRules: ["stale_stats"] },
+		expect: {
+			rules: ["n_plus_one"],
+			absentRules: ["stale_stats"],
+			location: { rule: "n_plus_one", file: join(EVAL_DRIZZLE_APP, "src", "orders.repository.ts"), line: 12 },
+		},
 	},
 	{
 		id: "deep-offset",

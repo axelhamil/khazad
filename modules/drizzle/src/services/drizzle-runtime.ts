@@ -4,12 +4,14 @@ import { KhazadError, UsageError } from "@packages/kit/errors";
 import { isObject, type JsonObject, str } from "@packages/kit/values";
 import { bunSqlOptions, extendedOnly, runStatements } from "@packages/pg/connection";
 import { SQL } from "bun";
+import type { CallSite } from "../domain/call-site.ts";
 
 export type DrizzleDriver = "node-postgres" | "postgres-js" | "bun-sql";
 
 export interface CapturedQuery {
 	sql: string;
 	params: unknown[];
+	location?: CallSite;
 }
 
 export interface RepoDrizzle {

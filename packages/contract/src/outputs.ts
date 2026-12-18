@@ -117,6 +117,9 @@ const HotTableRowSchema = z
 	.strictObject({ table_name: z.string(), updates: z.number(), hot_ratio: z.number() })
 	.meta({ id: "HotTableRow" });
 
+/** Where a query sits in the code: the file (as given, or relative to the working directory) and its 1-based line. */
+const LocationSchema = z.strictObject({ file: z.string(), line: z.number().int() }).meta({ id: "Location" });
+
 const StatementRowSchema = z
 	.strictObject({
 		calls: z.number(),
@@ -128,6 +131,7 @@ const StatementRowSchema = z
 		shared_read: z.number(),
 		temp_blocks: z.number(),
 		query: z.string().nullable(),
+		tags: z.record(z.string(), z.string()).optional(),
 	})
 	.meta({ id: "StatementRow" });
 
@@ -162,7 +166,7 @@ export const FindingSchema = z
 		buffers: z.number(),
 		numbers: z.record(z.string(), z.number()),
 		hint: z.string(),
-		location: z.strictObject({ file: z.string(), line: z.number().int() }).optional(),
+		location: LocationSchema.optional(),
 	})
 	.meta({ id: "Finding" });
 
@@ -287,7 +291,7 @@ const DrizzleInfoSchema = z
 	.meta({ id: "DrizzleInfo" });
 
 const QueryGroupSchema = z
-	.object({ sql: z.string(), count: z.number(), params: z.array(z.unknown()) })
+	.object({ sql: z.string(), count: z.number(), params: z.array(z.unknown()), location: LocationSchema.optional() })
 	.meta({ id: "QueryGroup" });
 
 const MeasuredStatementSchema = z.union([
@@ -445,6 +449,7 @@ const InvestigatedStatementSchema = z.strictObject({
 		}),
 	),
 	findings: z.array(FindingSchema.extend({ scenario: z.string() })),
+	location: LocationSchema.optional(),
 });
 
 const InvestigateOutputSchema = z.strictObject({

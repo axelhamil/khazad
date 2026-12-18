@@ -15,6 +15,8 @@ import {
 import { assertLocalDatabase, assertSafeSql } from "@packages/pg/guard";
 import { resolveDatabaseUrl } from "@packages/pg/url";
 import type { QueryMeasurer } from "../application/ports/query-measurer.port.ts";
+import type { CallSite } from "../domain/call-site.ts";
+import { callSiteTracker } from "./call-sites.ts";
 import {
 	type CapturedQuery,
 	importUserFile,
@@ -63,13 +65,17 @@ export interface Captured {
 	after?: CapturedQuery;
 }
 
-function capturingLogger(sink: CapturedQuery[], internal: { active: boolean }) {
+function capturingLogger(
+	sink: CapturedQuery[],
+	internal: { active: boolean },
+	callSite: () => CallSite | undefined = () => undefined,
+) {
 	return {
 		logQuery: (query: string, params: unknown[]) => {
 			if (internal.active) return;
 
 			assertSafeSql(query, `the snippet sent "${truncate(query, 40)}" (use db.transaction, it becomes a savepoint)`);
-			sink.push({ sql: query, params: [...params] });
+			sink.push({ sql: query, params: [...params], location: callSite() });
 		},
 	};
 }
@@ -163,11 +169,13 @@ async function runMode(
 
 		for (const setup of setups) await runSetup(connection, setup);
 
-		const db = repo.drizzle({
+		const sites = callSiteTracker(context.cwd);
+		const drizzle = repo.drizzle({
 			client: connection.client,
 			schema,
-			logger: capturingLogger(queries, internal),
+			logger: capturingLogger(queries, internal, sites.current),
 		});
+		const db = isObject(drizzle) ? sites.track(drizzle) : drizzle;
 
 		installSavepointTransactions(db, repo, internal);
 		await snippet({
