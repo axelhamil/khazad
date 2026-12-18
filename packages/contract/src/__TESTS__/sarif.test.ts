@@ -129,6 +129,7 @@ describe("toSarif", () => {
 			"where_may_be_undefined",
 			"write_without_where",
 			"mass_assignment",
+			"rls_disabled",
 			"index_not_concurrent",
 			"add_column_rewrite",
 			"column_type_rewrite",

@@ -10,6 +10,8 @@ Tenant isolation written as policies protects nothing when the role that runs th
 
 Listed under Security by `khazad audit --security` when an app role is given. Scope `environment`: an environment fact: local roles rarely match prod, check the prod role by hand.
 
+`khazad migrations lint` flags a migration's `ALTER | CREATE ROLE | USER ... BYPASSRLS` at its `file:line`, for any role: the node is the role.
+
 ## How to fix
 
 ```sql
@@ -25,6 +27,8 @@ Keep `BYPASSRLS` for admin and migration roles only.
 ## Threshold
 
 Fires when `pg_roles.rolbypassrls` is true for the app role.
+
+In a migration: `BYPASSRLS` among the options of `ALTER ROLE`, `ALTER USER`, `CREATE ROLE` or `CREATE USER`.
 
 ## Sources
 

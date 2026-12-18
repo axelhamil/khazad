@@ -19,7 +19,7 @@ export function lintMigrations({ dir, cwd, pgVersion }: MigrationsLintInput): Mi
 function contractFinding(finding: MigrationFinding): MigrationsLint["findings"][number] {
 	return {
 		rule: finding.rule,
-		node: finding.kind,
+		node: finding.node,
 		path: "",
 		costMs: 0,
 		buffers: 0,

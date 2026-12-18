@@ -10,6 +10,8 @@ A role that can create in a schema on the search_path can plant a function or op
 
 Listed under Security by `khazad audit --security`; one finding per schema. Scope `environment`: the default depends on the server version and on how the database was created.
 
+`khazad migrations lint` flags the `GRANT CREATE` (or `ALL`) `ON SCHEMA ... TO PUBLIC` of a migration at its `file:line`.
+
 ## How to fix
 
 ```sql
@@ -25,6 +27,8 @@ Grant `CREATE` only to the migration role.
 ## Threshold
 
 Fires when the schema ACL (or its default) has `CREATE` for grantee `PUBLIC`; system schemas (`pg_*`, `information_schema`) excluded.
+
+In a migration: a `GRANT` of `CREATE` or `ALL` on a schema whose grantees include `PUBLIC`; `USAGE` alone is not flagged.
 
 ## Sources
 

@@ -20,7 +20,8 @@ function parseVersion(value: string): number {
 export const migrationsCommand: Command<unknown> = {
 	name: "migrations",
 	usage: `migrations lint [dir] [--pg-version ${PG_VERSIONS.oldest}..${PG_VERSIONS.newest}]`,
-	summary: "lint drizzle-kit SQL migrations for locks that block reads or writes while a table is read or rewritten",
+	summary:
+		"lint drizzle-kit SQL migrations for locks that block reads or writes while a table is read or rewritten, and for security regressions",
 	options: { "pg-version": { type: "string", default: "18" }, migrations: { type: "string" } },
 	help: [
 		"  dir              drizzle-kit out directory, read in meta/_journal.json order, else <name>.sql and",
@@ -30,6 +31,10 @@ export const migrationsCommand: Command<unknown> = {
 		"  flagged          a change that reads or rewrites an existing table under a lock that blocks writes; a table",
 		"                   created earlier in the same file is empty and never flagged; column types and validated",
 		"                   CHECK (col IS NOT NULL) constraints carry over from the earlier migrations",
+		"  security         RLS disabled or no longer forced, a policy dropped and not created again in the same file,",
+		"                   grants to PUBLIC (tables, sequences, CREATE on a schema, default privileges), SECURITY DEFINER",
+		"                   without SET search_path, CREATE EXTENSION dblink, postgres_fdw or file_fdw, a role given",
+		"                   SUPERUSER or BYPASSRLS; flagged on any table, new or not",
 		"  fix              each finding lists safer SQL; drizzle-kit migrate runs pending migrations in one transaction,",
 		"                   so a CONCURRENTLY step runs as its own step outside it",
 		"  no database: nothing is measured or opened",

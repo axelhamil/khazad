@@ -114,7 +114,17 @@ khazad explain --setup fixtures/seed-orders.sql \
 
 Point `DATABASE_URL` (or `--url`) at your own local database to work on real data. Without it, khazad reads `.env` then `.env.example` up to the git root. PostgreSQL 13 to 19 is supported; `CREATE EXTENSION hypopg` enables the fast hypothetical index pass.
 
-No database is needed to lint migrations: `khazad migrations lint apps/api/drizzle` (or `drizzle.migrations` in the config) reports, per migration statement, the lock it takes, whether it rewrites the table and the safer SQL, as findings that reach `--fail-on` and `--sarif`.
+No database is needed to lint migrations: `khazad migrations lint apps/api/drizzle` (or `drizzle.migrations` in the config) reports, per migration statement, the lock it takes, whether it rewrites the table and the safer SQL, as findings that reach `--fail-on` and `--sarif`. The same pass flags security regressions at their `file:line`: RLS disabled or no longer forced, a policy dropped and not created again, grants to `PUBLIC`, `SECURITY DEFINER` without `SET search_path`, an extension that reaches outside (`dblink`, `postgres_fdw`, `file_fdw`) and a role given `SUPERUSER` or `BYPASSRLS`:
+
+```
+$ khazad migrations lint fixtures/eval/migrations/sec-rls-disabled --fail-on any
+...
+## findings
+rls_disabled  fixtures/eval/migrations/sec-rls-disabled/0001_drop_rls.sql:1
+  documents: its policies stop applying, every role that can read it sees every row: keep RLS enabled
+$ echo $?
+1
+```
 
 ## Project config
 
@@ -219,7 +229,7 @@ A Prisma repo (6.16 or later, with the `@prisma/adapter-pg` driver adapter) gets
 | `khazad drizzle` | The SQL a Drizzle snippet emits, then explain or compare it; `--run --scale-setup` runs it at two data sizes and flags the N+1 whose query count grows with the data |
 | `khazad drizzle-env` | Drizzle facts of a package: versions, driver, config, capabilities |
 | `khazad drizzle-ddl` | The migration SQL the repo's own drizzle-kit generates between two schema states |
-| `khazad migrations lint [dir]` | Lint drizzle-kit SQL migrations: lock, rewrite and full read of each change from a lock table traced on PostgreSQL 13 to 19, safer SQL for each finding, no database |
+| `khazad migrations lint [dir]` | Lint drizzle-kit SQL migrations: lock, rewrite and full read of each change from a lock table traced on PostgreSQL 13 to 19, safer SQL for each finding, and security regressions (RLS disabled, policy dropped, `PUBLIC` grants, `SECURITY DEFINER` without `search_path`, outside reaching extensions, `SUPERUSER` or `BYPASSRLS` roles), no database |
 | `khazad security --repo DIR` | Drizzle injection routes in the code (`sql.raw`, `sql.identifier` of a variable, `execute` of a built string, concatenated SQL), footguns (a where that can vanish, update or delete with no where, request body written as is, unescaped LIKE input, uncapped limit) and drizzle-orm CVEs, plus with `--tenant-column` queries on a tenant table that filter on no tenant column, each at its file:line, no database |
 | `khazad prisma` | The SQL a Prisma snippet sends through the repo's client, then explain or compare it |
 | `khazad prisma-env` | Prisma facts of a package: versions, schema, generator, adapter, migrations |

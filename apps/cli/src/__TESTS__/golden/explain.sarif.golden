@@ -502,6 +502,32 @@
   }
   },
   {
+  "id": "rls_disabled",
+  "defaultConfiguration": {
+  "level": "error"
+  },
+  "properties": {
+  "security-severity": "8.0",
+  "tags": [
+  "security",
+  "external/cwe/cwe-863"
+  ]
+  }
+  },
+  {
+  "id": "policy_dropped",
+  "defaultConfiguration": {
+  "level": "warning"
+  },
+  "properties": {
+  "security-severity": "6.5",
+  "tags": [
+  "security",
+  "external/cwe/cwe-863"
+  ]
+  }
+  },
+  {
   "id": "index_not_concurrent",
   "defaultConfiguration": {
   "level": "error"

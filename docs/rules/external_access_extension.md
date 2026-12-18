@@ -10,6 +10,8 @@ An extension or language in the database reaches outside it: other servers, the 
 
 Listed under Security by `khazad audit --security`; one finding per extension or language. Scope `schema`: `CREATE EXTENSION` comes from a migration.
 
+`khazad migrations lint` flags the `CREATE EXTENSION` of one of these extensions in a migration, at its `file:line`.
+
 ## How to fix
 
 Drop what the app does not use, and grant its functions to the roles that need them only:
@@ -25,6 +27,8 @@ DROP EXTENSION dblink;
 ## Threshold
 
 Fires on `dblink`, `postgres_fdw`, `file_fdw` in `pg_extension` and on any procedural language with `lanpltrusted` off.
+
+In a migration: `CREATE EXTENSION` of `dblink`, `postgres_fdw` or `file_fdw`, the list `audit --security` uses (`EXTERNAL_ACCESS_EXTENSIONS`).
 
 ## Sources
 

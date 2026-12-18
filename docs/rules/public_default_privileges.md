@@ -10,6 +10,8 @@ An `ALTER DEFAULT PRIVILEGES ... TO PUBLIC` opens each table the role creates la
 
 Listed under Security by `khazad audit --security`; the finding names the creating role, the object kind and the schema. Scope `schema`: it comes from a migration.
 
+`khazad migrations lint` flags the `ALTER DEFAULT PRIVILEGES ... GRANT ... ON TABLES | SEQUENCES TO PUBLIC` of a migration at its `file:line`.
+
 ## How to fix
 
 ```sql
@@ -24,6 +26,8 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO app;
 ## Threshold
 
 Fires on `pg_default_acl` entries for tables and sequences with grantee `PUBLIC`. Functions and types are left out: `EXECUTE` and `USAGE` to `PUBLIC` are their built in defaults.
+
+In a migration: `ALTER DEFAULT PRIVILEGES` granting on tables or sequences to `PUBLIC`.
 
 ## Sources
 

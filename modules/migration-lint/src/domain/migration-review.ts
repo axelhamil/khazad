@@ -2,6 +2,7 @@ import type { RuleId } from "@packages/contract/rule-ids";
 import { isBinaryCoercible, normalizeType } from "./column-type.ts";
 import { type ChangeKind, type LockEntry, type LockMode, lockEntry } from "./lock-table.ts";
 import { saferRewrite } from "./safer-rewrite.ts";
+import { reviewSecurity } from "./security-review.ts";
 import { type Action, type ColumnDef, parseStatements, type Statement, type TableRef } from "./statement.ts";
 
 export interface MigrationSource {
@@ -23,7 +24,7 @@ interface ReviewedChange {
 
 export interface MigrationFinding {
 	rule: RuleId;
-	kind: ChangeKind;
+	node: string;
 	hint: string;
 	file: string;
 	line: number;
@@ -53,12 +54,31 @@ const ADVICE: Partial<Record<RuleId, string>> = {
 
 export function reviewMigrations(sources: readonly MigrationSource[], version: number): MigrationReview {
 	const memory: SchemaMemory = { columnTypes: new Map(), pendingChecks: new Map(), checkedColumns: new Set() };
-	const reviews = sources.map((source) => ({ file: source.file, changes: reviewFile(source, memory, version) }));
+	const reviews = sources.map((source) => {
+		const statements = parseStatements(source.sql);
+
+		return {
+			file: source.file,
+			changes: reviewFile(source.file, statements, memory, version),
+			security: reviewSecurity(statements).map((flag) => ({ ...flag, file: source.file })),
+		};
+	});
 
 	return {
 		migrations: reviews.map(({ file, changes }) => ({ file, changes: changes.map(({ change }) => change) })),
-		findings: reviews.flatMap(({ changes }) => changes.flatMap(({ finding }) => finding ?? [])),
+		findings: reviews.flatMap(fileFindings),
 	};
+}
+
+interface FileReview {
+	changes: Reviewed[];
+	security: MigrationFinding[];
+}
+
+function fileFindings({ changes, security }: FileReview): MigrationFinding[] {
+	const locks = changes.flatMap(({ finding }) => finding ?? []);
+
+	return [...locks, ...security].sort((left, right) => left.line - right.line);
 }
 
 interface Reviewed {
@@ -66,16 +86,16 @@ interface Reviewed {
 	finding?: MigrationFinding;
 }
 
-function reviewFile(source: MigrationSource, memory: SchemaMemory, version: number): Reviewed[] {
+function reviewFile(file: string, statements: Statement[], memory: SchemaMemory, version: number): Reviewed[] {
 	const created = new Set<string>();
 
-	return parseStatements(source.sql).flatMap((statement) =>
+	return statements.flatMap((statement) =>
 		statement.actions.map((action) => {
 			const kind = classify(action, statement.table, memory);
 
 			remember(action, statement.table, memory, created);
 
-			return review({ file: source.file, statement, action, kind, created, version });
+			return review({ file, statement, action, kind, created, version });
 		}),
 	);
 }
@@ -110,7 +130,7 @@ function review({ file, statement, action, kind, created, version }: ReviewInput
 
 	return {
 		change: { ...change, fix: saferRewrite(action, table) },
-		finding: { rule, kind, hint: hintOf(entry, table.name, rule), file, line: statement.line },
+		finding: { rule, node: kind, hint: hintOf(entry, table.name, rule), file, line: statement.line },
 	};
 }
 

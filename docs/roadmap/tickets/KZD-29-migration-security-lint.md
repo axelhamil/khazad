@@ -18,9 +18,9 @@ The owner asked for SQL security checks. Migrations are where grants, RLS and fu
 
 ## Acceptance criteria
 
-- [ ] One planted migration and one safe control per rule in `bench/`; `pnpm bench:run` 0 false alarm, 0 false keep.
-- [ ] `pnpm check:rules` passes; findings carry file:line in the migration.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] One planted migration and one safe control per rule in `bench/`; `pnpm bench:run` 0 false alarm, 0 false keep.
+- [x] `pnpm check:rules` passes; findings carry file:line in the migration.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

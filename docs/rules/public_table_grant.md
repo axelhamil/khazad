@@ -10,6 +10,8 @@ A table, view or sequence grants privileges to `PUBLIC`: every role, present and
 
 Listed under Security by `khazad audit --security`; one finding per relation with the privileges granted. Scope `schema`: the grant comes from a migration and follows it to prod.
 
+`khazad migrations lint` flags the `GRANT ... ON [TABLE | SEQUENCE | ALL TABLES IN SCHEMA] ... TO PUBLIC` of a migration at its `file:line`; the node is the granted object.
+
 ## How to fix
 
 ```sql
@@ -24,6 +26,8 @@ GRANT SELECT ON price_list TO app;
 ## Threshold
 
 Fires on tables, partitioned tables, views, materialized views, foreign tables and sequences whose ACL has grantee `PUBLIC`; objects of an extension and system schemas excluded.
+
+In a migration: a `GRANT` on tables or sequences whose grantees include `PUBLIC`.
 
 ## Sources
 
