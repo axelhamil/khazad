@@ -284,6 +284,81 @@ describe("audit", () => {
 	);
 });
 
+describe("audit --security", () => {
+	const flagged = (output: unknown, rule: string) =>
+		listAt(output, "security", "findings")
+			.filter((finding) => at(finding, "rule") === rule)
+			.map((finding) => at(finding, "node"));
+	const notChecked = (output: unknown) => listAt(output, "security", "notChecked");
+
+	test(
+		"CREATE on schema public follows the version default: granted to PUBLIC on 13, revoked on 18",
+		async () => {
+			const url13 = containerUrl(13) ?? "";
+			const on13 = await runJson(auditCommand, ["--url", url13, "--security"]);
+			const on18 = await runJson(auditCommand, ["--url", url18, "--security"]);
+
+			expect(flagged(on13, "schema_create_to_public")).toEqual(["public"]);
+			expect(flagged(on18, "schema_create_to_public")).toEqual([]);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"without an app role the role rules are listed as not checked; an unknown role is a usage error",
+		async () => {
+			const output = await runJson(auditCommand, ["--url", url18, "--security"]);
+			const skipped = notChecked(output).flatMap((entry) => listAt(entry, "rules"));
+
+			expect(skipped).toEqual([
+				"app_role_superuser",
+				"app_role_bypass_rls",
+				"app_role_create_privileges",
+				"app_role_owns_rls_table",
+				"function_in_writable_schema",
+			]);
+			expect(at(output, "security", "appRole")).toBeNull();
+			await expect(runJson(auditCommand, ["--url", url18, "--security", "--app-role", "no_such_role"])).rejects.toThrow(
+				"no such role",
+			);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a catalog the connecting role cannot read gives a not checked entry, never a silent pass",
+		async () => {
+			const locked = new URL(url18);
+
+			await commitSql(url18, "DROP DATABASE IF EXISTS khazad_locked");
+			await commitSql(url18, "CREATE DATABASE khazad_locked");
+			await commitSql(
+				url18,
+				`DO $$ BEGIN
+				   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'khazad_reader') THEN
+				     CREATE ROLE khazad_reader LOGIN PASSWORD 'khazad';
+				   END IF;
+				 END $$`,
+			);
+			locked.pathname = "/khazad_locked";
+			await commitSql(locked.href, "REVOKE SELECT ON pg_catalog.pg_default_acl FROM PUBLIC");
+			locked.username = "khazad_reader";
+
+			try {
+				const output = await runJson(auditCommand, ["--url", locked.href, "--security"]);
+				const entry = notChecked(output).find((item) => listAt(item, "rules").includes("public_default_privileges"));
+
+				expect(listAt(entry, "rules")).toEqual(["public_default_privileges"]);
+				expect(String(at(entry, "reason"))).toContain("khazad_reader cannot read pg_catalog.pg_default_acl");
+				expect(flagged(output, "public_default_privileges")).toEqual([]);
+			} finally {
+				await commitSql(url18, "DROP DATABASE khazad_locked");
+			}
+		},
+		TIMEOUT,
+	);
+});
+
 describe("catalog reads with --json", () => {
 	const oddColumnNames = async (columns: string[]) => {
 		const session = await openSession({

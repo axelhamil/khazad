@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import Ajv, { type ValidateFunction } from "ajv";
-import { RULE_IDS } from "../rule-ids.ts";
+import { RULE_IDS, SECURITY_RULE_IDS } from "../rule-ids.ts";
 import { type ContractFinding, SARIF_LEVEL, toSarif } from "../sarif.ts";
 import vendoredSchema from "./sarif-schema-2.1.0.json" with { type: "json" };
 
@@ -113,8 +113,27 @@ describe("toSarif", () => {
 	test("levels default to warning, error for the rules that cost the most", () => {
 		const errors = RULE_IDS.filter((rule) => SARIF_LEVEL[rule] === "error");
 
-		expect(errors).toEqual(["seq_scan_selective_filter", "sort_spills_to_disk", "n_plus_one"]);
+		expect(errors).toEqual([
+			"seq_scan_selective_filter",
+			"sort_spills_to_disk",
+			"n_plus_one",
+			"app_role_superuser",
+			"app_role_bypass_rls",
+			"app_role_owns_rls_table",
+			"security_definer_search_path",
+		]);
 		expect(SARIF_LEVEL.stale_stats).toBe("warning");
+	});
+
+	test("a security rule carries its security-severity and CWE tag, a plan rule none", () => {
+		const rules = toSarif([], TOOL, PATHS).runs[0]?.tool.driver.rules ?? [];
+		const definer = rules.find((rule) => rule.id === "security_definer_search_path");
+		const hint = rules.find((rule) => rule.id === "sensitive_column_plain_text");
+
+		expect(definer?.properties).toEqual({ "security-severity": "8.0", tags: ["security", "external/cwe/cwe-426"] });
+		expect(hint?.defaultConfiguration.level).toBe("note");
+		expect(rules.find((rule) => rule.id === "stale_stats")?.properties).toBeUndefined();
+		expect(rules.filter((rule) => rule.properties).map((rule) => rule.id)).toEqual([...SECURITY_RULE_IDS]);
 	});
 
 	test("output validates against the vendored SARIF 2.1.0 JSON schema", () => {

@@ -110,6 +110,7 @@ export default {
 	failOn: "none", // none, any, or rule ids
 	state: { dir: ".khazad", record: false }, // see Project state below
 	tenantColumns: ["tenant_id"], // verify adds a largest tenant scenario on these columns
+	security: { appRole: "app", sensitiveColumns: ["password", "token"] }, // audit --security
 	ignore: [{ rule: "stale_stats" }], // a rule alone drops its findings from --fail-on and --sarif
 };
 ```
@@ -131,13 +132,13 @@ A flag wins over the config, the config over the default. The URL guard still ru
 | `khazad advise-index` | Btree candidates from the plan, screened by HypoPG, measured for real, one winner |
 | `khazad investigate` | One deterministic dossier: environment, tables, indexes, statistics, scenarios, findings |
 | `khazad verify` | Checks a proposed fix on hot, cold and largest tenant values: same rows, no regression, generic plan, index write cost; keep or reject |
-| `khazad audit [--repo DIR]` | Index and table health: unused, duplicate, redundant, invalid, unindexed foreign keys, bloat; each as a finding with a rule id and, with `--repo`, a Drizzle fix |
+| `khazad audit [--repo DIR]` | Index and table health: unused, duplicate, redundant, invalid, unindexed foreign keys, bloat; each as a finding with a rule id and, with `--repo`, a Drizzle fix; `--security` adds the security posture from the catalog (app role attributes and ownership, `PUBLIC` grants, `SECURITY DEFINER` functions, extensions that reach outside, secrets in plain text), each finding marked schema or environment fact |
 | `khazad statements` | Top of `pg_stat_statements` with the age of its counters |
 | `khazad drizzle` | The SQL a Drizzle snippet emits, then explain or compare it |
 | `khazad drizzle-env` | Drizzle facts of a package: versions, driver, config, capabilities |
 | `khazad drizzle-ddl` | The migration SQL the repo's own drizzle-kit generates between two schema states |
 | `khazad report <run.json>` | Render a saved `--json` run as a markdown report or a short PR comment (`--format pr-comment`), no database |
-| `khazad rules [rule_id]` | Every finding rule id with one line, or the fiche of one: why it is slow, how to read it, the Drizzle fix, version notes, threshold |
+| `khazad rules [rule_id]` | Every finding rule id with one line, or the fiche of one: why it is slow (or a risk), how to read it, the fix, version notes, threshold |
 | `khazad baseline` | `accept <fingerprint>`, `accept --all-current`, `list`, `prune` the findings kept in `.khazad/baseline.json`, no database |
 | `khazad install` | Install the `sql-optimizer` agent and the `/khazad-*` commands for Claude Code, OpenCode or Codex (`agents install` is an alias) |
 | `khazad init` | Write `khazad.config.ts` from the repo's drizzle config and compose file |

@@ -1,21 +1,37 @@
 import { resolve } from "node:path";
 import { outputSchemas } from "@packages/contract/outputs";
-import { type Command, listOption, type OptionValues, stringOption } from "@packages/kit/command";
+import {
+	type Command,
+	type CommandContext,
+	csvOption,
+	flagOption,
+	listOption,
+	type OptionValues,
+	stringOption,
+} from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
 import type { Session } from "@packages/pg/connection";
 import type { DdlRenderer } from "../application/ports/ddl-renderer.port.ts";
 import { auditFindings } from "../domain/audit-rules.ts";
+import { DEFAULT_SENSITIVE_COLUMNS } from "../domain/security-rules.ts";
 import { readAuditFindings } from "../infrastructure/audit-findings.ts";
+import { readSecurityAudit, type SecurityInput } from "../infrastructure/security-findings.ts";
 import { type DrizzleTarget, type FixedFinding, withFixes } from "../services/audit-fixes.ts";
 import { auditText } from "./audit-report.ts";
 
 export function createAuditCommand(renderer: DdlRenderer): Command<Session> {
 	return {
 		name: "audit",
-		usage: "audit [--repo DIR [--schema m.ts]...]",
+		usage: "audit [--repo DIR [--schema m.ts]...] [--security [--app-role NAME] [--sensitive-columns a,b]]",
 		summary:
 			"index and table health: unused, duplicate, redundant, invalid, unindexed FKs, bloat, cache, sequences, HOT",
-		options: { repo: { type: "string" }, schema: { type: "string", multiple: true } },
+		options: {
+			repo: { type: "string" },
+			schema: { type: "string", multiple: true },
+			security: { type: "boolean" },
+			"app-role": { type: "string" },
+			"sensitive-columns": { type: "string", multiple: true },
+		},
 		help: [
 			"  proposals only: nothing is dropped or created; counters are relative to the stats reset shown",
 			"  findings        unused_index, duplicate_index, redundant_index, invalid_index, fk_without_index, bloat (rule ids,",
@@ -24,16 +40,29 @@ export function createAuditCommand(renderer: DdlRenderer): Command<Session> {
 			"  --repo DIR      Drizzle fix of each finding: an index to drop gets a removal instruction, a foreign key the",
 			"                  `index(...).on(...)` line rendered by the repo's drizzle-kit; --schema gives the modules defining the",
 			"                  tables (default: the schema file of the closest drizzle config)",
+			"  --security               adds the security posture read from the catalog: app role attributes and",
+			"                           table ownership, PUBLIC grants, SECURITY DEFINER functions, extensions that",
+			"                           reach outside, secrets in plain text; each says schema or environment fact",
+			"  --app-role NAME          role the app connects as (config security.appRole); without it the role",
+			"                           rules are listed as not checked",
+			`  --sensitive-columns a,b  column name fragments (config security.sensitiveColumns, default`,
+			`                           ${DEFAULT_SENSITIVE_COLUMNS.join(",")}), reported as hints`,
 		].join("\n"),
 		run: async (context) => {
 			const target = drizzleTarget(context.values);
-			const rows = await (await context.connect()).transaction("read", readAuditFindings);
+			const security = flagOption(context.values, "security") ? securityInput(context) : undefined;
+			const session = await context.connect();
+			const rows = await session.transaction("read", async (tx) => ({
+				...(await readAuditFindings(tx)),
+				...(security ? { security: await readSecurityAudit(tx, security) } : {}),
+			}));
 			const findings = await withFixes(auditFindings(rows), renderer, target);
+			const json = outputSchemas.audit.parse({ ...rows, findings: findings.map(toJson) });
 
 			return {
 				text: auditText(rows),
-				json: outputSchemas.audit.parse({ ...rows, findings: findings.map(toJson) }),
-				findings: findings.map(({ rule, hint }) => ({ rule, hint })),
+				json,
+				findings: [...findings.map(({ rule, hint }) => ({ rule, hint })), ...(json.security?.findings ?? [])],
 			};
 		},
 	};
@@ -46,6 +75,15 @@ function drizzleTarget(values: OptionValues): DrizzleTarget | undefined {
 	if (!repo && schema.length > 0) throw new UsageError("--schema needs --repo <package dir>.");
 
 	return repo ? { repo: resolve(repo), schema: schema.map((path) => resolve(path)) } : undefined;
+}
+
+function securityInput(context: CommandContext<Session>): SecurityInput {
+	const sensitiveColumns = csvOption(context.values, "sensitive-columns");
+
+	return {
+		appRole: stringOption(context.values, "app-role"),
+		sensitiveColumns: sensitiveColumns.length > 0 ? sensitiveColumns : DEFAULT_SENSITIVE_COLUMNS,
+	};
 }
 
 function toJson({ rule, node, hint, numbers, fix }: FixedFinding) {

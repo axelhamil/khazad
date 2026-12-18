@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FICHE_HEADINGS } from "@packages/contract/rule-fiches";
+import { ficheHeadingsOf } from "@packages/contract/rule-fiches";
 import { RULE_IDS } from "@packages/contract/rule-ids";
 import { write } from "bun";
 import { catalogProblems } from "./check-rules.ts";
@@ -10,7 +10,7 @@ import { catalogProblems } from "./check-rules.ts";
 const REPO = join(import.meta.dir, "..", "..");
 
 function fiche(id: string): string {
-	const sections = FICHE_HEADINGS.map(
+	const sections = ficheHeadingsOf(id).map(
 		(heading) => `## ${heading}\n\n${heading === "Sources" ? "https://example.com/doc" : "text"}\n`,
 	);
 

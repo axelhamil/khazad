@@ -37,6 +37,7 @@ function adviceOutput(columns: string[] | undefined, decision = "keep"): string 
 const PLANTED = (defect: Defect): boolean =>
 	(defect.expect.rules?.length ?? 0) > 0 ||
 	(defect.expect.failedChecks?.length ?? 0) > 0 ||
+	(defect.expect.flagged?.length ?? 0) > 0 ||
 	defect.expect.auditSection !== undefined ||
 	defect.expect.winnerColumns !== undefined;
 
@@ -51,16 +52,52 @@ const REDUNDANT_ROW = {
 
 const AUDIT_DEFECT: Defect = { id: "redundant", command: "audit", args: [], expect: { auditSection: "redundant" } };
 
-function auditOutput(redundant: unknown[]): string {
+function auditOutput(redundant: unknown[], extra: Record<string, unknown> = {}): string {
 	const sections = ["unused", "duplicates", "invalid", "unindexedForeignKeys", "deadOrUnanalyzed", "lowCacheHit"];
 	const empty = Object.fromEntries([...sections, "sequences", "lowHot"].map((section) => [section, []]));
 
 	return JSON.stringify(
-		successEnvelope("audit", { countersSince: { age: 0, since_start: true }, ...empty, redundant }, undefined),
+		successEnvelope(
+			"audit",
+			{ countersSince: { age: 0, since_start: true }, ...empty, redundant, ...extra },
+			undefined,
+		),
 	);
 }
 
+const SECURITY_DEFECT: Defect = {
+	id: "security",
+	command: "audit",
+	args: ["--security"],
+	expect: {
+		flagged: [{ rule: "security_definer_search_path", object: "sec.definer_open()" }],
+		notFlagged: [{ rule: "security_definer_search_path", object: "sec.definer_pinned()" }],
+	},
+};
+
+function securityOutput(nodes: string[]): string {
+	const findings = nodes.map((node) => ({
+		rule: "security_definer_search_path",
+		node,
+		path: "",
+		costMs: 0,
+		buffers: 0,
+		numbers: {},
+		hint: "pin its search_path",
+		scope: "schema",
+	}));
+	return auditOutput([], { security: { appRole: null, findings, notChecked: [] } });
+}
+
 describe("runner without a database", () => {
+	test("a security defect passes when its object is flagged and its control is not", () => {
+		expect(judge(SECURITY_DEFECT, 0, securityOutput(["sec.definer_open()"])).pass).toBe(true);
+		expect(judge(SECURITY_DEFECT, 0, securityOutput(["sec.definer_pinned()"])).reasons).toEqual([
+			"missing security_definer_search_path on sec.definer_open()",
+			"unexpected security_definer_search_path on sec.definer_pinned()",
+		]);
+	});
+
 	test("runner exits 1 when one defect fails", () => {
 		const results: DefectResult[] = [
 			{ id: "fk-no-index", found: [], exitCode: 0, pass: true, reasons: [] },

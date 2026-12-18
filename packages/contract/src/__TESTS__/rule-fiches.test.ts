@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { FICHE_HEADINGS, ficheProblems, parseFiche } from "../rule-fiches.ts";
+import { FICHE_HEADINGS, ficheProblems, parseFiche, SECURITY_FICHE_HEADINGS } from "../rule-fiches.ts";
 
 function section(heading: string): string {
 	return `## ${heading}\n\n${heading === "Sources" ? "https://example.com/doc" : `Text of ${heading}.`}\n`;
@@ -26,6 +26,15 @@ describe("parseFiche", () => {
 });
 
 describe("ficheProblems", () => {
+	test("a security rule fiche carries the security headings, not the plan ones", () => {
+		const rule = "security_definer_search_path";
+
+		expect(ficheProblems([rule], { [rule]: fiche(rule, SECURITY_FICHE_HEADINGS) })).toEqual([]);
+		expect(ficheProblems([rule], { [rule]: fiche(rule) })).toEqual([
+			`${rule}: headings must be ${SECURITY_FICHE_HEADINGS.map((heading) => `"${heading}"`).join(", ")} in this order`,
+		]);
+	});
+
 	test("is empty when every rule id has one well formed fiche", () => {
 		const files = { rule_a: fiche("rule_a"), rule_b: fiche("rule_b") };
 

@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 import { compareText } from "@packages/kit/values";
 import type { z } from "zod";
 import type { FindingSchema } from "./outputs.ts";
-import { RULE_IDS, type RuleId } from "./rule-ids.ts";
+import { isSecurityRule, RULE_IDS, type RuleId, type SecurityRuleId } from "./rule-ids.ts";
 
 /** The part of a finding SARIF reads: its rule, its hint as the message, and its source line when known. */
 export type ContractFinding = Pick<z.infer<typeof FindingSchema>, "rule" | "hint" | "location">;
@@ -45,11 +45,48 @@ export const SARIF_LEVEL: Record<RuleId, SarifLevel> = {
 	bloat: "warning",
 	join_filter_removes_most_rows: "warning",
 	hash_aggregate_spills: "warning",
+	app_role_superuser: "error",
+	app_role_bypass_rls: "error",
+	app_role_create_privileges: "warning",
+	app_role_owns_rls_table: "error",
+	schema_create_to_public: "warning",
+	public_table_grant: "warning",
+	public_default_privileges: "warning",
+	security_definer_search_path: "error",
+	function_in_writable_schema: "warning",
+	external_access_extension: "warning",
+	sensitive_column_plain_text: "note",
+};
+
+/** What code scanning ranks a security rule by: its CVSS-like severity (0.0 to 10.0) and its CWE number. */
+export interface SecurityRuleMeta {
+	severity: number;
+	cwe: number;
+}
+
+/**
+ * Severity and CWE of each security rule id, written to the rule's SARIF `properties` as
+ * `security-severity` and the tags `security` and `external/cwe/cwe-<n>`. Listed in full, so a new
+ * security rule fails `type-check` until it gets both.
+ */
+export const SECURITY_RULE_META: Record<SecurityRuleId, SecurityRuleMeta> = {
+	app_role_superuser: { severity: 9.0, cwe: 250 },
+	app_role_bypass_rls: { severity: 8.0, cwe: 863 },
+	app_role_create_privileges: { severity: 6.5, cwe: 269 },
+	app_role_owns_rls_table: { severity: 7.5, cwe: 863 },
+	schema_create_to_public: { severity: 7.0, cwe: 732 },
+	public_table_grant: { severity: 6.5, cwe: 732 },
+	public_default_privileges: { severity: 6.5, cwe: 732 },
+	security_definer_search_path: { severity: 8.0, cwe: 426 },
+	function_in_writable_schema: { severity: 6.0, cwe: 427 },
+	external_access_extension: { severity: 5.0, cwe: 829 },
+	sensitive_column_plain_text: { severity: 3.0, cwe: 312 },
 };
 
 interface SarifRule {
 	id: RuleId;
 	defaultConfiguration: { level: SarifLevel };
+	properties?: { "security-severity": string; tags: string[] };
 }
 
 interface SarifResult {
@@ -93,8 +130,8 @@ const SRCROOT = "%SRCROOT%";
  * Builds the SARIF 2.1.0 log of a run's findings, for code scanning. Pure.
  * Contract: only findings with a `location` (file and line) inside `paths.root` become results, their
  * uri relative to `%SRCROOT%` (never absolute nor `../`, which code scanning drops), never a made up URI,
- * so a run without one is a valid log with zero results; the driver lists every rule id of `RULE_IDS`;
- * results are sorted by uri, line, then rule id.
+ * so a run without one is a valid log with zero results; the driver lists every rule id of `RULE_IDS`, a
+ * security rule with its `security-severity` and CWE tag; results are sorted by uri, line, then rule id.
  */
 export function toSarif(
 	findings: readonly ContractFinding[],
@@ -112,13 +149,26 @@ export function toSarif(
 					driver: {
 						name: tool.name,
 						version: tool.version,
-						rules: RULE_IDS.map((id) => ({ id, defaultConfiguration: { level: SARIF_LEVEL[id] } })),
+						rules: RULE_IDS.map(toRule),
 					},
 				},
 				originalUriBaseIds: { [SRCROOT]: { uri: rootUri(paths.root) } },
 				results,
 			},
 		],
+	};
+}
+
+function toRule(id: RuleId): SarifRule {
+	const rule: SarifRule = { id, defaultConfiguration: { level: SARIF_LEVEL[id] } };
+
+	if (!isSecurityRule(id)) return rule;
+
+	const { severity, cwe } = SECURITY_RULE_META[id];
+
+	return {
+		...rule,
+		properties: { "security-severity": severity.toFixed(1), tags: ["security", `external/cwe/cwe-${cwe}`] },
 	};
 }
 

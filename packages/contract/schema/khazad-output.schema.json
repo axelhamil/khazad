@@ -446,6 +446,10 @@
 							"items": {
 								"$ref": "#/$defs/AuditFinding"
 							}
+						},
+						"security": {
+							"description": "only with --security",
+							"$ref": "#/$defs/SecurityAudit"
 						}
 					},
 					"required": [
@@ -1497,7 +1501,18 @@
 														"fk_without_index",
 														"bloat",
 														"join_filter_removes_most_rows",
-														"hash_aggregate_spills"
+														"hash_aggregate_spills",
+														"app_role_superuser",
+														"app_role_bypass_rls",
+														"app_role_create_privileges",
+														"app_role_owns_rls_table",
+														"schema_create_to_public",
+														"public_table_grant",
+														"public_default_privileges",
+														"security_definer_search_path",
+														"function_in_writable_schema",
+														"external_access_extension",
+														"sensitive_column_plain_text"
 													]
 												},
 												"node": {
@@ -1969,7 +1984,18 @@
 													"fk_without_index",
 													"bloat",
 													"join_filter_removes_most_rows",
-													"hash_aggregate_spills"
+													"hash_aggregate_spills",
+													"app_role_superuser",
+													"app_role_bypass_rls",
+													"app_role_create_privileges",
+													"app_role_owns_rls_table",
+													"schema_create_to_public",
+													"public_table_grant",
+													"public_default_privileges",
+													"security_definer_search_path",
+													"function_in_writable_schema",
+													"external_access_extension",
+													"sensitive_column_plain_text"
 												]
 											},
 											"summary": {
@@ -2017,7 +2043,18 @@
 										"fk_without_index",
 										"bloat",
 										"join_filter_removes_most_rows",
-										"hash_aggregate_spills"
+										"hash_aggregate_spills",
+										"app_role_superuser",
+										"app_role_bypass_rls",
+										"app_role_create_privileges",
+										"app_role_owns_rls_table",
+										"schema_create_to_public",
+										"public_table_grant",
+										"public_default_privileges",
+										"security_definer_search_path",
+										"function_in_writable_schema",
+										"external_access_extension",
+										"sensitive_column_plain_text"
 									]
 								},
 								"summary": {
@@ -2409,6 +2446,25 @@
 										"minLength": 1
 									}
 								},
+								"security": {
+									"type": "object",
+									"properties": {
+										"appRole": {
+											"description": "role the application connects as, for audit --security",
+											"type": "string",
+											"minLength": 1
+										},
+										"sensitiveColumns": {
+											"description": "column name fragments flagged on plain text columns by audit --security",
+											"type": "array",
+											"items": {
+												"type": "string",
+												"minLength": 1
+											}
+										}
+									},
+									"additionalProperties": false
+								},
 								"thresholds": {
 									"type": "object",
 									"properties": {
@@ -2478,7 +2534,18 @@
 													"fk_without_index",
 													"bloat",
 													"join_filter_removes_most_rows",
-													"hash_aggregate_spills"
+													"hash_aggregate_spills",
+													"app_role_superuser",
+													"app_role_bypass_rls",
+													"app_role_create_privileges",
+													"app_role_owns_rls_table",
+													"schema_create_to_public",
+													"public_table_grant",
+													"public_default_privileges",
+													"security_definer_search_path",
+													"function_in_writable_schema",
+													"external_access_extension",
+													"sensitive_column_plain_text"
 												]
 											},
 											"table": {
@@ -2643,7 +2710,18 @@
 													"fk_without_index",
 													"bloat",
 													"join_filter_removes_most_rows",
-													"hash_aggregate_spills"
+													"hash_aggregate_spills",
+													"app_role_superuser",
+													"app_role_bypass_rls",
+													"app_role_create_privileges",
+													"app_role_owns_rls_table",
+													"schema_create_to_public",
+													"public_table_grant",
+													"public_default_privileges",
+													"security_definer_search_path",
+													"function_in_writable_schema",
+													"external_access_extension",
+													"sensitive_column_plain_text"
 												]
 											},
 											"acceptedAt": {
@@ -3194,7 +3272,18 @@
 						"fk_without_index",
 						"bloat",
 						"join_filter_removes_most_rows",
-						"hash_aggregate_spills"
+						"hash_aggregate_spills",
+						"app_role_superuser",
+						"app_role_bypass_rls",
+						"app_role_create_privileges",
+						"app_role_owns_rls_table",
+						"schema_create_to_public",
+						"public_table_grant",
+						"public_default_privileges",
+						"security_definer_search_path",
+						"function_in_writable_schema",
+						"external_access_extension",
+						"sensitive_column_plain_text"
 					]
 				},
 				"node": {
@@ -3550,7 +3639,18 @@
 						"fk_without_index",
 						"bloat",
 						"join_filter_removes_most_rows",
-						"hash_aggregate_spills"
+						"hash_aggregate_spills",
+						"app_role_superuser",
+						"app_role_bypass_rls",
+						"app_role_create_privileges",
+						"app_role_owns_rls_table",
+						"schema_create_to_public",
+						"public_table_grant",
+						"public_default_privileges",
+						"security_definer_search_path",
+						"function_in_writable_schema",
+						"external_access_extension",
+						"sensitive_column_plain_text"
 					]
 				},
 				"node": {
@@ -3593,6 +3693,173 @@
 				}
 			},
 			"required": ["rule", "node", "path", "costMs", "buffers", "numbers", "hint"]
+		},
+		"SecurityAudit": {
+			"type": "object",
+			"properties": {
+				"appRole": {
+					"description": "role the role rules were checked for, null when none was given",
+					"type": ["string", "null"]
+				},
+				"findings": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SecurityFinding"
+					}
+				},
+				"notChecked": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"rules": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"enum": [
+										"seq_scan_selective_filter",
+										"index_filter_removes_most_rows",
+										"estimate_off",
+										"nested_loop_many_inner_loops",
+										"sort_spills_to_disk",
+										"hash_multiple_batches",
+										"bitmap_lossy_blocks",
+										"index_only_scan_heap_fetches",
+										"memoize_low_hit_ratio",
+										"cte_materialized",
+										"jit_on_short_query",
+										"planning_exceeds_execution",
+										"trigger_time",
+										"shared_read_on_warm_runs",
+										"serialize_heavy",
+										"stale_stats",
+										"small_data",
+										"generic_plan_worse",
+										"n_plus_one",
+										"deep_offset",
+										"unused_index",
+										"duplicate_index",
+										"redundant_index",
+										"invalid_index",
+										"fk_without_index",
+										"bloat",
+										"join_filter_removes_most_rows",
+										"hash_aggregate_spills",
+										"app_role_superuser",
+										"app_role_bypass_rls",
+										"app_role_create_privileges",
+										"app_role_owns_rls_table",
+										"schema_create_to_public",
+										"public_table_grant",
+										"public_default_privileges",
+										"security_definer_search_path",
+										"function_in_writable_schema",
+										"external_access_extension",
+										"sensitive_column_plain_text"
+									]
+								}
+							},
+							"reason": {
+								"type": "string"
+							}
+						},
+						"required": ["rules", "reason"],
+						"additionalProperties": false
+					},
+					"description": "rules left unchecked, never a silent pass: missing app role or unreadable catalog"
+				}
+			},
+			"required": ["appRole", "findings", "notChecked"],
+			"additionalProperties": false
+		},
+		"SecurityFinding": {
+			"type": "object",
+			"properties": {
+				"rule": {
+					"type": "string",
+					"enum": [
+						"seq_scan_selective_filter",
+						"index_filter_removes_most_rows",
+						"estimate_off",
+						"nested_loop_many_inner_loops",
+						"sort_spills_to_disk",
+						"hash_multiple_batches",
+						"bitmap_lossy_blocks",
+						"index_only_scan_heap_fetches",
+						"memoize_low_hit_ratio",
+						"cte_materialized",
+						"jit_on_short_query",
+						"planning_exceeds_execution",
+						"trigger_time",
+						"shared_read_on_warm_runs",
+						"serialize_heavy",
+						"stale_stats",
+						"small_data",
+						"generic_plan_worse",
+						"n_plus_one",
+						"deep_offset",
+						"unused_index",
+						"duplicate_index",
+						"redundant_index",
+						"invalid_index",
+						"fk_without_index",
+						"bloat",
+						"join_filter_removes_most_rows",
+						"hash_aggregate_spills",
+						"app_role_superuser",
+						"app_role_bypass_rls",
+						"app_role_create_privileges",
+						"app_role_owns_rls_table",
+						"schema_create_to_public",
+						"public_table_grant",
+						"public_default_privileges",
+						"security_definer_search_path",
+						"function_in_writable_schema",
+						"external_access_extension",
+						"sensitive_column_plain_text"
+					]
+				},
+				"node": {
+					"type": "string"
+				},
+				"path": {
+					"type": "string"
+				},
+				"costMs": {
+					"type": "number"
+				},
+				"buffers": {
+					"type": "number"
+				},
+				"numbers": {
+					"type": "object",
+					"propertyNames": {
+						"type": "string"
+					},
+					"additionalProperties": {
+						"type": "number"
+					}
+				},
+				"hint": {
+					"type": "string"
+				},
+				"location": {
+					"$ref": "#/$defs/Location"
+				},
+				"fingerprint": {
+					"description": "stable id of the finding, see docs/state.md",
+					"type": "string"
+				},
+				"statement": {
+					"description": "fingerprint of the statement the finding was measured on",
+					"type": "string"
+				},
+				"scope": {
+					"type": "string",
+					"enum": ["schema", "environment"]
+				}
+			},
+			"required": ["rule", "node", "path", "costMs", "buffers", "numbers", "hint", "scope"]
 		},
 		"StatementRow": {
 			"type": "object",
