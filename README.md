@@ -320,10 +320,11 @@ s1:7e237aa7c5207d52  failed at investigate (usage)
 **In your agent.** `khazad install --harness claude`, then `/khazad-autopilot 3` drives the hooks: it hands each dossier to `sql-optimizer`, writes the proposals, resumes, hands each `verify.json` to `sql-verifier`, writes its verdicts unchanged and resumes to the report. A real run in Claude Code (Sonnet), on that workload:
 
 ```text
-| Statement           | Query                                         | Outcome              |
-| s1:4d31e5bf83d74f92 | SELECT id, email FROM users WHERE city = $1   | verified: downgraded |
-| s1:2491e8854759eecd | SELECT count(*) FROM users WHERE score = $1   | verified: confirmed  |
-| s1:7e237aa7c5207d52 | SELECT id, email ... WHERE city = $1 LIMIT $2 | failed at investigate |
+report.md
+| Query                                                | Outcome                       |
+| SELECT id, email FROM users WHERE city = $1          | verified: downgraded          |
+| SELECT count(*) FROM users WHERE score = $1          | verified: confirmed           |
+| SELECT id, email FROM users WHERE city = $1 LIMIT $2 | failed at investigate (usage) |
 ```
 
 **The fix.** `CREATE INDEX ON users (score)`, confirmed: buffers 1,667 to 4, and every attack of the verifier held (absent value, both bounds, generic plan). The `city` index was downgraded with a measured counterexample: it helps the rare `lyon` but, as a prepared statement, makes `paris` (99.8 % of rows) read more buffers than the seq scan. The `LIMIT $2` statement fails because its parameters cannot be derived from statistics yet: pass `--params` to `investigate`, then `--resume`.
