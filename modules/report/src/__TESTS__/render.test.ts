@@ -83,7 +83,14 @@ describe("report templates", () => {
 		const envelope = parseEnvelope({
 			...fixture("compare-run"),
 			command: "agents",
-			result: { harness: "claude", dir: "/x", mode: "copy", written: [], skipped: [] },
+			result: {
+				harness: "claude",
+				dir: "/x",
+				mode: "copy",
+				written: [],
+				skipped: [],
+				commands: { dir: "/x", written: [], skipped: [] },
+			},
 		});
 
 		expect(() => renderRun(envelope, "report")).toThrow("no report template for agents");
