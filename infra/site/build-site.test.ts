@@ -130,6 +130,16 @@ describe("buildSite", () => {
 		expect(home).toContain('<link rel="canonical" href="https://axelhamil.github.io/khazad/">');
 	});
 
+	test("the side menu lists every page but the tickets, so none is published out of reach", async () => {
+		const { files } = await buildWith("menu", "# khazad\n");
+		const menu = String(files.get("guide.html"));
+		const pages = [...files.keys()].filter(
+			(path) => path.endsWith(".html") && !/^(?:index|404)\.html$|^roadmap\/tickets\//.test(path),
+		);
+
+		expect(pages.filter((path) => !menu.includes(`href="${path}"`))).toEqual([]);
+	});
+
 	test("lists every page in the sitemap, the not found page aside", async () => {
 		const { files } = await buildWith("sitemap", "# khazad\n");
 		const sitemap = String(files.get("sitemap.xml"));
