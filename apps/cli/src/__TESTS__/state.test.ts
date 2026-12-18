@@ -1,25 +1,19 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
-import { containerUrl, startContainers, stopContainers } from "@packages/test/helpers";
+import { containerUrl } from "@packages/test/helpers";
 import { main } from "../main.ts";
+import { useContainers } from "./containers.ts";
 
-const CONTAINERS_UP_TIMEOUT = 600_000;
 const TIMEOUT = 120_000;
 const QUERY = "SELECT id FROM state_rows ORDER BY id LIMIT 20 OFFSET 150000";
 let url18 = "";
 let dir = "";
 
-beforeAll(() => {
-	startContainers();
+useContainers(() => {
 	url18 = containerUrl(18) ?? "";
-}, CONTAINERS_UP_TIMEOUT);
-
-afterAll(() => {
-	stopContainers();
-}, CONTAINER_STOP_TIMEOUT);
+});
 
 beforeEach(() => {
 	dir = mkdtempSync(join(tmpdir(), "khazad-state-cli-"));

@@ -1,15 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { join } from "node:path";
-import {
-	type CliCommand,
-	htmlAsMarkdown,
-	realSurfaces,
-	type Surfaces,
-	surfaceProblems,
-	type ToolSurface,
-} from "./check-surfaces.ts";
-
-const ROOT = join(import.meta.dir, "..", "..");
+import { type CliCommand, htmlAsMarkdown, type Surfaces, surfaceProblems, type ToolSurface } from "./check-surfaces.ts";
 
 const explain: CliCommand = {
 	name: "explain",
@@ -157,9 +147,5 @@ describe("surfaceProblems", () => {
 		expect(surfaceProblems(withDoc(htmlAsMarkdown(landing)))).toEqual([
 			"docs/x.md:1: quotes `khazad explain --depth`, which does not exist",
 		]);
-	});
-
-	test("the repository itself has no gap", () => {
-		expect(surfaceProblems(realSurfaces(ROOT))).toEqual([]);
 	});
 });

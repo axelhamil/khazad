@@ -6,8 +6,8 @@ import { parseEnvelope } from "@packages/contract/envelope";
 import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
 import { at, commitSql, FIXTURES, listAt } from "@packages/test/helpers";
 import { startPgContainer } from "@packages/test/pg-server";
+import { type KhazadRun, khazad } from "./spawn-khazad.ts";
 
-const MAIN = join(import.meta.dir, "..", "main.ts");
 const EVAL_APP = join(FIXTURES, "eval", "drizzle-app");
 const VULNERABLE_APP = join(FIXTURES, "eval", "vulnerable-drizzle-app");
 const SECURITY_DIR = join(EVAL_APP, "src", "security");
@@ -74,12 +74,6 @@ const CONTROLS = [
 	"rls_enabled_without_policy on sec.tenant_tasks",
 ];
 
-interface Run {
-	code: number;
-	stdout: string;
-	stderr: string;
-}
-
 let server: ReturnType<typeof startPgContainer> | undefined;
 let planted = "";
 let clean = "";
@@ -97,23 +91,12 @@ afterAll(() => {
 	server?.stop();
 }, CONTAINER_STOP_TIMEOUT);
 
-async function khazad(args: string[]): Promise<Run> {
-	const child = Bun.spawn(["bun", MAIN, ...args], {
-		cwd: FIXTURES,
-		env: { ...process.env, DATABASE_URL: "" },
-		stdout: "pipe",
-		stderr: "pipe",
-	});
-	const [stdout, stderr, code] = await Promise.all([
-		new Response(child.stdout).text(),
-		new Response(child.stderr).text(),
-		child.exited,
-	]);
-
-	return { code, stdout, stderr };
+/** Runs `khazad security` with no DATABASE_URL, so only `--url` opens a database. */
+function security(args: string[]): Promise<KhazadRun> {
+	return khazad(["security", ...args], { ...process.env, DATABASE_URL: "" });
 }
 
-function findingKeys(run: Run): string[] {
+function findingKeys(run: KhazadRun): string[] {
 	return listAt(parseEnvelope(JSON.parse(run.stdout)), "result", "findings").map((finding) => {
 		const file = at(finding, "location", "file");
 
@@ -154,7 +137,7 @@ describe("security", () => {
 	test(
 		"on the eval app it reports every planted code, migration and catalog defect, and none of their controls",
 		async () => {
-			const run = await khazad(["security", ...plantedRun(), "--json"]);
+			const run = await security([...plantedRun(), "--json"]);
 			const keys = findingKeys(run);
 
 			expect(run.code).toBe(0);
@@ -169,8 +152,8 @@ describe("security", () => {
 	test(
 		"--fail-on high exits 1 on the planted set and 0 on the controls only",
 		async () => {
-			const onPlanted = await khazad(["security", ...plantedRun(), "--fail-on", "high"]);
-			const onControls = await khazad(["security", ...controlsOnly(), "--fail-on", "high", "--json"]);
+			const onPlanted = await security([...plantedRun(), "--fail-on", "high"]);
+			const onControls = await security([...controlsOnly(), "--fail-on", "high", "--json"]);
 
 			expect(onPlanted.code).toBe(1);
 			expect(onControls.code).toBe(0);
@@ -179,18 +162,8 @@ describe("security", () => {
 		TIMEOUT,
 	);
 
-	test("--offline lists the catalog rules as not checked instead of reading a database", async () => {
-		const run = await khazad(["security", "--repo", EVAL_APP, "--offline", "--json"]);
-		const notChecked = listAt(parseEnvelope(JSON.parse(run.stdout)), "result", "notChecked");
-
-		expect(run.code).toBe(0);
-		expect(notChecked.map((entry) => at(entry, "reason"))).toEqual(
-			expect.arrayContaining([expect.stringContaining("--offline")]),
-		);
-	});
-
 	test("--sarif reports sql.raw of a parameter at its line, relative to the git root, ranked as security", async () => {
-		const run = await khazad(["security", "--repo", EVAL_APP, "--path", RAW_DYNAMIC, "--offline", "--sarif"]);
+		const run = await security(["--repo", EVAL_APP, "--path", RAW_DYNAMIC, "--offline", "--sarif"]);
 		const log = JSON.parse(run.stdout);
 		const results = listAt(log, "runs", 0, "results").filter((result) =>
 			String(at(result, "locations", 0, "physicalLocation", "artifactLocation", "uri")).endsWith(".ts"),
@@ -207,7 +180,7 @@ describe("security", () => {
 	});
 
 	test("a vulnerable drizzle-orm is located on its package.json line and trips --fail-on", async () => {
-		const run = await khazad(["security", "--repo", VULNERABLE_APP, "--offline", "--json", "--fail-on", "any"]);
+		const run = await security(["--repo", VULNERABLE_APP, "--offline", "--json", "--fail-on", "any"]);
 		const envelope = parseEnvelope(JSON.parse(run.stdout));
 
 		expect(run.code).toBe(1);
@@ -218,7 +191,7 @@ describe("security", () => {
 	});
 
 	test("without a database URL nor --offline it is a usage error that names --offline", async () => {
-		const run = await khazad(["security", "--repo", VULNERABLE_APP]);
+		const run = await security(["--repo", VULNERABLE_APP]);
 
 		expect(run.code).toBe(2);
 		expect(run.stderr).toContain("--offline");

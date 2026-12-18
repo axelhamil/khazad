@@ -1,31 +1,25 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isObject } from "@packages/kit/values";
 import { runStatements } from "@packages/pg/connection";
-import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
-import { containerUrl, FIXTURES, startContainers, stopContainers } from "@packages/test/helpers";
+import { containerUrl, FIXTURES } from "@packages/test/helpers";
 import { SQL } from "bun";
 import { runCommand } from "../main.ts";
 import { drizzleCommand, explainCommand, verifyCommand } from "./commands.ts";
+import { useContainers } from "./containers.ts";
 
 const TIMEOUT = 60_000;
-const CONTAINERS_UP_TIMEOUT = 600_000;
 let url13 = "";
 let url18 = "";
 let scratch = "";
 
-beforeAll(() => {
-	startContainers();
+useContainers(() => {
 	url13 = containerUrl(13) ?? "";
 	url18 = containerUrl(18) ?? "";
 	scratch = mkdtempSync(join(tmpdir(), "khazad-never-commit-"));
-}, CONTAINERS_UP_TIMEOUT);
-
-afterAll(() => {
-	stopContainers();
-}, CONTAINER_STOP_TIMEOUT);
+});
 
 function setupFile(name: string, text: string): string {
 	const path = join(scratch, name);

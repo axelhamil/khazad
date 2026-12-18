@@ -9,12 +9,6 @@ import { findGitRoot } from "@packages/pg/url";
 import { parseFailOn } from "../exit.ts";
 import { ConfigError } from "./config-error.ts";
 
-/** A config read from disk: where it came from and its validated content. */
-export interface LoadedConfig {
-	path: string;
-	config: KhazadConfig;
-}
-
 /**
  * Loads the project config: `--config` (relative to `cwd`), else `khazad.config.ts` at the git root
  * (or `cwd` outside a repository). The file is TypeScript run with your own credentials, like a
@@ -22,7 +16,7 @@ export interface LoadedConfig {
  * the local-only guard. Contract: undefined when no file is found and `--config` is not given; throws
  * a ConfigError (usage, exit 2) with a typed code otherwise.
  */
-export async function loadConfig(cwd: string, flagPath: string | undefined): Promise<LoadedConfig | undefined> {
+export async function loadConfig(cwd: string, flagPath: string | undefined): Promise<KhazadConfig | undefined> {
 	const path = flagPath ? resolve(cwd, flagPath) : join(findGitRoot(cwd) ?? cwd, CONFIG_FILE);
 
 	if (!existsSync(path)) {
@@ -36,7 +30,7 @@ export async function loadConfig(cwd: string, flagPath: string | undefined): Pro
 	assertDatabase(config);
 	assertFailOn(config);
 
-	return { path, config };
+	return config;
 }
 
 async function importDefault(path: string): Promise<unknown> {

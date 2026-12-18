@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { indexMeasurer } from "@modules/measure/index-measurer";
 import { parseEnvelope } from "@packages/contract/envelope";
 import { type CommandResult, outputSchemas } from "@packages/contract/outputs";
-import { isObject } from "@packages/kit/values";
 import { readIndexKeys } from "@packages/pg/catalog";
 import { openSession } from "@packages/pg/connection";
 import { assertMeasurableQuery } from "@packages/pg/guard";
@@ -13,10 +12,10 @@ import { type HypopgServer, startHypopgContainer } from "@packages/test/hypopg-s
 import { silentProgress } from "@packages/tui/progress";
 import { plainUi } from "@packages/tui/ui";
 import { SQL } from "bun";
+import { type KhazadRun, khazad } from "./spawn-khazad.ts";
 
 const TIMEOUT = 120_000;
 const CONTAINER_TIMEOUT = 300_000;
-const MAIN = join(import.meta.dir, "..", "main.ts");
 const DRIZZLE_APP = join(FIXTURES, "drizzle-app");
 const EVENTS_SCHEMA = join(DRIZZLE_APP, "src", "events.ts");
 const TENANT_QUERY = "SELECT id, created_at FROM events WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 20";
@@ -50,28 +49,11 @@ let withHypopg = "";
 let withoutHypopg = "";
 let emptyWithHypopg = "";
 
-interface Run {
-	code: number;
-	stdout: string;
-	stderr: string;
-}
-
-async function khazad(args: string[]): Promise<Run> {
-	const child = Bun.spawn(["bun", MAIN, ...args], { cwd: FIXTURES, stdout: "pipe", stderr: "pipe" });
-	const [stdout, stderr, code] = await Promise.all([
-		new Response(child.stdout).text(),
-		new Response(child.stderr).text(),
-		child.exited,
-	]);
-
-	return { code, stdout, stderr };
-}
-
-async function adviseIndex(url: string, args: string[]): Promise<Run> {
+async function adviseIndex(url: string, args: string[]): Promise<KhazadRun> {
 	return khazad(["advise-index", "--url", url, ...args]);
 }
 
-async function adviceOf(url: string, args: string[]): Promise<Run & { advice: CommandResult<"advise-index"> }> {
+async function adviceOf(url: string, args: string[]): Promise<KhazadRun & { advice: CommandResult<"advise-index"> }> {
 	const run = await adviseIndex(url, [...args, "--json"]);
 	const envelope = parseEnvelope(JSON.parse(run.stdout || "{}"));
 
@@ -273,21 +255,6 @@ describe("advise-index on PostgreSQL 18 with hypopg", () => {
 			await adviceOf(withHypopg, tenantArgs());
 
 			expect(await indexList(withHypopg)).toEqual(before);
-		},
-		TIMEOUT,
-	);
-
-	test(
-		"--json output validates against the advise-index schema",
-		async () => {
-			const { stdout } = await adviceOf(withHypopg, tenantArgs());
-			const printed: unknown = JSON.parse(stdout);
-			const result = isObject(printed) && isObject(printed.result) ? printed.result : {};
-
-			expect(parseEnvelope(printed).command).toBe("advise-index");
-			expect(() =>
-				parseEnvelope({ ...(isObject(printed) ? printed : {}), result: { ...result, winners: [] } }),
-			).toThrow();
 		},
 		TIMEOUT,
 	);

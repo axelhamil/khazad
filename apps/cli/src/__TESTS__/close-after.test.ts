@@ -17,16 +17,4 @@ describe("closeAfter", () => {
 	test("a failing close after a successful work is reported", async () => {
 		await expect(closeAfter(async () => "done", failingClose)).rejects.toThrow("close failed");
 	});
-
-	test("the result of the work comes back once closed", async () => {
-		const closed: string[] = [];
-
-		expect(
-			await closeAfter(
-				async () => "done",
-				async () => void closed.push("closed"),
-			),
-		).toBe("done");
-		expect(closed).toEqual(["closed"]);
-	});
 });

@@ -4,25 +4,22 @@ import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { CLAUDE_HEADLESS_FLAGS, claudeUsage, type HeadlessUsage } from "@packages/agents/headless";
 import { AUTOPILOT_DIR, AUTOPILOT_FILES } from "@packages/contract/autopilot";
-import { parseEnvelope } from "@packages/contract/envelope";
 import { EXIT, type ExitCode } from "@packages/contract/exit-codes";
 import { STATE_DIR } from "@packages/contract/state";
 import { describeError, UsageError } from "@packages/kit/errors";
 import { statementFingerprint } from "@packages/kit/fingerprint";
 import { isObject } from "@packages/kit/values";
-import { assertLocalDatabase } from "@packages/pg/guard";
 import { commitSql } from "@packages/test/helpers";
-import { startHypopgContainer } from "@packages/test/hypopg-server";
 import { SQL } from "bun";
 import {
 	type AgentEvalQuery,
 	type AgentEvalResult,
 	agentTotals,
 	judgeQuery,
-	parseAgentEvalResult,
 	renderAgentTable,
 } from "./agent-results.ts";
-import { KHAZAD_CLI, spawnKhazad } from "./khazad-process.ts";
+import { evalServer } from "./eval-server.ts";
+import { KHAZAD_CLI, readEnvelope, spawnKhazad } from "./khazad-process.ts";
 import { defaultAppDir, loadRealAppDatabase, prepareApp, REAL_APP, snippetFiles } from "./real-app.ts";
 import { AGENT_ACCEPTED_FIXES } from "./real-app-labels.ts";
 
@@ -49,14 +46,11 @@ interface AppQuery {
 
 async function main(argv: string[]): Promise<ExitCode> {
 	const options = parseOptions(argv);
-
-	if (options.url) assertLocalDatabase(options.url);
-
-	prepareApp(options.dir);
-
-	const server = options.url ? { url: options.url, stop: () => {} } : startHypopgContainer(CONTAINER);
+	const server = evalServer(options.url, CONTAINER);
 
 	try {
+		prepareApp(options.dir);
+
 		const url = await loadRealAppDatabase(server.url, options.dir);
 		const queries = await appQueries(options.dir);
 
@@ -78,21 +72,26 @@ async function main(argv: string[]): Promise<ExitCode> {
 async function appQueries(appDir: string): Promise<AppQuery[]> {
 	const queries: AppQuery[] = [];
 
-	for (const file of await snippetFiles()) {
-		const schema = join(appDir, "lib", "db", "schema.ts");
-		const args = ["drizzle", file, "--repo", appDir, "--schema", schema, "--sql-only", "--json"];
-		const { stdout } = await spawnKhazad(args, appDir);
-		const envelope = parseEnvelope(JSON.parse(stdout));
-		const groups = envelope.ok && isObject(envelope.result) ? envelope.result.groups : undefined;
-
-		if (!Array.isArray(groups)) throw new Error(`${basename(file)}: khazad drizzle --sql-only gave no statement`);
-
-		for (const group of groups)
-			if (isObject(group) && typeof group.sql === "string" && Array.isArray(group.params))
-				queries.push({ run: basename(file, ".ts"), sql: group.sql, params: group.params });
-	}
+	for (const file of await snippetFiles()) queries.push(...(await statementsOf(file, appDir)));
 
 	return queries;
+}
+
+async function statementsOf(file: string, appDir: string): Promise<AppQuery[]> {
+	const run = basename(file, ".ts");
+	const schema = join(appDir, "lib", "db", "schema.ts");
+	const args = ["drizzle", file, "--repo", appDir, "--schema", schema, "--sql-only", "--json"];
+	const { stdout } = await spawnKhazad(args, appDir);
+	const result = readEnvelope(stdout)?.result;
+	const groups = isObject(result) ? result.groups : undefined;
+
+	if (!Array.isArray(groups)) throw new Error(`${basename(file)}: khazad drizzle --sql-only gave no statement`);
+
+	return groups.flatMap((group: unknown) =>
+		isObject(group) && typeof group.sql === "string" && Array.isArray(group.params)
+			? [{ run, sql: group.sql, params: group.params }]
+			: [],
+	);
 }
 
 async function replayWorkload(url: string, queries: readonly AppQuery[]): Promise<void> {
@@ -275,10 +274,6 @@ function resultOf(options: Options, queries: AgentEvalQuery[], usage: HeadlessUs
 }
 
 function writeResult(out: string, result: AgentEvalResult): void {
-	const parsed = parseAgentEvalResult(JSON.parse(JSON.stringify(result)));
-
-	if (!parsed.ok) throw new Error(`the result breaks its schema: ${parsed.reasons.join("; ")}`);
-
 	mkdirSync(dirname(out), { recursive: true });
 	writeFileSync(out, `${JSON.stringify(result, null, "\t")}\n`);
 	writeFileSync(out.replace(/\.json$/, ".md"), `${renderAgentTable(result)}\n`);

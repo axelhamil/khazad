@@ -6,23 +6,17 @@ export type Finding = ReturnType<typeof FindingSchema.parse>;
 
 /** Every finding under a `findings` array of a `--json` result, at any depth (statements, scenarios, sections). */
 export function findingsIn(value: unknown): Finding[] {
-	const findings: Finding[] = [];
-	const visit = (node: unknown, key?: string): void => {
-		if (Array.isArray(node)) {
-			for (const item of node) {
-				const finding = key === "findings" ? FindingSchema.safeParse(item) : undefined;
+	if (Array.isArray(value)) return value.flatMap(findingsIn);
 
-				if (finding?.success) findings.push(finding.data);
-				else visit(item);
-			}
+	if (!isObject(value)) return [];
 
-			return;
-		}
+	return Object.entries(value).flatMap(([key, child]) =>
+		key === "findings" && Array.isArray(child) ? child.flatMap(findingsAt) : findingsIn(child),
+	);
+}
 
-		if (isObject(node)) for (const [child, inner] of Object.entries(node)) visit(inner, child);
-	};
+function findingsAt(item: unknown): Finding[] {
+	const finding = FindingSchema.safeParse(item);
 
-	visit(value);
-
-	return findings;
+	return finding.success ? [finding.data] : findingsIn(item);
 }

@@ -1,11 +1,10 @@
-import { afterAll, beforeAll, describe, test } from "bun:test";
+import { afterAll, describe, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import type { Command } from "@packages/kit/command";
 import type { Session } from "@packages/pg/connection";
-import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
-import { commitSql, containerUrl, FIXTURES, startContainers, stopContainers } from "@packages/test/helpers";
+import { commitSql, containerUrl, FIXTURES } from "@packages/test/helpers";
 import type { Terminal } from "@packages/tui/terminal";
 import { runCommand } from "../main.ts";
 import {
@@ -20,10 +19,10 @@ import {
 	seedCommand,
 	verifyCommand,
 } from "./commands.ts";
+import { useContainers } from "./containers.ts";
 import { expectGolden, GOLDEN_DIR } from "./golden.ts";
 
 const TIMEOUT = 60_000;
-const CONTAINERS_UP_TIMEOUT = 600_000;
 const SEED = join(GOLDEN_DIR, "seed-events.sql");
 const QUERY_FILE = relative(FIXTURES, join(GOLDEN_DIR, "events-tenant.sql"));
 const INDEX = "CREATE INDEX ON events (tenant_id, created_at)";
@@ -34,20 +33,18 @@ let url18 = "";
 let committedUrl = "";
 let stateDir = "";
 
-beforeAll(async () => {
-	startContainers();
+useContainers(async () => {
 	url18 = containerUrl(18) ?? "";
 	committedUrl = url18.replace(/\/khazad_test$/, "/goldens");
 	stateDir = mkdtempSync(join(tmpdir(), "khazad-golden-"));
 	mkdirSync(join(stateDir, ".git"));
 	await commitSql(url18, "CREATE DATABASE goldens");
 	await commitSql(committedUrl, `${readFileSync(SEED, "utf8")}\n${AUDITED_INDEXES}`);
-}, CONTAINERS_UP_TIMEOUT);
+});
 
 afterAll(() => {
-	stopContainers();
 	rmSync(stateDir, { recursive: true, force: true });
-}, CONTAINER_STOP_TIMEOUT);
+});
 
 async function printed(command: Command<Session>, args: string[], terminal?: Terminal): Promise<string> {
 	return runCommand(command, ["--url", url18, "--setup", SEED, "--runs", "3", ...args], FIXTURES, terminal);

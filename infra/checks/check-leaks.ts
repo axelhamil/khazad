@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { CryptoHasher } from "bun";
+import { failOnProblems } from "./fail-on-problems.ts";
 import { trackedFiles } from "./tracked-files.ts";
 
 /** What a leak exposes: a personal path, a hashed private name, a secret or a tracked `.env` file. */
@@ -159,12 +160,10 @@ if (import.meta.main) {
 	const root = join(import.meta.dir, "..", "..");
 	const leaks = findLeaks(root, trackedFiles(root), readHashes(join(import.meta.dir, "leaks.sha256")));
 
-	for (const { file, line, kind, rule } of leaks) process.stderr.write(`${file}:${line} ${kind}: ${rule}\n`);
-
-	if (leaks.length > 0) {
-		process.stderr.write(`check:leaks: ${leaks.length} leaks in tracked files\n`);
-		process.exit(1);
-	}
-
+	failOnProblems(
+		"check:leaks",
+		leaks.map(({ file, line, kind, rule }) => `${file}:${line} ${kind}: ${rule}`),
+		"leaks in tracked files",
+	);
 	process.stdout.write("check:leaks: no personal path, private name, secret or .env in tracked files\n");
 }

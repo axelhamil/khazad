@@ -1,7 +1,6 @@
-import { parseArgs } from "node:util";
 import type { Command, CommandContext } from "@packages/kit/command";
-import { describeError, UsageError } from "@packages/kit/errors";
 import { plainUi } from "@packages/tui/ui";
+import { parseCommandArgs } from "./command-args.ts";
 
 /**
  * Runs `command` with `args` inside the context of the command that calls it (the autopilot stages): same
@@ -13,15 +12,7 @@ export async function runSubcommand<TSession>(
 	context: CommandContext<TSession>,
 	args: string[],
 ): Promise<unknown> {
-	const output = await command.run({ ...context, ...parsed(command, args), ui: plainUi });
+	const output = await command.run({ ...context, ...parseCommandArgs(command, args), ui: plainUi });
 
 	return output.json;
-}
-
-function parsed<TSession>(command: Command<TSession>, args: string[]) {
-	try {
-		return parseArgs({ args, options: command.options, allowPositionals: true, strict: true });
-	} catch (error) {
-		throw new UsageError(`${describeError(error)}\nusage: khazad ${command.usage}`);
-	}
 }

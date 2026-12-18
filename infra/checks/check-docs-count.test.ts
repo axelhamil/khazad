@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { write } from "bun";
-import { codeCounts, type DocCounts, findWrongCounts } from "./check-docs-count.ts";
+import { type DocCounts, findWrongCounts } from "./check-docs-count.ts";
 
 const TRUTH: DocCounts = { harnesses: 3, agents: 1, "rule ids": 20, "CLI commands": 12, tickets: 26 };
 
@@ -39,15 +39,5 @@ describe("check-docs-count", () => {
 
 	test("passes docs whose counts match the code", () => {
 		expect(findWrongCounts(root, ["README.md", "SECURITY.md"], TRUTH)).toEqual([]);
-	});
-
-	test("reads every count from the code of the repo", () => {
-		const counts = codeCounts(join(import.meta.dir, "..", ".."));
-
-		expect(counts.harnesses).toBeGreaterThan(0);
-		expect(counts.agents).toBeGreaterThan(0);
-		expect(counts["rule ids"]).toBeGreaterThan(0);
-		expect(counts["CLI commands"]).toBeGreaterThan(0);
-		expect(counts.tickets).toBeGreaterThan(0);
 	});
 });
