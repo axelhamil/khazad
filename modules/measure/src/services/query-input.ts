@@ -105,21 +105,28 @@ export function readText(path: string, cwd: string): string {
 export function readParams(values: OptionValues): unknown[] {
 	const raw = stringOption(values, "params");
 
-	if (!raw) return [];
+	return raw ? paramsOf("params", raw) : [];
+}
 
-	const parsed = parseJson(raw);
+/** Parses each value of a repeatable params option (`--also-params`) as a JSON array bound to $1..$n. */
+export function readParamSets(values: OptionValues, key: string): unknown[][] {
+	return listOption(values, key).map((raw) => paramsOf(key, raw));
+}
+
+function paramsOf(key: string, raw: string): unknown[] {
+	const parsed = parseJson(key, raw);
 
 	if (!Array.isArray(parsed))
-		throw new UsageError(`--params expects a JSON array such as '[42, "paid"]' (got ${raw}).`);
+		throw new UsageError(`--${key} expects a JSON array such as '[42, "paid"]' (got ${raw}).`);
 
 	return parsed;
 }
 
-function parseJson(raw: string): unknown {
+function parseJson(key: string, raw: string): unknown {
 	try {
 		return JSON.parse(raw);
 	} catch {
-		throw new UsageError(`--params is not valid JSON: ${raw}`);
+		throw new UsageError(`--${key} is not valid JSON: ${raw}`);
 	}
 }
 

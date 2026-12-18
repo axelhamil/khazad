@@ -12,6 +12,7 @@ import {
 	SESSION_CHECK_SQL,
 	sessionCheckFailure,
 	type TransactionTimeouts,
+	tagged,
 	transactionPreamble,
 } from "./connection.ts";
 import { assertLocalDatabase, assertSafeSql } from "./guard.ts";
@@ -91,9 +92,9 @@ export async function runRolledBack<T, TSession>(
 	work: () => Promise<T>,
 ): Promise<T> {
 	try {
-		for (const statement of transactionPreamble("write", timeoutsOf(context))) await connection.exec(statement);
+		for (const statement of transactionPreamble("write", timeoutsOf(context))) await connection.exec(tagged(statement));
 
-		if (run.setups.length > 0) await connection.exec(`SELECT setseed(${run.setupSeed})`);
+		if (run.setups.length > 0) await connection.exec(tagged(`SELECT setseed(${run.setupSeed})`));
 
 		for (const setup of run.setups) await runSetup(connection, setup);
 
@@ -103,7 +104,7 @@ export async function runRolledBack<T, TSession>(
 
 		return result;
 	} finally {
-		await connection.exec("ROLLBACK").catch(() => undefined);
+		await connection.exec(tagged("ROLLBACK")).catch(() => undefined);
 		await connection.close();
 	}
 }
@@ -120,14 +121,14 @@ async function runSetup(connection: RawConnection, setup: RunSetup): Promise<voi
 
 	await assertSessionIntact(connection, setup.label);
 
-	for (const statement of statements) await connection.statement(statementText(setup.sql, statement));
+	for (const statement of statements) await connection.statement(tagged(statementText(setup.sql, statement)));
 
 	await assertSessionIntact(connection, setup.label);
 }
 
 async function assertSessionIntact(connection: RawConnection, origin: string): Promise<void> {
 	try {
-		await connection.exec(SESSION_CHECK_SQL);
+		await connection.exec(tagged(SESSION_CHECK_SQL));
 	} catch (error) {
 		throw sessionCheckFailure(error, origin);
 	}

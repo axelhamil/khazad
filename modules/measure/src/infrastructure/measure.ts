@@ -11,7 +11,15 @@ import {
 	type RunMetrics,
 	warmRuns,
 } from "../domain/measurement.ts";
-import { analyzePlan, type Finding, indexesUsed, jitTime, triggerTimes, visitPlan } from "../domain/plan-analysis.ts";
+import {
+	analyzePlan,
+	type Finding,
+	indexesUsed,
+	indexOnlyScans,
+	jitTime,
+	triggerTimes,
+	visitPlan,
+} from "../domain/plan-analysis.ts";
 
 export interface SetupScript {
 	label: string;
@@ -77,6 +85,7 @@ async function measureInTransaction(tx: Tx, capabilities: Capabilities, input: M
 	const summary = summarize(results);
 	const shownPlan = trimPlan(textPlan, input.full);
 	const used = indexesUsed(planOf(summary.representative));
+	const indexOnly = indexes.length > 0 ? await indexOnlyCapable(tx, execute) : [];
 
 	return {
 		mode: input.mode,
@@ -92,11 +101,14 @@ async function measureInTransaction(tx: Tx, capabilities: Capabilities, input: M
 		rowCount: summary.median.rows,
 		resultHash: input.checkResults ? await resultHash(tx, input.query, execute) : undefined,
 		genericShape: input.mode === "generic" ? await genericShape(tx, capabilities, input.query) : undefined,
-		indexes: indexes.map(({ name, ddl, sizeBytes }) => ({
+		indexes: indexes.map(({ name, ddl, sizeBytes, table, visibleShare }) => ({
 			name,
 			ddl,
 			sizeBytes,
 			used: used.includes(name),
+			table,
+			visibleShare,
+			indexOnly: indexOnly.includes(name),
 		})),
 		indexesUsed: used,
 	};
@@ -129,7 +141,7 @@ async function withContext<T>(label: string, work: () => Promise<T>): Promise<T>
 }
 
 /** A candidate index created in the open transaction, with its oid for catalog reads. */
-export type NewIndex = Omit<CreatedIndex, "used"> & { oid: number };
+export type NewIndex = Omit<CreatedIndex, "used" | "indexOnly"> & { oid: number };
 
 /**
  * Creates each `--index` DDL in the open transaction (one CREATE [UNIQUE] INDEX each, checked) and
@@ -147,7 +159,14 @@ export async function createIndexes(tx: Tx, ddls: string[]): Promise<NewIndex[]>
 
 		const added = (await indexOids(tx)).filter((oid) => !before.includes(oid));
 		const rows = await tx.rows(
-			`SELECT oid::int8::float8 AS oid, relname AS name, pg_relation_size(oid)::float8 AS size FROM pg_class WHERE oid = ANY('{${added.join(",")}}'::oid[]) ORDER BY relname`,
+			`SELECT c.oid::int8::float8 AS oid, c.relname AS name, pg_relation_size(c.oid)::float8 AS size,
+			        i.indrelid::regclass::text AS table_name,
+			        CASE WHEN t.relpages = 0 THEN 1 ELSE t.relallvisible::float8 / t.relpages END AS visible_share
+			 FROM pg_class c
+			 JOIN pg_index i ON i.indexrelid = c.oid
+			 JOIN pg_class t ON t.oid = i.indrelid
+			 WHERE c.oid = ANY('{${added.join(",")}}'::oid[])
+			 ORDER BY c.relname`,
 		);
 
 		created.push(
@@ -156,6 +175,8 @@ export async function createIndexes(tx: Tx, ddls: string[]): Promise<NewIndex[]>
 				name: str(row, "name"),
 				ddl,
 				sizeBytes: num(row, "size"),
+				table: str(row, "table_name"),
+				visibleShare: num(row, "visible_share"),
 			})),
 		);
 	}
@@ -326,6 +347,21 @@ export async function isolatedRun(tx: Tx, text: string, label = "EXPLAIN") {
 async function releaseRun(tx: Tx): Promise<void> {
 	await tx.rows("ROLLBACK TO SAVEPOINT khazad_run");
 	await tx.rows("RELEASE SAVEPOINT khazad_run");
+}
+
+async function indexOnlyCapable(tx: Tx, execute: string): Promise<string[]> {
+	await tx.rows("SAVEPOINT khazad_index_only");
+
+	try {
+		for (const scan of ["seqscan", "bitmapscan"]) await tx.rows(`SET LOCAL enable_${scan} = off`);
+
+		const rows = await withContext("EXPLAIN (index only)", () => tx.rows(`EXPLAIN (FORMAT JSON) ${execute}`));
+
+		return indexOnlyScans(planOf(parseJsonPlan(rows[0]?.["QUERY PLAN"])));
+	} finally {
+		await tx.rows("ROLLBACK TO SAVEPOINT khazad_index_only");
+		await tx.rows("RELEASE SAVEPOINT khazad_index_only");
+	}
 }
 
 /** The JSON plan of an EXPLAIN (FORMAT JSON) row value. Contract: throws a KhazadError on any other output. */

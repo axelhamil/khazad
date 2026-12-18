@@ -28,6 +28,7 @@ export const statementsCommand: Command<Session> = {
 	help: [
 		"  --limit N        rows to show (default 10)",
 		"  --order KEY      total (default), mean, read or calls",
+		"  khazad's own     left out: every statement khazad sends ends with /* khazad */ (its reads, setups, PREPARE)",
 		"  tags             opt-in: a query ending with a sqlcommenter comment (Drizzle .comment({ caller: 'repo.method' }),",
 		"                   static values only, else entries split) gets its decoded tags, to map the row back to the code",
 	].join("\n"),

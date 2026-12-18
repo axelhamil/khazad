@@ -311,6 +311,13 @@ function passesLimitCut(parent: JsonObject, child: JsonObject, parentCut: boolea
 	return parentCut && STREAMING_NODES.has(type);
 }
 
+/** The indexes the plan reads with an Index Only Scan. */
+export function indexOnlyScans(root: JsonObject): string[] {
+	return visitPlan(root)
+		.filter((visited) => str(visited.node, "Node Type") === "Index Only Scan")
+		.map((visited) => str(visited.node, "Index Name"));
+}
+
 /** Every index name the plan reads, including bitmap index scans under a heap scan. */
 export function indexesUsed(root: JsonObject): string[] {
 	return visitPlan(root)

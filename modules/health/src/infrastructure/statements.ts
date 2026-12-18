@@ -1,5 +1,5 @@
 import { type JsonObject, optNum } from "@packages/kit/values";
-import type { Tx } from "@packages/pg/connection";
+import { KHAZAD_SQL_TAG, type Tx } from "@packages/pg/connection";
 
 export interface StatementsData {
 	available: boolean;
@@ -42,8 +42,10 @@ export async function readStatements(tx: Tx, orderColumn: string, limit: number)
 			        (temp_blks_read + temp_blks_written)::float8 AS temp_blocks, query
 			 FROM pg_stat_statements
 			 WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+			   AND strpos(query, $1) = 0
 			 ORDER BY ${orderColumn} DESC
 			 LIMIT ${limit}`,
+			[KHAZAD_SQL_TAG],
 		),
 	};
 }

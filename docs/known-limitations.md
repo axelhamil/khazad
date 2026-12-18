@@ -12,6 +12,7 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 - Candidate names join the table and its columns with `_` (`khazad_adv_orders_user_id`), so columns `a_b` and `a`, `b` give the same name. Each candidate is built alone in its own rolled-back transaction and the DDL lists its columns quoted, so no measurement ever mixes them; rename the winner if your schema has such columns.
 - A table is carried as `schema.table` text, the format of a VERBOSE plan, so a schema whose name holds a dot is split at the wrong place and its candidates fail to build.
 - A column whose type has no btree operator class (`json`, `point`, `xml`) used by `=` yields a btree candidate that PostgreSQL refuses: `advise-index` fails with the server error (exit 4). Rare in filters; leave that query out or index an expression of a supported type.
+- khazad never runs VACUUM (it cannot in a transaction), so a covering index on a table whose visibility map is not set gets the `vacuumFirst` verdict instead of its index only scan gain. A table filled by `--setup` is never vacuumed: commit the seed, `VACUUM (ANALYZE)` it, then measure.
 
 ## Migration lint
 
@@ -56,7 +57,6 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 
 ## Autopilot
 
-- The statements stage ranks `pg_stat_statements` as it is: a later fresh run also sees the reads khazad itself ran on application tables in an earlier one (verify's row checks, investigate's samples). Reset the counters (`SELECT pg_stat_statements_reset()`) and replay the workload before a fresh run; `--resume` never reads them again.
 - The agents are not spawned by khazad: the engine stops at a missing `analysis.json` or `verdict.json` and `--resume` goes on once the harness wrote it. A verdict rewritten after it was stored is not read again: the stored one (`verified-run.json`) stays until that file is removed.
 
 ## Tenant predicate on lookups by a user supplied key

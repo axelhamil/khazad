@@ -6,7 +6,14 @@ import type { Verdict } from "./domain/verdict.ts";
 import { hypotheticalPlans } from "./infrastructure/hypothetical.ts";
 import { analyzeTables, type MeasureInput, runSetups, verbosePlan } from "./infrastructure/measure.ts";
 import { measureCandidate } from "./services/comparison.ts";
-import { MEASURE_OPTIONS, measureInput, QUERY_SOURCE_OPTIONS, readParams, readQuery } from "./services/query-input.ts";
+import {
+	MEASURE_OPTIONS,
+	measureInput,
+	QUERY_SOURCE_OPTIONS,
+	readParamSets,
+	readParams,
+	readQuery,
+} from "./services/query-input.ts";
 
 /** A query to measure with the options of its command context. */
 export interface IndexMeasureRequest {
@@ -17,13 +24,14 @@ export interface IndexMeasureRequest {
 
 /**
  * What the index advisor needs from measure, bound by the app to its `IndexMeasurer` port: the query
- * inputs, the VERBOSE plan of the query (column uses; planned after the setups, never executed), a candidate index measured
+ * inputs and the other param sets of `--also-params`, the VERBOSE plan of the query (column uses; planned after the setups, never executed), a candidate index measured
  * against the baseline with the compare verdict, and hypothetical indexes planned one by one.
  * Contract: every call runs in rolled-back transactions; nothing persists.
  */
 export interface IndexMeasurerService {
 	readonly options: OptionSpec;
 	readQuery(context: CommandContext<Session>): Promise<{ query: MeasuredQuery; params: unknown[] }>;
+	readAlsoParams(context: CommandContext<Session>): unknown[][];
 	verbosePlan(session: Session, input: IndexMeasureRequest): Promise<JsonObject>;
 	withIndexes(
 		session: Session,
@@ -44,6 +52,7 @@ export const indexMeasurer: IndexMeasurerService = {
 		query: await readQuery(context.values, context.cwd),
 		params: readParams(context.values),
 	}),
+	readAlsoParams: (context) => readParamSets(context.values, "also-params"),
 	verbosePlan: async (session, input) => {
 		const measureRequest = inputOf(input);
 

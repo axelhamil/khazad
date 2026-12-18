@@ -171,6 +171,15 @@ CREATE INDEX "khazad_adv_orders_customer_id_status"
 KEEP: buffers -94.8 %, time -98.2 %
 ```
 
+A skewed column wins on its rare values only: `--also-params` measures each candidate there too, and keeps it when no other params grow by more than 10 %. A table never vacuumed hides an index only scan's gain: the verdict then names the `VACUUM (ANALYZE)` to run first.
+
+```text
+$ khazad advise-index --setup fixtures/seed-users.sql \
+    -e 'SELECT id, email FROM users WHERE city = $1' --params '["paris"]' --also-params '["lyon"]'
+CREATE INDEX "khazad_adv_users_city" ON "public"."users" ("city")
+KEEP: on ["lyon"], no other params grow beyond 10 %: buffers -75.9 %, time -98.3 %
+```
+
 ## Health audit
 
 **The problem.** A foreign key with no index on its column: every join and every delete on the parent scans the whole child table. Nothing fails, it is just slow.
@@ -318,7 +327,7 @@ claude mcp add khazad -- bun /path/to/khazad/apps/mcp/src/main.ts    # or: codex
 
 1. **statements**: the top reads of `pg_stat_statements`
 2. **investigate**: one dossier per statement, hot and cold parameters from `pg_stats`
-3. **advise-index**: the measured index candidates
+3. **advise-index**: the measured index candidates, on the hot and the cold parameters
 4. **propose**: an agent (or you) writes `analysis.json`: indexes, a rewrite or `no_fix`
 5. **verify**: khazad runs `verify` on the proposal
 6. **verdict**: the read-only `sql-verifier` writes `verdict.json`, then khazad writes `report.md`
@@ -383,10 +392,10 @@ To reproduce: `pnpm install`, Docker running, then `pnpm eval:real` (clones into
 | `compare` | Baseline against a rewrite, index or setup, with a keep or reject verdict |
 | `verify` | A proposed fix checked on hot, cold and largest tenant values |
 | `investigate` | One deterministic dossier on a query before any change |
-| `advise-index` | Candidate indexes screened by HypoPG, measured for real, one winner |
+| `advise-index` | Candidate indexes screened by HypoPG, measured for real on each param set, one winner |
 | `autopilot` | Resumable pipeline from the top statements to a verified report |
 | `audit` | Index and table health; `--security` adds the catalog posture |
-| `statements` | Top of `pg_stat_statements` with the age of its counters |
+| `statements` | Top of `pg_stat_statements` with the age of its counters, khazad's own statements left out |
 | `drizzle` | The SQL a Drizzle snippet sends, explained or compared; N+1 by scale |
 | `drizzle-env` | Drizzle facts of a package: versions, driver, config |
 | `drizzle-ddl` | The migration SQL the repo's drizzle-kit generates |

@@ -35,7 +35,7 @@ export function createAdviseIndexCommand(deps: AdviseIndexDeps): Command<Session
 	return {
 		name: "advise-index",
 		usage:
-			"advise-index <explain inputs> [--drizzle|--prisma snippet.ts] [--repo DIR [--schema m.ts]...] [--max-columns 3] [--top 3]",
+			"advise-index <explain inputs> [--also-params JSON]... [--drizzle|--prisma snippet.ts] [--repo DIR [--schema m.ts]...] [--max-columns 3] [--top 3]",
 		summary: "btree index candidates from the plan, screened by hypopg, measured for real, one winner on buffers",
 		options: {
 			...deps.measurer.options,
@@ -43,6 +43,7 @@ export function createAdviseIndexCommand(deps: AdviseIndexDeps): Command<Session
 			prisma: { type: "string" },
 			repo: { type: "string" },
 			schema: { type: "string", multiple: true },
+			"also-params": { type: "string", multiple: true },
 			"max-columns": { type: "string" },
 			top: { type: "string" },
 		},
@@ -54,6 +55,9 @@ export function createAdviseIndexCommand(deps: AdviseIndexDeps): Command<Session
 			"                  minus those a valid non-partial btree index covers (leading columns, same or all reversed order);",
 			"                  a scanned partition counts as its partitioned parent (the index goes on the parent, rollout note)",
 			"  screening       with hypopg: the candidates the planner uses, by hypothetical cost; without: generated order",
+			"  --also-params J other params to screen and measure each candidate on too (repeatable), such as the cold value",
+			"                  of a skewed column next to the hot one of --params: a candidate wins on the params it drops",
+			"                  most, unless another set's buffers grow by more than 10 % (verify's no_regression)",
 			`  --top N         candidates measured as real indexes, each in a rolled-back transaction (default ${DEFAULT_TOP})`,
 			`  --max-columns N widest candidate (default ${DEFAULT_MAX_COLUMNS})`,
 			"  winner          the keep verdict (shared hit + read drop >= 10 %, the compare rule) with the largest buffer",
@@ -75,6 +79,7 @@ export function createAdviseIndexCommand(deps: AdviseIndexDeps): Command<Session
 				json: {
 					query: input.query.query.text,
 					params: input.query.params,
+					...(input.alsoParams.length > 0 ? { alsoParams: input.alsoParams } : {}),
 					...result,
 				} satisfies CommandResult<"advise-index">,
 			};
@@ -101,6 +106,7 @@ async function adviceInput(context: CommandContext<Session>, deps: AdviseIndexDe
 
 	return {
 		query: { context, query, params },
+		alsoParams: deps.measurer.readAlsoParams(context),
 		maxKeyColumns: boundedInt(context.values, "max-columns", DEFAULT_MAX_COLUMNS, MAX_COLUMNS),
 		top: boundedInt(context.values, "top", DEFAULT_TOP, MAX_TOP),
 		render: repo
@@ -162,22 +168,25 @@ function adviceText(input: AdviceInput, result: AdviceResult, ui: Ui): string {
 		result.method === "hypopg"
 			? "hypopg: candidates the planner uses, by hypothetical cost"
 			: "all: hypopg not installed, candidates in generated order";
-	const tried = result.tried.map(({ ddl, verdict }) => [
-		ddl,
-		ui.decision(verdict.decision),
-		ui.change(pct(verdict.bufferChange)),
-		verdict.rule,
-	]);
+	const several = input.alsoParams.length > 0;
+	const tried = result.tried.flatMap(({ ddl, verdict, scenarios }) =>
+		(scenarios ?? [{ params: input.query.params, verdict }]).map((scenario) => [
+			ddl,
+			...(several ? [JSON.stringify(scenario.params)] : []),
+			ui.decision(scenario.verdict.decision),
+			ui.change(pct(scenario.verdict.bufferChange)),
+			scenario.verdict.rule,
+		]),
+	);
+	const header = ["index", ...(several ? ["params"] : []), "verdict", "buffers", "rule"];
 	const parts = [
 		[
 			ui.field("query", truncate(input.query.query.text, 300)),
 			ui.field("params", JSON.stringify(input.query.params)),
+			...input.alsoParams.map((params) => ui.field("also params", JSON.stringify(params))),
 			ui.field("screening", `${screening}, top ${input.top}`),
 		].join("\n"),
-		ui.section(
-			"Tried",
-			tried.length > 0 ? ui.table(["index", "verdict", "buffers", "rule"], tried) : "no candidate to measure",
-		),
+		ui.section("Tried", tried.length > 0 ? ui.table(header, tried) : "no candidate to measure"),
 		ui.section("Winner", winnerText(result, ui)),
 	];
 
@@ -196,8 +205,12 @@ function winnerText(result: AdviceResult, ui: Ui): string {
 			...(winner.prismaLine ? [ui.field("prisma", winner.prismaLine)] : []),
 			...(winner.renderError ? [ui.field("not rendered for the repo", winner.renderError)] : []),
 			...(winner.rollout ? [ui.field("rollout", winner.rollout)] : []),
-			ui.verdict(winner.verdict.decision, winner.verdict.reason),
+			ui.verdict(winner.verdict.decision, winsOn(winner.params, winner.verdict.reason)),
 			ui.field("rule", winner.verdict.rule),
 		].join("\n"),
 	);
+}
+
+function winsOn(params: unknown[] | undefined, reason: string): string {
+	return params ? `on ${JSON.stringify(params)}, no other params grow beyond 10 %: ${reason}` : reason;
 }

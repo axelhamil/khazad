@@ -156,6 +156,15 @@ function sampleNumbers(name: string, without: WriteSample, withIndex: WriteSampl
 	};
 }
 
+function noWinReason(comparisons: ScenarioComparison[]): string {
+	const reason = "no scenario drops shared hit + read by the compare keep rule";
+	const table = comparisons.find((comparison) => comparison.verdict.vacuumFirst)?.verdict.vacuumFirst;
+
+	return table
+		? `${reason}; not conclusive: the visibility map of ${table} is not set, run VACUUM (ANALYZE) ${table} outside khazad and verify again`
+		: reason;
+}
+
 export function verifyVerdict(checks: VerifyCheck[], comparisons: ScenarioComparison[]): VerifyVerdict {
 	const failed = checks.filter((check) => check.status === "fail");
 
@@ -167,8 +176,7 @@ export function verifyVerdict(checks: VerifyCheck[], comparisons: ScenarioCompar
 
 	const wins = comparisons.filter((comparison) => comparison.verdict.decision === "keep");
 
-	if (wins.length === 0)
-		return { decision: "reject", reason: "no scenario drops shared hit + read by the compare keep rule" };
+	if (wins.length === 0) return { decision: "reject", reason: noWinReason(comparisons) };
 
 	return {
 		decision: "keep",

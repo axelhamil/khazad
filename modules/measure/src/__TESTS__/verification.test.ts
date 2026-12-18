@@ -90,6 +90,15 @@ describe("verify checks", () => {
 		expect(statusOf(scenario("hot", 1500, 25, measured(25, { mode: "generic" })), "generic_plan")).toBe("pass");
 	});
 
+	test("a candidate blocked by an unset visibility map is rejected with the VACUUM to run first", () => {
+		const blocked: ScenarioComparison = {
+			...scenario("hot", 100, 101),
+			verdict: { ...decide(measured(100), measured(101), false), vacuumFirst: "users" },
+		};
+
+		expect(verifyVerdict(scenarioChecks(blocked), [blocked]).reason).toContain("run VACUUM (ANALYZE) users");
+	});
+
 	test("a candidate that wins nowhere is rejected even without a failed check", () => {
 		const comparisons = [scenario("hot", 100, 100), scenario("cold", 50, 50)];
 

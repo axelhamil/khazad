@@ -210,24 +210,29 @@ function investigateArgs(work: QueryWork, input: AutopilotInput): string[] {
 }
 
 function adviceArgs(work: QueryWork, input: AutopilotInput, dossier: Envelope): string[] {
-	const params = hotParams(dossier);
+	const [params = [], ...others] = scenarioParams(dossier);
 	const { repo, schema } = input.measure;
 
 	return [
 		"-e",
 		work.query,
 		...(params.length > 0 ? ["--params", JSON.stringify(params)] : []),
+		...others.flatMap((other) => ["--also-params", JSON.stringify(other)]),
 		...(repo ? ["--repo", repo, ...schema.flatMap((path) => ["--schema", path])] : []),
 		...runsArgs(input.measure),
 	];
 }
 
-function hotParams(dossier: Envelope): unknown[] {
+function scenarioParams(dossier: Envelope): unknown[][] {
 	const [statement] = outputSchemas.investigate.parse(dossier.result).statements;
 	const scenarios = statement?.scenarios ?? [];
 	const hot = scenarios.find((scenario) => scenario.name === "hot") ?? scenarios[0];
 
-	return hot?.params ?? [];
+	if (!hot) return [];
+
+	const others = scenarios.filter((scenario) => JSON.stringify(scenario.params) !== JSON.stringify(hot.params));
+
+	return [hot.params, ...others.map((scenario) => scenario.params)];
 }
 
 function verifyArgs(

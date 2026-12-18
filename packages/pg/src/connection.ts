@@ -56,6 +56,19 @@ export interface SessionOptions extends TransactionTimeouts {
 
 const DURATION = /^\d+(ms|s|min)?$/;
 
+/**
+ * The comment khazad appends to every statement it sends, its own reads and the copies of the user's SQL
+ * it runs (setups, `--index`, the PREPARE of the measured query), so `statements` and the autopilot can
+ * leave them out of `pg_stat_statements`. Trailing, on its own line: PostgreSQL 18 drops a leading comment
+ * from the stored text, every version keeps a trailing one, and a final `--` comment cannot swallow it.
+ */
+export const KHAZAD_SQL_TAG = "/* khazad */";
+
+/** `text` with `KHAZAD_SQL_TAG` appended on its own line. Contract: one statement in, the same statement out. */
+export function tagged(text: string): string {
+	return `${text}\n${KHAZAD_SQL_TAG}`;
+}
+
 const OPEN_MARKER = "khazad.transaction";
 
 /**
@@ -168,15 +181,15 @@ async function reserve(client: SQL, url: string): Promise<ReservedSQL> {
 
 function transactionRunner(connection: ReservedSQL, options: SessionOptions) {
 	const tx: Tx = {
-		rows: (text, params) => connection.unsafe<Row[]>(text, params ?? []),
+		rows: (text, params) => connection.unsafe<Row[]>(tagged(text), params ?? []),
 		command: async (text) => {
-			const [rows = []] = await runStatements(connection, [text]);
+			const [rows = []] = await runStatements(connection, [tagged(text)]);
 
 			return rows;
 		},
 		script: async (text) => {
 			await assertSessionIntact(connection);
-			await runStatements(connection, statementsOf(text));
+			await runStatements(connection, statementsOf(text).map(tagged));
 			await assertSessionIntact(connection);
 		},
 		attempt: (text) => attemptInSavepoint(connection, text),
@@ -184,21 +197,21 @@ function transactionRunner(connection: ReservedSQL, options: SessionOptions) {
 
 	return async <T>(mode: TransactionMode, work: (tx: Tx) => Promise<T>): Promise<T> => {
 		try {
-			for (const statement of transactionPreamble(mode, options)) await connection.unsafe(statement);
+			for (const statement of transactionPreamble(mode, options)) await connection.unsafe(tagged(statement));
 
 			await attemptInSavepoint(connection, "SET LOCAL track_io_timing = on");
 
 			return await work(tx);
 		} finally {
-			await connection.unsafe("ROLLBACK").catch(() => undefined);
-			await connection.unsafe("DEALLOCATE ALL").catch(() => undefined);
+			await connection.unsafe(tagged("ROLLBACK")).catch(() => undefined);
+			await connection.unsafe(tagged("DEALLOCATE ALL")).catch(() => undefined);
 		}
 	};
 }
 
 async function assertSessionIntact(connection: ReservedSQL): Promise<void> {
 	try {
-		await connection.unsafe(SESSION_CHECK_SQL);
+		await connection.unsafe(tagged(SESSION_CHECK_SQL));
 	} catch (error) {
 		throw sessionCheckFailure(error, "a script");
 	}
@@ -263,16 +276,16 @@ function isTemplate(value: unknown): value is TemplateStringsArray {
 }
 
 async function attemptInSavepoint(connection: ReservedSQL, text: string): Promise<boolean> {
-	await connection.unsafe("SAVEPOINT khazad_attempt");
+	await connection.unsafe(tagged("SAVEPOINT khazad_attempt"));
 
 	try {
-		await connection.unsafe(text);
-		await connection.unsafe("RELEASE SAVEPOINT khazad_attempt");
+		await connection.unsafe(tagged(text));
+		await connection.unsafe(tagged("RELEASE SAVEPOINT khazad_attempt"));
 
 		return true;
 	} catch {
-		await connection.unsafe("ROLLBACK TO SAVEPOINT khazad_attempt");
-		await connection.unsafe("RELEASE SAVEPOINT khazad_attempt");
+		await connection.unsafe(tagged("ROLLBACK TO SAVEPOINT khazad_attempt"));
+		await connection.unsafe(tagged("RELEASE SAVEPOINT khazad_attempt"));
 
 		return false;
 	}

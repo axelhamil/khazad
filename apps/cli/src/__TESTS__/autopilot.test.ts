@@ -7,7 +7,7 @@ import { LEDGER_FILE, parseLedgerLine } from "@packages/contract/state";
 import { commitSql, FIXTURES } from "@packages/test/helpers";
 import { startPgContainer } from "@packages/test/pg-server";
 import { SQL } from "bun";
-import { autopilotCommand } from "./commands.ts";
+import { autopilotCommand, investigateCommand, statementsCommand } from "./commands.ts";
 import { runJson } from "./run-json.ts";
 
 const TIMEOUT = 180_000;
@@ -67,7 +67,7 @@ async function commits(observer: SQL): Promise<Commits> {
 
 	const [row] = await observer.unsafe(
 		`SELECT d.xact_commit::text AS commits, d.sessions::text AS sessions, pg_current_xact_id()::text AS xid,
-			(SELECT coalesce(sum(calls), 0)::text FROM pg_stat_statements s WHERE s.dbid = d.datid AND s.query = 'DEALLOCATE ALL') AS resets
+			(SELECT coalesce(sum(calls), 0)::text FROM pg_stat_statements s WHERE s.dbid = d.datid AND s.query LIKE 'DEALLOCATE ALL%') AS resets
 		 FROM pg_stat_database d WHERE d.datname = $1`,
 		[DATABASE],
 	);
@@ -157,6 +157,31 @@ function writeVerdicts(result: CommandResult<"autopilot">): void {
 		writeFileSync(file, JSON.stringify(verdict));
 	}
 }
+
+describe("statements after khazad ran on the database", () => {
+	test(
+		"lists the application's statements, never the ones khazad sent itself",
+		async () => {
+			await runJson(investigateCommand, [
+				"--url",
+				url,
+				"-e",
+				"SELECT id, email FROM users WHERE city = $1",
+				"--runs",
+				"1",
+			]);
+
+			const listed = outputSchemas.statements.parse(
+				await runJson(statementsCommand, ["--url", url, "--limit", "100", "--order", "calls"]),
+			);
+			const queries = listed.rows.map((row) => row.query ?? "");
+
+			expect(queries).toContain("SELECT id, email FROM users WHERE city = $1");
+			expect(queries.filter((query) => /khazad|current_setting|quote_literal|setseed/i.test(query))).toEqual([]);
+		},
+		TIMEOUT,
+	);
+});
 
 describe("autopilot on the drizzle-app database", () => {
 	test(

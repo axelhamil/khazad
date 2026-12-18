@@ -2359,6 +2359,14 @@
 							"type": "array",
 							"items": {}
 						},
+						"alsoParams": {
+							"description": "the other param sets of --also-params",
+							"type": "array",
+							"items": {
+								"type": "array",
+								"items": {}
+							}
+						},
 						"method": {
 							"type": "string",
 							"enum": ["hypopg", "all"],
@@ -2387,6 +2395,11 @@
 									"description": "why the repo's drizzle-kit (or prisma migrate diff with --prisma) could not render the winner: ddl is then the raw SQL",
 									"type": "string"
 								},
+								"params": {
+									"description": "the param set the winner drops most, with --also-params",
+									"type": "array",
+									"items": {}
+								},
 								"rollout": {
 									"description": "how to create the index without a long lock (partitioned parent)",
 									"type": "string"
@@ -2405,6 +2418,24 @@
 									},
 									"verdict": {
 										"$ref": "#/$defs/Verdict"
+									},
+									"scenarios": {
+										"description": "the verdict on each param set, with --also-params",
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"params": {
+													"type": "array",
+													"items": {}
+												},
+												"verdict": {
+													"$ref": "#/$defs/Verdict"
+												}
+											},
+											"required": ["params", "verdict"],
+											"additionalProperties": false
+										}
 									}
 								},
 								"required": ["ddl", "verdict"],
@@ -4862,9 +4893,20 @@
 							},
 							"used": {
 								"type": "boolean"
+							},
+							"table": {
+								"type": "string"
+							},
+							"visibleShare": {
+								"type": "number",
+								"description": "relallvisible / relpages of the table, 1 when it has no page"
+							},
+							"indexOnly": {
+								"type": "boolean",
+								"description": "an index only scan on it can answer the query (planned with the other scans disabled)"
 							}
 						},
-						"required": ["name", "ddl", "sizeBytes", "used"],
+						"required": ["name", "ddl", "sizeBytes", "used", "table", "visibleShare", "indexOnly"],
 						"additionalProperties": false
 					}
 				},
@@ -5132,6 +5174,10 @@
 				},
 				"timeChange": {
 					"type": "number"
+				},
+				"vacuumFirst": {
+					"description": "table to VACUUM (ANALYZE) before measuring again: the candidate could answer by an index only scan, but the table's visibility map is not set",
+					"type": "string"
 				}
 			},
 			"required": ["decision", "rule", "reason", "bufferChange", "timeChange"]

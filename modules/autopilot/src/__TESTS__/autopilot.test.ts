@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Analysis } from "@packages/contract/autopilot";
 import { parseEnvelope } from "@packages/contract/envelope";
+import { outputSchemas } from "@packages/contract/outputs";
 import type { VerifierVerdict } from "@packages/contract/verifier";
 import { DatabaseError, UsageError } from "@packages/kit/errors";
 import { silentProgress } from "@packages/tui/progress";
@@ -207,6 +208,38 @@ describe("autopilot resume", () => {
 
 		expect(done.queries[0]).toMatchObject({ status: "verified", verdict: "rejected" });
 		expect(recorded).toEqual([`${done.queries[0]?.statement} rejected`]);
+	});
+});
+
+describe("autopilot advise-index stage", () => {
+	test("measures the candidates on the hot params and on every other scenario investigate found", async () => {
+		const commands = fakeCommands([SLOW]);
+		const dossier = fixtureResult("investigate-run");
+		const skewed = {
+			...(typeof dossier === "object" ? dossier : {}),
+			statements: [
+				{
+					...outputSchemas.investigate.parse(dossier).statements[0],
+					scenarios: [
+						{ name: "hot", params: ["paris"], values: [] },
+						{ name: "cold", params: ["lyon"], values: [] },
+					],
+				},
+			],
+		};
+		const run: AutopilotPorts["run"] = (name, given) =>
+			name === "investigate" ? commands.run(name, given).then(() => skewed) : commands.run(name, given);
+
+		await runAutopilot({ ...ports(commands, fakeAgents()), run }, input(false));
+
+		expect(commands.args.get("advise-index")).toEqual([
+			"-e",
+			SLOW,
+			"--params",
+			'["paris"]',
+			"--also-params",
+			'["lyon"]',
+		]);
 	});
 });
 

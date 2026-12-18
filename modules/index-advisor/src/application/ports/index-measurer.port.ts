@@ -23,13 +23,14 @@ export interface HypotheticalCost {
 
 /**
  * The measure module's capabilities the advisor needs, every call in rolled-back transactions:
- * the query and its options, its VERBOSE plan (schema-qualified relations, for the column uses, planned
+ * the query and its options, the other param sets of `--also-params`, its VERBOSE plan (schema-qualified relations, for the column uses, planned
  * only, never executed), a real index measured against the baseline with the
  * buffers verdict, and hypothetical indexes (hypopg) planned one by one.
  */
 export interface IndexMeasurer {
 	readonly options: OptionSpec;
 	readQuery(context: CommandContext<Session>): Promise<{ query: MeasuredQuery; params: unknown[] }>;
+	readAlsoParams(context: CommandContext<Session>): unknown[][];
 	verbosePlan(session: Session, input: AdviceQuery): Promise<JsonObject>;
 	withIndexes(
 		session: Session,
