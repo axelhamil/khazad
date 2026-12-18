@@ -80,7 +80,7 @@ async function runInstall({ values, ui }: CommandContext<unknown>) {
 	const apply = (target: UninstallOptions): FilesReport =>
 		flagOption(values, "uninstall")
 			? { written: [], ...uninstallAdapters(target) }
-			: { removed: [], ...installAdapters({ ...target, mode, force }) };
+			: installAdapters({ ...target, mode, force });
 	const agents = apply({ harness, dir, sourceDir: GENERATED_DIR });
 	const commands = apply({ harness, dir: commandsDir, sourceDir: GENERATED_COMMANDS_DIR });
 
@@ -98,14 +98,14 @@ async function runInstall({ values, ui }: CommandContext<unknown>) {
 
 interface FilesReport {
 	written: string[];
-	removed: string[];
+	removed?: string[];
 	skipped: { path: string; reason: string }[];
 }
 
 function describe(report: FilesReport, mode: InstallMode, ui: Ui): string[] {
 	return [
 		...report.written.map((path) => `${ui.tone(mode === "copy" ? "copied" : "linked", "good")} ${path}`),
-		...report.removed.map((path) => `${ui.tone("removed", "good")} ${path}`),
+		...(report.removed ?? []).map((path) => `${ui.tone("removed", "good")} ${path}`),
 		...report.skipped.map(({ path, reason }) => `${ui.tone("skipped", "warn")} ${path}: ${reason}`),
 	];
 }

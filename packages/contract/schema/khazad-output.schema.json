@@ -3128,11 +3128,11 @@
 							}
 						},
 						"removed": {
+							"description": "files removed, only with `--uninstall`",
 							"type": "array",
 							"items": {
 								"type": "string"
-							},
-							"description": "files `--uninstall` removed, empty on an install"
+							}
 						},
 						"skipped": {
 							"type": "array",
@@ -3163,11 +3163,11 @@
 									}
 								},
 								"removed": {
+									"description": "files removed, only with `--uninstall`",
 									"type": "array",
 									"items": {
 										"type": "string"
-									},
-									"description": "files `--uninstall` removed, empty on an install"
+									}
 								},
 								"skipped": {
 									"type": "array",
@@ -3186,11 +3186,11 @@
 									}
 								}
 							},
-							"required": ["dir", "written", "removed", "skipped"],
+							"required": ["dir", "written", "skipped"],
 							"additionalProperties": false
 						}
 					},
-					"required": ["harness", "dir", "mode", "written", "removed", "skipped", "commands"],
+					"required": ["harness", "dir", "mode", "written", "skipped", "commands"],
 					"additionalProperties": false
 				}
 			},
@@ -3269,11 +3269,11 @@
 							}
 						},
 						"removed": {
+							"description": "files removed, only with `--uninstall`",
 							"type": "array",
 							"items": {
 								"type": "string"
-							},
-							"description": "files `--uninstall` removed, empty on an install"
+							}
 						},
 						"skipped": {
 							"type": "array",
@@ -3304,11 +3304,11 @@
 									}
 								},
 								"removed": {
+									"description": "files removed, only with `--uninstall`",
 									"type": "array",
 									"items": {
 										"type": "string"
-									},
-									"description": "files `--uninstall` removed, empty on an install"
+									}
 								},
 								"skipped": {
 									"type": "array",
@@ -3327,11 +3327,11 @@
 									}
 								}
 							},
-							"required": ["dir", "written", "removed", "skipped"],
+							"required": ["dir", "written", "skipped"],
 							"additionalProperties": false
 						}
 					},
-					"required": ["harness", "dir", "mode", "written", "removed", "skipped", "commands"],
+					"required": ["harness", "dir", "mode", "written", "skipped", "commands"],
 					"additionalProperties": false
 				}
 			},
