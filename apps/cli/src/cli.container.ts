@@ -7,6 +7,7 @@ import type { EmittedQuerySource } from "@modules/measure/application/ports/emit
 import { indexMeasurer } from "@modules/measure/index-measurer";
 import { createMeasureCommands } from "@modules/measure/measure.module";
 import { queryMeasurer } from "@modules/measure/query-measurer";
+import { createMigrationLintCommands } from "@modules/migration-lint/migration-lint.module";
 import { createReportCommands } from "@modules/report/report.module";
 import { createStateCommands } from "@modules/state/state.module";
 import type { Command } from "@packages/kit/command";
@@ -29,6 +30,7 @@ const HELP_ORDER = [
 	"investigate",
 	"advise-index",
 	"verify",
+	"migrations",
 	"report",
 	"baseline",
 	"diff",
@@ -77,6 +79,7 @@ export const COMMANDS: Command<Session>[] = orderForHelp(
 		...createMeasureCommands({ emittedQueries }),
 		...createDrizzleCommands({ measurer: queryMeasurer }),
 		...createIndexAdvisorCommands(indexAdvisor),
+		...createMigrationLintCommands(),
 		...createReportCommands(),
 		...createStateCommands(),
 		installCommand,

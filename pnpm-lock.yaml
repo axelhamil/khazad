@@ -214,6 +214,9 @@ importers:
       '@modules/measure':
         specifier: workspace:*
         version: link:../../modules/measure
+      '@modules/migration-lint':
+        specifier: workspace:*
+        version: link:../../modules/migration-lint
       '@modules/report':
         specifier: workspace:*
         version: link:../../modules/report
@@ -396,6 +399,31 @@ importers:
         specifier: workspace:*
         version: link:../../packages/pg
     devDependencies:
+      '@packages/typescript-config':
+        specifier: workspace:*
+        version: link:../../packages/typescript-config
+      '@types/bun':
+        specifier: ^1.4.4
+        version: 1.4.5
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
+  modules/migration-lint:
+    dependencies:
+      '@packages/contract':
+        specifier: workspace:*
+        version: link:../../packages/contract
+      '@packages/kit':
+        specifier: workspace:*
+        version: link:../../packages/kit
+      '@packages/pg':
+        specifier: workspace:*
+        version: link:../../packages/pg
+    devDependencies:
+      '@packages/test':
+        specifier: workspace:*
+        version: link:../../packages/test
       '@packages/typescript-config':
         specifier: workspace:*
         version: link:../../packages/typescript-config

@@ -20,6 +20,7 @@ export const explainCommand = commandNamed("explain");
 export const initCommand = commandNamed("init");
 export const installCommand = commandNamed("install");
 export const investigateCommand = commandNamed("investigate");
+export const migrationsCommand = commandNamed("migrations");
 export const reportCommand = commandNamed("report");
 export const probeCommand = commandNamed("probe");
 export const rulesCommand = commandNamed("rules");

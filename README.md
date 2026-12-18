@@ -97,6 +97,8 @@ khazad explain --setup fixtures/seed-orders.sql \
 
 Point `DATABASE_URL` (or `--url`) at your own local database to work on real data. Without it, khazad reads `.env` then `.env.example` up to the git root. PostgreSQL 13 to 19 is supported; `CREATE EXTENSION hypopg` enables the fast hypothetical index pass.
 
+No database is needed to lint migrations: `khazad migrations lint apps/api/drizzle` (or `drizzle.migrations` in the config) reports, per migration statement, the lock it takes, whether it rewrites the table and the safer SQL, as findings that reach `--fail-on` and `--sarif`.
+
 ## Project config
 
 `khazad init` writes `khazad.config.ts` at the git root (never over an existing file without `--force`); `--config FILE` points at another one. It is validated on every run and an unknown key is an error (exit 2, code `config_unknown_key`):
@@ -105,7 +107,7 @@ Point `DATABASE_URL` (or `--url`) at your own local database to work on real dat
 export default {
 	schemaVersion: 1,
 	database: { env: "DATABASE_URL" }, // or { url: "postgres://..." }, local only
-	drizzle: { repo: "apps/api", schema: ["apps/api/src/schema.ts"] },
+	drizzle: { repo: "apps/api", schema: ["apps/api/src/schema.ts"], migrations: "apps/api/drizzle" },
 	thresholds: { statementTimeout: "30s", lockTimeout: "2s" },
 	failOn: "none", // none, any, new, or rule ids
 	state: { dir: ".khazad", record: false }, // see Project state below
@@ -137,6 +139,7 @@ A flag wins over the config, the config over the default. The URL guard still ru
 | `khazad drizzle` | The SQL a Drizzle snippet emits, then explain or compare it |
 | `khazad drizzle-env` | Drizzle facts of a package: versions, driver, config, capabilities |
 | `khazad drizzle-ddl` | The migration SQL the repo's own drizzle-kit generates between two schema states |
+| `khazad migrations lint [dir]` | Lint drizzle-kit SQL migrations: lock, rewrite and full read of each change from a lock table traced on PostgreSQL 13 to 19, safer SQL for each finding, no database |
 | `khazad report <run.json>` | Render a saved `--json` run as a markdown report or a short PR comment (`--format pr-comment`), no database |
 | `khazad rules [rule_id]` | Every finding rule id with one line, or the fiche of one: why it is slow (or a risk), how to read it, the fix, version notes, threshold |
 | `khazad diff <from> <to>` | new, fixed, worsened and unchanged findings between two recorded runs (id, `last`, `baseline`); `--fail-on new` fails only on what the baseline does not hold, no database |

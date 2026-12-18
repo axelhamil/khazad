@@ -29,6 +29,7 @@ export const ConfigSchema = z.strictObject({
 		.strictObject({
 			repo: z.string().min(1).optional().describe("package dir that depends on drizzle-orm"),
 			schema: z.array(z.string().min(1)).optional().describe("schema modules for db.query.*"),
+			migrations: z.string().min(1).optional().describe("drizzle-kit out dir that khazad migrations lint reads"),
 		})
 		.optional(),
 	tenantColumns: z.array(z.string().min(1)).optional(),

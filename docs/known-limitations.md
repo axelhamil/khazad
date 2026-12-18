@@ -13,6 +13,12 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 - A table is carried as `schema.table` text, the format of a VERBOSE plan, so a schema whose name holds a dot is split at the wrong place and its candidates fail to build.
 - A column whose type has no btree operator class (`json`, `point`, `xml`) used by `=` yields a btree candidate that PostgreSQL refuses: `advise-index` fails with the server error (exit 4). Rare in filters; leave that query out or index an expression of a supported type.
 
+## Migration lint
+
+- Statements are read with the kit tokenizer, not a PostgreSQL parser: `CREATE TABLE`, `CREATE INDEX` and the `ALTER TABLE` actions drizzle-kit emits are classified, anything else (`CREATE TYPE`, `DO` blocks, `DROP`) is listed with no lock and never flagged.
+- The old type of a column comes from the earlier migrations of the folder only: a column created outside them counts as rewritten on any type change. `timestamp` to `timestamptz` is flagged though it skips the rewrite when the session TimeZone is UTC.
+- A default calling a function the lint does not list as stable or immutable counts as volatile: a user function marked `IMMUTABLE` is flagged as a rewrite.
+
 ## Drizzle call sites
 
 - The call site is the line where the `db` chain starts (`db.select()`, `db.query.x.findMany()`), not the line of the `await`: a builder made in a helper and awaited elsewhere points at the helper. Bun's stack inside the Drizzle logger stops at `QueryPromise.then`, so the start of the chain is the last line khazad can read.

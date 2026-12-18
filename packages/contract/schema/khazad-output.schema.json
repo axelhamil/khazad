@@ -1512,7 +1512,13 @@
 														"security_definer_search_path",
 														"function_in_writable_schema",
 														"external_access_extension",
-														"sensitive_column_plain_text"
+														"sensitive_column_plain_text",
+														"index_not_concurrent",
+														"add_column_rewrite",
+														"column_type_rewrite",
+														"set_not_null_scan",
+														"constraint_not_valid_missing",
+														"unique_constraint_lock"
 													]
 												},
 												"node": {
@@ -1995,7 +2001,13 @@
 													"security_definer_search_path",
 													"function_in_writable_schema",
 													"external_access_extension",
-													"sensitive_column_plain_text"
+													"sensitive_column_plain_text",
+													"index_not_concurrent",
+													"add_column_rewrite",
+													"column_type_rewrite",
+													"set_not_null_scan",
+													"constraint_not_valid_missing",
+													"unique_constraint_lock"
 												]
 											},
 											"summary": {
@@ -2054,7 +2066,13 @@
 										"security_definer_search_path",
 										"function_in_writable_schema",
 										"external_access_extension",
-										"sensitive_column_plain_text"
+										"sensitive_column_plain_text",
+										"index_not_concurrent",
+										"add_column_rewrite",
+										"column_type_rewrite",
+										"set_not_null_scan",
+										"constraint_not_valid_missing",
+										"unique_constraint_lock"
 									]
 								},
 								"summary": {
@@ -2435,6 +2453,11 @@
 												"type": "string",
 												"minLength": 1
 											}
+										},
+										"migrations": {
+											"description": "drizzle-kit out dir that khazad migrations lint reads",
+											"type": "string",
+											"minLength": 1
 										}
 									},
 									"additionalProperties": false
@@ -2545,7 +2568,13 @@
 													"security_definer_search_path",
 													"function_in_writable_schema",
 													"external_access_extension",
-													"sensitive_column_plain_text"
+													"sensitive_column_plain_text",
+													"index_not_concurrent",
+													"add_column_rewrite",
+													"column_type_rewrite",
+													"set_not_null_scan",
+													"constraint_not_valid_missing",
+													"unique_constraint_lock"
 												]
 											},
 											"table": {
@@ -2721,7 +2750,13 @@
 													"security_definer_search_path",
 													"function_in_writable_schema",
 													"external_access_extension",
-													"sensitive_column_plain_text"
+													"sensitive_column_plain_text",
+													"index_not_concurrent",
+													"add_column_rewrite",
+													"column_type_rewrite",
+													"set_not_null_scan",
+													"constraint_not_valid_missing",
+													"unique_constraint_lock"
 												]
 											},
 											"acceptedAt": {
@@ -2915,7 +2950,13 @@
 											"security_definer_search_path",
 											"function_in_writable_schema",
 											"external_access_extension",
-											"sensitive_column_plain_text"
+											"sensitive_column_plain_text",
+											"index_not_concurrent",
+											"add_column_rewrite",
+											"column_type_rewrite",
+											"set_not_null_scan",
+											"constraint_not_valid_missing",
+											"unique_constraint_lock"
 										]
 									},
 									"buffers": {
@@ -2976,7 +3017,13 @@
 											"security_definer_search_path",
 											"function_in_writable_schema",
 											"external_access_extension",
-											"sensitive_column_plain_text"
+											"sensitive_column_plain_text",
+											"index_not_concurrent",
+											"add_column_rewrite",
+											"column_type_rewrite",
+											"set_not_null_scan",
+											"constraint_not_valid_missing",
+											"unique_constraint_lock"
 										]
 									},
 									"buffers": {
@@ -3037,7 +3084,13 @@
 											"security_definer_search_path",
 											"function_in_writable_schema",
 											"external_access_extension",
-											"sensitive_column_plain_text"
+											"sensitive_column_plain_text",
+											"index_not_concurrent",
+											"add_column_rewrite",
+											"column_type_rewrite",
+											"set_not_null_scan",
+											"constraint_not_valid_missing",
+											"unique_constraint_lock"
 										]
 									},
 									"before": {
@@ -3100,7 +3153,13 @@
 											"security_definer_search_path",
 											"function_in_writable_schema",
 											"external_access_extension",
-											"sensitive_column_plain_text"
+											"sensitive_column_plain_text",
+											"index_not_concurrent",
+											"add_column_rewrite",
+											"column_type_rewrite",
+											"set_not_null_scan",
+											"constraint_not_valid_missing",
+											"unique_constraint_lock"
 										]
 									},
 									"buffers": {
@@ -3169,6 +3228,144 @@
 				"command": {
 					"type": "string",
 					"const": "diff"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "migrations"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"dir": {
+							"type": "string"
+						},
+						"pgVersion": {
+							"type": "integer",
+							"minimum": -9007199254740991,
+							"maximum": 9007199254740991
+						},
+						"migrations": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"file": {
+										"type": "string"
+									},
+									"changes": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"line": {
+													"type": "integer",
+													"minimum": -9007199254740991,
+													"maximum": 9007199254740991,
+													"description": "1-based line of the statement in the migration file"
+												},
+												"sql": {
+													"type": "string"
+												},
+												"table": {
+													"type": ["string", "null"]
+												},
+												"kind": {
+													"description": "case of the lock table, null when khazad does not classify the statement",
+													"type": ["string", "null"]
+												},
+												"lock": {
+													"description": "strongest lock on the table, as pg_locks names it",
+													"type": ["string", "null"]
+												},
+												"rewrite": {
+													"type": ["boolean", "null"]
+												},
+												"scan": {
+													"description": "reads the whole table while holding the lock",
+													"type": ["boolean", "null"]
+												},
+												"newTable": {
+													"type": "boolean",
+													"description": "the table was created earlier in the same migration: empty, never flagged"
+												},
+												"fix": {
+													"type": "array",
+													"items": {
+														"type": "string"
+													},
+													"description": "safer SQL lines, empty when the change is not flagged"
+												}
+											},
+											"required": ["line", "sql", "table", "kind", "lock", "rewrite", "scan", "newTable", "fix"],
+											"additionalProperties": false
+										}
+									}
+								},
+								"required": ["file", "changes"],
+								"additionalProperties": false
+							}
+						},
+						"findings": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/Finding"
+							}
+						}
+					},
+					"required": ["dir", "pgVersion", "migrations", "findings"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "migrations"
 				},
 				"connection": {
 					"$ref": "#/$defs/Connection"
@@ -3669,7 +3866,13 @@
 						"security_definer_search_path",
 						"function_in_writable_schema",
 						"external_access_extension",
-						"sensitive_column_plain_text"
+						"sensitive_column_plain_text",
+						"index_not_concurrent",
+						"add_column_rewrite",
+						"column_type_rewrite",
+						"set_not_null_scan",
+						"constraint_not_valid_missing",
+						"unique_constraint_lock"
 					]
 				},
 				"node": {
@@ -4036,7 +4239,13 @@
 						"security_definer_search_path",
 						"function_in_writable_schema",
 						"external_access_extension",
-						"sensitive_column_plain_text"
+						"sensitive_column_plain_text",
+						"index_not_concurrent",
+						"add_column_rewrite",
+						"column_type_rewrite",
+						"set_not_null_scan",
+						"constraint_not_valid_missing",
+						"unique_constraint_lock"
 					]
 				},
 				"node": {
@@ -4141,7 +4350,13 @@
 										"security_definer_search_path",
 										"function_in_writable_schema",
 										"external_access_extension",
-										"sensitive_column_plain_text"
+										"sensitive_column_plain_text",
+										"index_not_concurrent",
+										"add_column_rewrite",
+										"column_type_rewrite",
+										"set_not_null_scan",
+										"constraint_not_valid_missing",
+										"unique_constraint_lock"
 									]
 								}
 							},
@@ -4202,7 +4417,13 @@
 						"security_definer_search_path",
 						"function_in_writable_schema",
 						"external_access_extension",
-						"sensitive_column_plain_text"
+						"sensitive_column_plain_text",
+						"index_not_concurrent",
+						"add_column_rewrite",
+						"column_type_rewrite",
+						"set_not_null_scan",
+						"constraint_not_valid_missing",
+						"unique_constraint_lock"
 					]
 				},
 				"node": {

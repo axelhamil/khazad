@@ -4,6 +4,7 @@ import type { RuleId } from "@packages/contract/rule-ids";
 
 const EVAL = join(import.meta.dir, "..", "fixtures", "eval");
 const DEFECTS_DIR = join(EVAL, "defects");
+const MIGRATIONS_DIR = join(EVAL, "migrations");
 
 /** The tables, indexes and planted audit defects, committed once on the eval database. */
 export const EVAL_SCHEMA = join(EVAL, "schema.sql");
@@ -40,7 +41,7 @@ export function objectKey({ rule, object }: FlaggedObject): string {
  */
 export interface Defect {
 	id: string;
-	command: "explain" | "investigate" | "audit" | "compare" | "drizzle" | "advise-index" | "verify";
+	command: "explain" | "investigate" | "audit" | "compare" | "drizzle" | "advise-index" | "verify" | "migrations";
 	args: string[];
 	expect: {
 		rules?: RuleId[];
@@ -90,8 +91,26 @@ export const NOISY_RULES: readonly RuleId[] = [
 	"shared_read_on_warm_runs",
 ];
 
+const MIGRATION_RULES: RuleId[] = [
+	"index_not_concurrent",
+	"add_column_rewrite",
+	"column_type_rewrite",
+	"set_not_null_scan",
+	"constraint_not_valid_missing",
+	"unique_constraint_lock",
+];
+
 function defectFile(name: string): string {
 	return join(DEFECTS_DIR, name);
+}
+
+/** A drizzle-kit migrations folder linted with `migrations lint`: planted when it names a rule, else a control. */
+function migrationDefect(id: string, rule?: RuleId): Defect {
+	const expect = rule
+		? { rules: [rule], absentRules: MIGRATION_RULES.filter((other) => other !== rule) }
+		: { absentRules: MIGRATION_RULES };
+
+	return { id: `migration-${id}`, command: "migrations", args: ["lint", join(MIGRATIONS_DIR, id)], expect };
 }
 
 /**
@@ -325,4 +344,16 @@ export const DEFECTS: readonly Defect[] = [
 		],
 		expect: { verdict: "keep" },
 	},
+	migrationDefect("index-not-concurrent", "index_not_concurrent"),
+	migrationDefect("index-concurrent"),
+	migrationDefect("add-column-volatile-default", "add_column_rewrite"),
+	migrationDefect("add-column-constant-default"),
+	migrationDefect("column-type-int-to-bigint", "column_type_rewrite"),
+	migrationDefect("column-type-varchar-widen"),
+	migrationDefect("set-not-null", "set_not_null_scan"),
+	migrationDefect("set-not-null-checked"),
+	migrationDefect("foreign-key-valid", "constraint_not_valid_missing"),
+	migrationDefect("foreign-key-not-valid"),
+	migrationDefect("unique-constraint", "unique_constraint_lock"),
+	migrationDefect("unique-using-index"),
 ];

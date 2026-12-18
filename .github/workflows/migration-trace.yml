@@ -1,0 +1,57 @@
+name: Migration lock trace
+
+# The CI job traces the lock table on PostgreSQL 13 and 18; this one covers every major, nightly and
+# when the table, the tracer or the container helper changes.
+on:
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - "modules/migration-lint/src/domain/lock-table.ts"
+      - "modules/migration-lint/src/__TESTS__/lock-table.trace.test.ts"
+      - "packages/test/src/**"
+      - ".github/workflows/migration-trace.yml"
+  push:
+    branches: [main, dev]
+    paths:
+      - "modules/migration-lint/src/domain/lock-table.ts"
+      - "modules/migration-lint/src/__TESTS__/lock-table.trace.test.ts"
+      - "packages/test/src/**"
+      - ".github/workflows/migration-trace.yml"
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: migration-trace-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    name: Lock table on PostgreSQL ${{ matrix.pg }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Trace the lock table
+        working-directory: modules/migration-lint
+        env:
+          KHAZAD_TRACE_PG: ${{ matrix.pg }}
+        run: bun test --isolate src/__TESTS__/lock-table.trace.test.ts

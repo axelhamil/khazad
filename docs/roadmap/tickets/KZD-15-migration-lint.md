@@ -21,10 +21,10 @@ Research P1 (`docs/research/report.md`, migration_safety notes): migrations that
 
 ## Acceptance criteria
 
-- [ ] One planted migration per rule in `bench/` (for example NOT NULL add column with default pre-PG11 semantics, index without CONCURRENTLY, type change rewrite) plus a safe control per rule; `pnpm bench:run` 0 false alarm, 0 false keep.
-- [ ] Trace test (PG 13 and 18 at least, full range in a CI matrix job) confirms the committed lock table; a wrong table entry fails it.
-- [ ] `pnpm check:rules` passes with the new ids.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] One planted migration per rule in `bench/` (for example NOT NULL add column with default pre-PG11 semantics, index without CONCURRENTLY, type change rewrite) plus a safe control per rule; `pnpm bench:run` 0 false alarm, 0 false keep.
+- [x] Trace test (PG 13 and 18 at least, full range in a CI matrix job) confirms the committed lock table; a wrong table entry fails it.
+- [x] `pnpm check:rules` passes with the new ids.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

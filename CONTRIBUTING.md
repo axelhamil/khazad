@@ -49,14 +49,14 @@ The `eval` job of CI adds `pnpm bench:run` (planted defects, see `bench/AGENTS.m
 
 1. Append its id to `RULE_IDS` in `packages/contract/src/rule-ids.ts` (never rename or remove one within a `schemaVersion`), then regenerate the JSON schema: `pnpm --filter @packages/contract schema`.
 2. Give it its SARIF level in `packages/contract/src/sarif.ts`.
-3. Implement it in the module that owns the analysis (plan rules: `modules/measure/src/domain/plan-analysis.ts`; catalog security rules: `SECURITY_RULE_IDS`, a severity and CWE in `SECURITY_RULE_META`, `modules/health/src/infrastructure/security-findings.ts`), test first, one scenario per behavior in that module's `src/__TESTS__/`.
+3. Implement it in the module that owns the analysis (plan rules: `modules/measure/src/domain/plan-analysis.ts`; catalog security rules: `SECURITY_RULE_IDS`, a severity and CWE in `SECURITY_RULE_META`, `modules/health/src/infrastructure/security-findings.ts`; migration rules: an entry with a `rule` in `modules/migration-lint/src/domain/lock-table.ts`, traced on every major), test first, one scenario per behavior in that module's `src/__TESTS__/`.
 4. Write its fiche `docs/rules/<rule_id>.md` (copy a neighbor: the title, a one line summary, the six headings in order, `SECURITY_FICHE_HEADINGS` for a security rule, a source URL per version claim checked against the PostgreSQL docs); `pnpm check:rules` fails without it.
 5. Plant a defect that triggers it (next section), or say in the pull request why the bench cannot hold one (timing or cache dependent rules go to `NOISY_RULES`), and list its threshold in `FINDING_THRESHOLDS` and `docs/thresholds.md`.
 
 ## Adding a planted defect
 
 1. Plant the schema or data in `fixtures/eval/schema.sql` (`security.sql` for catalog security rules) and `fixtures/eval/seed.sql`, sized well above the rule's threshold (see `bench/AGENTS.md`).
-2. Add the query or Drizzle snippet in `fixtures/eval/defects/`.
+2. Add the query or Drizzle snippet in `fixtures/eval/defects/`, or a drizzle-kit migrations folder in `fixtures/eval/migrations/` (with its safe control).
 3. Add its entry to `bench/defects.ts`: command, args, expected rule ids (or advisor winner); a control expects the absence of structural rules. A catalog rule names its object: `flagged` for the defect, `notFlagged` for the control planted next to it.
 4. `pnpm bench:run --only <id>`, then the full `pnpm bench:run`: 0 false alarm, 0 false keep.
 
