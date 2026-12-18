@@ -176,6 +176,98 @@ function securityControl(id: string, file: string): Defect {
 	return { id, command: "security", args: securityScan(file), expect: { absentRules: CODE_SECURITY_RULES } };
 }
 
+function writeRun(query: string, ...args: string[]): string[] {
+	return ["--write", "--runs", "2", "--file", defectFile(query), ...args];
+}
+
+function writeRewrite(id: string, query: string, after: string, expect: Defect["expect"]): Defect {
+	return { id, command: "verify", args: writeRun(query, "--after-file", defectFile(after)), expect };
+}
+
+const DELETED_PARENT = ["--setup", defectFile("write-parent.setup.sql")];
+const INDEXED_CHILD = [...DELETED_PARENT, "--setup", defectFile("write-parent-indexed.setup.sql")];
+
+/**
+ * What a write costs and what a rewrite of it may change: the foreign key check no plan shows, the advisor on a
+ * write, then rewrites that update other rows, another value or random rows (a keep is a false keep) next to the
+ * equivalent ones, which must be kept.
+ */
+const WRITE_DEFECTS: readonly Defect[] = [
+	{
+		id: "write-fk-check-unindexed",
+		command: "explain",
+		args: writeRun("write-delete-parent.sql", ...DELETED_PARENT),
+		expect: {
+			rules: ["fk_without_index"],
+			nodes: ["orders_user_id_fkey"],
+			absentNodes: ["invoices_user_id_fkey"],
+		},
+	},
+	{
+		id: "write-fk-check-indexed",
+		command: "explain",
+		args: writeRun("write-delete-parent.sql", ...INDEXED_CHILD),
+		expect: { absentRules: ["fk_without_index", ...PLANTED_RULES] },
+	},
+	{
+		id: "write-advisor-fk-check",
+		command: "advise-index",
+		args: writeRun("write-delete-parent.sql", ...DELETED_PARENT),
+		expect: { winnerColumns: ["user_id"] },
+	},
+	{
+		id: "write-advisor-where",
+		command: "advise-index",
+		args: writeRun("write-update-where.sql"),
+		expect: { winnerColumns: ["user_id"] },
+	},
+	{
+		id: "write-advisor-already-indexed",
+		command: "advise-index",
+		args: writeRun("write-delete-child.sql"),
+		expect: { noWinner: true },
+	},
+	{
+		id: "write-index-nobody-reads",
+		command: "compare",
+		args: writeRun("write-delete-child.sql", "--index", "CREATE INDEX ON orders (total)"),
+		expect: { verdict: "reject" },
+	},
+	{
+		id: "write-row-by-row",
+		command: "investigate",
+		args: ["--write", "--drizzle", defectFile("write-row-by-row.ts"), "--repo", EVAL_DRIZZLE_APP, "--run"],
+		expect: {
+			rules: ["n_plus_one"],
+			location: { rule: "n_plus_one", file: join(EVAL_DRIZZLE_APP, "src", "orders.writes.ts"), line: 9 },
+		},
+	},
+	{
+		id: "write-batched",
+		command: "investigate",
+		args: ["--write", "--drizzle", defectFile("write-batched.ts"), "--repo", EVAL_DRIZZLE_APP, "--run"],
+		expect: { absentRules: ["fk_without_index", ...PLANTED_RULES] },
+	},
+	writeRewrite("write-rewrite-other-rows", "write-update-slow.sql", "write-update-other-rows.sql", {
+		verdict: "reject",
+		failedChecks: ["same_rows"],
+	}),
+	writeRewrite("write-rewrite-other-value", "write-update-slow.sql", "write-update-other-value.sql", {
+		verdict: "reject",
+		failedChecks: ["same_rows"],
+	}),
+	writeRewrite("write-rewrite-random-rows", "write-random-rows.sql", "write-random-rows-fast.sql", {
+		verdict: "reject",
+	}),
+	writeRewrite("write-rewrite-same-rows", "write-update-slow.sql", "write-update-same-rows.sql", {
+		verdict: "keep",
+	}),
+	writeRewrite("write-rewrite-no-op-skipped", "write-no-op.sql", "write-no-op-skipped.sql", { verdict: "keep" }),
+	writeRewrite("write-rewrite-volatile-column", "write-insert-volatile.sql", "write-insert-volatile-fast.sql", {
+		verdict: "keep",
+	}),
+];
+
 /**
  * The planted defects then the controls. Each is sized to beat its threshold by an order of magnitude,
  * so ANALYZE sampling cannot flip the rule; assertions are on rule ids, sections and verdicts, never timings.
@@ -512,6 +604,7 @@ export const DEFECTS: readonly Defect[] = [
 		args: ["--drizzle", defectFile("rqb-nested-relation-indexed.ts"), ...EVAL_DRIZZLE_RELATIONS],
 		expect: { absentRules: ["seq_scan_selective_filter"] },
 	},
+	...WRITE_DEFECTS,
 	migrationDefect("index-not-concurrent", "index_not_concurrent"),
 	migrationDefect("index-concurrent"),
 	migrationDefect("add-column-volatile-default", "add_column_rewrite"),
