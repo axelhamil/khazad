@@ -12,7 +12,7 @@ Not a plan node: a schema finding on the index to drop. It names the index it du
 
 ## Fix with Drizzle
 
-Remove the `index("name").on(...)` line of the reported index, then `drizzle-kit generate` writes the `DROP INDEX`. The kept one is the primary key, the unique index or the first by name. An index that is unique, a primary key or backs a constraint is never the one reported.
+Remove the `index("name").on(...)` line of the reported index, then `drizzle-kit generate` writes the `DROP INDEX`. The kept one is the primary key, the unique index or the first by name. A primary key or an index backing a constraint is never the one reported, a unique index only when the other one is unique too.
 
 ## PostgreSQL versions
 
@@ -20,7 +20,7 @@ Remove the `index("name").on(...)` line of the reported index, then `drizzle-kit
 
 ## Threshold
 
-Fires for each pair that agrees on table, method, key columns and included columns, operator classes, collations, options, predicate and expressions, where the reported index is non-unique, not a primary key and backs no constraint, and the other one is valid.
+Fires for each pair that agrees on table, method, key columns and included columns, operator classes, collations, options, predicate and expressions, where the reported index is not a primary key and backs no constraint, is non-unique or has a unique partner, and the other one is valid; one finding per reported index.
 
 ## Sources
 

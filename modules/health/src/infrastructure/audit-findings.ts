@@ -58,17 +58,25 @@ const UNUSED_SQL = `
 	ORDER BY x.size DESC, x.index_name`;
 
 const DUPLICATES_SQL = `
-	WITH idx AS (SELECT ${INDEX_COLUMNS}, i.indisvalid ${INDEX_FROM})
-	SELECT a.index_name AS index_name, b.index_name AS duplicate_of, a.table_name, a.size, a.definition
-	FROM idx a JOIN idx b
-	  ON a.indrelid = b.indrelid AND a.amname = b.amname AND a.all_columns = b.all_columns
-	 AND a.all_classes = b.all_classes AND a.collations = b.collations AND a.key_options = b.key_options
-	 AND a.predicate = b.predicate AND a.expressions = b.expressions
-	 AND b.indisvalid
-	 AND NOT a.indisunique AND NOT a.indisprimary
-	 AND NOT EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conindid = a.indexrelid)
-	 AND (a.indisvalid, a.indisunique, a.indisprimary, a.index_name) < (b.indisvalid, b.indisunique, b.indisprimary, b.index_name)
-	ORDER BY a.table_name, a.index_name`;
+	WITH idx AS (
+	  SELECT ${INDEX_COLUMNS}, i.indisvalid,
+	         EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conindid = i.indexrelid) AS backs_constraint
+	  ${INDEX_FROM})
+	SELECT d.index_name, d.duplicate_of, d.table_name, d.size, d.definition
+	FROM (
+	  SELECT DISTINCT ON (a.indexrelid) a.indexrelid, a.index_name AS index_name, b.index_name AS duplicate_of,
+	         a.table_name, a.size, a.definition
+	  FROM idx a JOIN idx b
+	    ON a.indrelid = b.indrelid AND a.amname = b.amname AND a.all_columns = b.all_columns
+	   AND a.all_classes = b.all_classes AND a.collations = b.collations AND a.key_options = b.key_options
+	   AND a.predicate = b.predicate AND a.expressions = b.expressions
+	   AND b.indisvalid
+	   AND NOT a.indisprimary AND NOT a.backs_constraint
+	   AND (NOT a.indisunique OR b.indisunique)
+	   AND (a.indisvalid, a.indisprimary, a.backs_constraint, a.indisunique, a.index_name)
+	     < (b.indisvalid, b.indisprimary, b.backs_constraint, b.indisunique, b.index_name)
+	  ORDER BY a.indexrelid, b.indisprimary DESC, b.backs_constraint DESC, b.indisunique DESC, b.index_name) d
+	ORDER BY d.table_name, d.index_name`;
 
 const REDUNDANT_UNCONSTRAINED_SQL = `
 	SELECT r.* FROM (${REDUNDANT_SQL}) r

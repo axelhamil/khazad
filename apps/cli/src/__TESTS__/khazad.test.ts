@@ -232,6 +232,34 @@ describe("audit", () => {
 	);
 
 	test(
+		"a standalone unique index repeating a unique constraint is a duplicate, each duplicate reported once",
+		async () => {
+			await commitSql(
+				url18,
+				`DROP SCHEMA IF EXISTS audit_unique_twice CASCADE;
+				 CREATE SCHEMA audit_unique_twice;
+				 CREATE TABLE audit_unique_twice.users (id int PRIMARY KEY, email text NOT NULL,
+				   CONSTRAINT users_email_unique UNIQUE (email));
+				 CREATE UNIQUE INDEX users_email_idx ON audit_unique_twice.users (email);
+				 CREATE INDEX users_email_plain ON audit_unique_twice.users (email);`,
+			);
+
+			try {
+				const output = await runJson(auditCommand, ["--url", url18]);
+				const flagged = listAt(output, "findings")
+					.filter((finding) => at(finding, "rule") === "duplicate_index")
+					.map((finding) => String(at(finding, "node")))
+					.filter((node) => node.startsWith("users_email"));
+
+				expect(flagged.sort()).toEqual(["users_email_idx", "users_email_plain"]);
+			} finally {
+				await commitSql(url18, "DROP SCHEMA audit_unique_twice CASCADE");
+			}
+		},
+		TIMEOUT,
+	);
+
+	test(
 		"an index backing a unique constraint is never reported unused, duplicate or redundant, its non-unique copy is",
 		async () => {
 			await commitSql(
