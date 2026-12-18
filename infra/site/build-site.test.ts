@@ -36,6 +36,7 @@ function baseFiles(readme: string): Record<string, string> {
 		"docs/known-limitations.md": "# Known limitations\n\ntext\n",
 		"docs/state.md": "# State\n\ntext\n",
 		"docs/github-action.md": "# GitHub Action\n\ntext\n",
+		"docs/demos.md": "# Demos\n\ntext\n",
 		"docs/assets/hero-dark.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>",
 		"docs/assets/hero-light.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>",
 		"docs/roadmap/ROADMAP.md": "# Roadmap\n\n[ticket](tickets/KZD-99-x.md)\n",
@@ -81,6 +82,15 @@ describe("buildSite", () => {
 
 		expect(files.has("assets/hero-light.svg")).toBe(true);
 		expect(String(files.get("index.html"))).toContain('src="assets/hero-light.svg"');
+	});
+
+	test("plays a GitHub user attachment alone on its line as a video", async () => {
+		const url = "https://github.com/user-attachments/assets/f5d78c2e-cdbb-43c5-acae-58ffdb69cf2b";
+		const { files } = await buildWith("attachment", `# khazad\n\n${url}\n\nsee ${url}\n`);
+		const html = String(files.get("index.html"));
+
+		expect(html).toContain(`<video src="${url}" controls preload="metadata" width="100%"></video>`);
+		expect(html).toContain(`<p>see ${url}</p>`);
 	});
 
 	test("links a repo file that is not a page to its GitHub source", async () => {

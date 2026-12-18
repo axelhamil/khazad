@@ -60,12 +60,9 @@ khazad is a CLI for developers and their AI agents who want proof before they to
 - **Gate CI.** A GitHub Action, SARIF for code scanning, a PR comment, a baseline so only new findings fail: `diff`, `baseline`, `report`, `--fail-on`.
 - **Work with AI agents.** An optimizer agent, an adversarial verifier, slash commands, a resumable pipeline and an MCP server: `install`, `autopilot`.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo.png">
-    <img src="docs/assets/demo.gif" alt="A 60 second terminal tour of khazad in three scenes, each a problem then what khazad shows. One: a Drizzle loop that looks fine; khazad drizzle --run at two data scales finds an N+1 whose query count grows 10x to 100x, at api/src/orders.repository.ts line 12. Two: code that passed review; khazad security reports by severity a superuser app role, sql.raw of request input at api/src/orders.sort.ts line 9, RLS disabled in a migration and a drizzle-orm version with a known CVE. Three: which index fixes the query; khazad advise-index builds three candidates for real under a live progress line and keeps the winner, (customer_id, status), with a green KEEP badge: buffers -94.4 %, time -97.7 %." width="100%">
-  </picture>
-</p>
+https://github.com/user-attachments/assets/a640febe-9622-4063-8aa1-b76e5f1722dd
+
+<sub>A 60 second tour in three real runs: a Drizzle N+1, the security findings of reviewed code, advise-index keeping the measured winner. Video not playing? The <a href="docs/assets/demo.png">final frame</a> or the <a href="https://axelhamil.github.io/khazad/demos.html#tour">demos page</a>.</sub>
 
 > [!TIP]
 > Already using Claude Code, Codex or OpenCode? Run `khazad install --harness claude` (or `codex`, `opencode`), then ask the `sql-optimizer` agent about a slow query or type `/khazad-slow`. On Claude Code the plugin works too: `claude plugin marketplace add axelhamil/khazad`, then `claude plugin install khazad@khazad`.
@@ -334,6 +331,10 @@ claude mcp add khazad -- bun /path/to/khazad/apps/mcp/src/main.ts    # or: codex
 
 Every step lands under `.khazad/autopilot/<run>/`, so `khazad autopilot --resume` continues after each hook, skips what is done and retries what failed. khazad never applies a fix.
 
+https://github.com/user-attachments/assets/cb7cfa1d-13e9-4574-94bb-3405a478447c
+
+<sub>Video not playing? The <a href="docs/assets/autopilot-cli.png">final frame</a> or the <a href="https://axelhamil.github.io/khazad/demos.html#autopilot-in-the-terminal">demos page</a>.</sub>
+
 **In your agent.** `khazad install --harness claude`, then `/khazad-autopilot 5`: the session hands each dossier to `sql-optimizer`, writes its proposal, resumes, hands each `verify.json` to `sql-verifier`, writes its verdict unchanged and resumes to the report. The agent eval runs exactly that on saas-starter (`pnpm eval:agent --model claude-sonnet-5-5 --top 5`); last run, Claude Code with Sonnet:
 
 | Query | Proposal | `verify` | `sql-verifier` | Label |
@@ -347,6 +348,12 @@ Every step lands under `.khazad/autopilot/<run>/`, so `khazad autopilot --resume
 **The fix.** `CREATE INDEX ON activity_logs (user_id, "timestamp" DESC)` for the activity feed: buffers 9,864.5 (median) to 14 on the hot user in `verify`, and the verifier's attacks (absent user, largest tenant, a huge `LIMIT`, a `NULL` id) kept the same rows.
 
 Not everything passed. `verify` kept `team_members (team_id, user_id)` for get-team-for-user (buffers 3,303 to 628), but the verifier tried the user with the most memberships, a scenario `verify` had not run, found the rows came back in another order and rejected it: that verdict is the one stored. `invite-existing-member` was confirmed on `team_members (team_id)` where the hand label wants `user_id` first, a miss. Precision 0.75 (3 of the 4 kept), 531,495 tokens and $0.34 per query: [agent-eval.md](docs/eval/agent-eval.md).
+
+Here is that loop in a real Claude Code session (Sonnet, one run on the seeded `users` table, idle waiting cut): `sql-optimizer` proposes an index per statement, `verify` keeps all three, then `sql-verifier` downgrades the `score` index (its 99.7 % buffer drop needs an index-only scan; without one the gain is 9.8 %, under the keep rule), confirms the `city` index and downgrades it for the `LIMIT` query (+10.2 % buffers under a generic plan with a huge `LIMIT`).
+
+https://github.com/user-attachments/assets/f5d78c2e-cdbb-43c5-acae-58ffdb69cf2b
+
+<sub>Video not playing? The <a href="docs/assets/autopilot-agent.png">final frame</a> or the <a href="https://axelhamil.github.io/khazad/demos.html#autopilot-in-claude-code">demos page</a>.</sub>
 
 On Codex the same loop is the `$khazad-autopilot` skill; on OpenCode, the `/khazad-autopilot` command. Both come from `khazad install --harness codex` or `opencode`.
 
