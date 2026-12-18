@@ -149,9 +149,11 @@ export default async ({ db, orm, schema }) =>
 
 ```sh
 khazad drizzle /tmp/orders.ts --repo ./packages/db --schema ./packages/db/src/schema.ts
-khazad drizzle /tmp/orders.ts --repo ./packages/db --run          # real execution, N+1 grouped, rolled back
+khazad drizzle /tmp/orders.ts --repo ./packages/db --run          # real execution, N+1 grouped, rolled back, call sites
 khazad advise-index --drizzle /tmp/orders.ts --repo ./packages/db   # winner as DDL and as a Drizzle index()
 ```
+
+With `--run`, each statement carries its call site, the `file:line` where its `db` chain starts, in the text, the findings and `--sarif`. To map `pg_stat_statements` rows back to the code, tag queries with Drizzle's `.comment({ caller: "orders.byUser" })` (opt-in, static values only, else the entries split): `khazad statements` shows the decoded tags.
 
 ### With an AI agent
 
@@ -163,7 +165,7 @@ This installs the `sql-optimizer` agent, which drives khazad: it measures before
 
 ### In CI and scripts
 
-`--json` prints machine output with a versioned schema, `--sarif` writes a SARIF 2.1.0 log for code scanning, and `--fail-on any` (or a list of rule ids) turns findings into a failing exit code.
+`--json` prints machine output with a versioned schema, `--sarif` writes a SARIF 2.1.0 log for code scanning (uris relative to `%SRCROOT%`, the git root), and `--fail-on any` (or a list of rule ids) turns findings into a failing exit code.
 
 | Exit code | Meaning |
 | --- | --- |

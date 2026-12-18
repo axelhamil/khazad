@@ -1511,19 +1511,7 @@
 													"type": "string"
 												},
 												"location": {
-													"type": "object",
-													"properties": {
-														"file": {
-															"type": "string"
-														},
-														"line": {
-															"type": "integer",
-															"minimum": -9007199254740991,
-															"maximum": 9007199254740991
-														}
-													},
-													"required": ["file", "line"],
-													"additionalProperties": false
+													"$ref": "#/$defs/Location"
 												},
 												"scenario": {
 													"type": "string"
@@ -1531,6 +1519,9 @@
 											},
 											"required": ["rule", "node", "path", "costMs", "buffers", "numbers", "hint", "scenario"]
 										}
+									},
+									"location": {
+										"$ref": "#/$defs/Location"
 									}
 								},
 								"required": [
@@ -2888,22 +2879,25 @@
 					"type": "string"
 				},
 				"location": {
-					"type": "object",
-					"properties": {
-						"file": {
-							"type": "string"
-						},
-						"line": {
-							"type": "integer",
-							"minimum": -9007199254740991,
-							"maximum": 9007199254740991
-						}
-					},
-					"required": ["file", "line"],
-					"additionalProperties": false
+					"$ref": "#/$defs/Location"
 				}
 			},
 			"required": ["rule", "node", "path", "costMs", "buffers", "numbers", "hint"]
+		},
+		"Location": {
+			"type": "object",
+			"properties": {
+				"file": {
+					"type": "string"
+				},
+				"line": {
+					"type": "integer",
+					"minimum": -9007199254740991,
+					"maximum": 9007199254740991
+				}
+			},
+			"required": ["file", "line"],
+			"additionalProperties": false
 		},
 		"CompareOutput": {
 			"type": "object",
@@ -3201,6 +3195,15 @@
 				},
 				"query": {
 					"type": ["string", "null"]
+				},
+				"tags": {
+					"type": "object",
+					"propertyNames": {
+						"type": "string"
+					},
+					"additionalProperties": {
+						"type": "string"
+					}
 				}
 			},
 			"required": [
@@ -3244,6 +3247,9 @@
 				"params": {
 					"type": "array",
 					"items": {}
+				},
+				"location": {
+					"$ref": "#/$defs/Location"
 				}
 			},
 			"required": ["sql", "count", "params"]

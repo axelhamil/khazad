@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { failureEnvelope, successEnvelope } from "@packages/contract/envelope";
 import { EXIT, type ExitCode } from "@packages/contract/exit-codes";
@@ -14,6 +15,7 @@ import {
 } from "@packages/kit/command";
 import { describeError, errorKind, UsageError } from "@packages/kit/errors";
 import { openSession, type Session } from "@packages/pg/connection";
+import { findGitRoot } from "@packages/pg/url";
 import packageJson from "../package.json" with { type: "json" };
 import { COMMANDS } from "./cli.container.ts";
 import { closeAfter } from "./close-after.ts";
@@ -37,8 +39,9 @@ const GLOBAL_HELP = [
 	"                       --schema: a flag wins over the config, the config over the default",
 	"  --url URL            database URL (else config database, else env DATABASE_URL, else .env / .env.example up to the git root)",
 	"  --json               machine output",
-	"  --sarif              SARIF 2.1.0 log of the findings that have a file and line (--file), for code scanning;",
-	"                       a finding without one (-e, stdin, drizzle) is left out; not with --json",
+	"  --sarif              SARIF 2.1.0 log of the findings that have a file and line (--file, drizzle --run call site),",
+	"                       uris relative to %SRCROOT% (the git root, else the working directory); a finding without",
+	"                       one (-e, stdin, drizzle build mode) or outside that root is left out; not with --json",
 	"  --timeout 30s        SET LOCAL statement_timeout (config thresholds.statementTimeout)",
 	"  --lock-timeout 2s    SET LOCAL lock_timeout (config thresholds.lockTimeout)",
 	"  --fail-on none       exit 1 when a finding matches: none (default), any, or rule ids rule_a,rule_b (config failOn;",
@@ -170,7 +173,7 @@ async function execute(command: Command<Session>, args: string[], cwd: string): 
 	const findings = ignoreFindings(findingsOf(output), config);
 
 	return {
-		printed: render(command.name, output, findings, session, values),
+		printed: render(command.name, output, { findings, session, values, cwd }),
 		exitCode: failOn(findings) ? EXIT.findings : EXIT.ok,
 	};
 }
@@ -211,25 +214,28 @@ function printLine(stream: NodeJS.WriteStream, text: string): void {
 	stream.write(text.endsWith("\n") ? text : `${text}\n`);
 }
 
-function render(
-	name: string,
-	output: CommandOutput,
-	findings: readonly CommandFinding[],
-	session: Session | undefined,
-	values: OptionValues,
-): string {
+interface Rendering {
+	findings: readonly CommandFinding[];
+	session: Session | undefined;
+	values: OptionValues;
+	cwd: string;
+}
+
+function render(name: string, output: CommandOutput, { findings, session, values, cwd }: Rendering): string {
 	if (values.json === true) return JSON.stringify(successEnvelope(name, output.json, session), null, 2);
 
-	if (values.sarif === true)
-		return JSON.stringify(
-			toSarif(contractFindings(findings), { name: "khazad", version: packageJson.version }),
-			null,
-			2,
-		);
+	if (values.sarif === true) return JSON.stringify(sarifLog(findings, cwd), null, 2);
 
 	if (!session) return output.text;
 
 	return `db: ${session.origin.url} (from ${session.origin.source}) · PostgreSQL ${session.capabilities.version}\n${output.text}`;
+}
+
+function sarifLog(findings: readonly CommandFinding[], cwd: string) {
+	const absolute = resolve(cwd);
+	const paths = { root: findGitRoot(absolute) ?? absolute, cwd: absolute };
+
+	return toSarif(contractFindings(findings), { name: "khazad", version: packageJson.version }, paths);
 }
 
 if (import.meta.main) process.exitCode = await main(Bun.argv.slice(2));

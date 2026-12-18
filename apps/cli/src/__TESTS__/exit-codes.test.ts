@@ -317,8 +317,67 @@ describe("--sarif", () => {
 
 			expect(run.code).toBe(1);
 			expect(at(JSON.parse(run.stdout), "version")).toBe("2.1.0");
-			expect(at(seqScan, "locations", 0, "physicalLocation", "artifactLocation", "uri")).toBe("tenant-events.sql");
+			expect(at(seqScan, "locations", 0, "physicalLocation", "artifactLocation")).toEqual({
+				uri: "fixtures/tenant-events.sql",
+				uriBaseId: "%SRCROOT%",
+			});
 			expect(at(seqScan, "locations", 0, "physicalLocation", "region", "startLine")).toBe(3);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"explain --file --json: every finding carries the file as given and the statement line, through parseEnvelope",
+		async () => {
+			const run = await khazad([
+				"explain",
+				"--url",
+				url18,
+				"--setup",
+				EVENTS_SEED,
+				"--file",
+				"tenant-events.sql",
+				"--params",
+				"[46]",
+				"--runs",
+				"1",
+				"--json",
+			]);
+			const findings = listAt(parseEnvelope(JSON.parse(run.stdout)).result, "custom", "findings");
+
+			expect(findings.length).toBeGreaterThan(0);
+			expect(findings.map((finding) => at(finding, "location"))).toEqual(
+				findings.map(() => ({ file: "tenant-events.sql", line: 3 })),
+			);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"investigate --drizzle --run --sarif reports the N+1 at the repository line, relative to the git root",
+		async () => {
+			const run = await khazad([
+				"investigate",
+				"--drizzle",
+				join(FIXTURES, "eval", "defects", "n-plus-one.ts"),
+				"--repo",
+				join(FIXTURES, "eval", "drizzle-app"),
+				"--run",
+				"--url",
+				url18,
+				"--setup",
+				join(FIXTURES, "eval", "schema.sql"),
+				"--runs",
+				"1",
+				"--sarif",
+			]);
+			const nPlusOne = sarifResults(run.stdout).find((result) => at(result, "ruleId") === "n_plus_one");
+
+			expect(run.code).toBe(0);
+			expect(at(nPlusOne, "locations", 0, "physicalLocation")).toEqual({
+				artifactLocation: { uri: "fixtures/eval/drizzle-app/src/orders.repository.ts", uriBaseId: "%SRCROOT%" },
+				region: { startLine: 12 },
+			});
 		},
 		TIMEOUT,
 	);

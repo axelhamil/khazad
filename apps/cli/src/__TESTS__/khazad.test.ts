@@ -349,6 +349,22 @@ describe("catalog reads with --json", () => {
 	);
 
 	test(
+		"statements reads the sqlcommenter tags a query carries (Drizzle .comment()), decoded",
+		async () => {
+			await commitSql(
+				url18,
+				"CREATE EXTENSION IF NOT EXISTS pg_stat_statements; SELECT pg_stat_statements_reset(); SELECT 4242 AS tagged /*caller='orders.byUser',route='%2Forders'*/",
+			);
+
+			const output = await runJson(statementsCommand, ["--url", url18, "--limit", "100"]);
+			const tagged = listAt(output, "rows").find((row) => String(at(row, "query")).includes("AS tagged"));
+
+			expect(at(tagged, "tags")).toEqual({ caller: "orders.byUser", route: "/orders" });
+		},
+		TIMEOUT,
+	);
+
+	test(
 		"statements returns the pg_stat_statements rows of the database",
 		async () => {
 			await commitSql(url18, "CREATE EXTENSION IF NOT EXISTS pg_stat_statements; SELECT count(*) FROM pg_class");
@@ -489,6 +505,7 @@ describe("drizzle", () => {
 
 			expect(at(output, "drizzle", "version")).toMatch(/^0\.45\./);
 			expect(at(output, "groups", 0, "params")).toEqual(["lyon"]);
+			expect(at(output, "groups", 0, "location")).toBeUndefined();
 			expect(rules(at(output, "measurements", 0, "explain", "custom"))).toContain("seq_scan_selective_filter");
 		},
 		TIMEOUT,
@@ -513,6 +530,35 @@ describe("drizzle", () => {
 			expect(at(output, "captured")).toBe(5);
 			expect(listAt(output, "groups")).toHaveLength(1);
 			expect(at(output, "groups", 0, "count")).toBe(5);
+			expect(at(output, "groups", 0, "location")).toEqual({ file: "snippets/run-loop.ts", line: 5 });
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"run mode: the N+1 finding carries the repository file and line of the loop call",
+		async () => {
+			const evalApp = join(FIXTURES, "eval", "drizzle-app");
+			const output = await runJson(investigateCommand, [
+				"--drizzle",
+				join(FIXTURES, "eval", "defects", "n-plus-one.ts"),
+				"--repo",
+				evalApp,
+				"--run",
+				"--url",
+				url18,
+				"--setup",
+				join(FIXTURES, "eval", "schema.sql"),
+				"--runs",
+				"1",
+			]);
+			const nPlusOne = listAt(output, "statements", 0, "findings").find(
+				(finding) => at(finding, "rule") === "n_plus_one",
+			);
+			const repository = { file: "eval/drizzle-app/src/orders.repository.ts", line: 12 };
+
+			expect(at(output, "statements", 0, "location")).toEqual(repository);
+			expect(at(nPlusOne, "location")).toEqual(repository);
 		},
 		TIMEOUT,
 	);

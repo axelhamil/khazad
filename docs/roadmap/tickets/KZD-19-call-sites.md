@@ -20,11 +20,11 @@ P0 ruling: Drizzle findings are never located, so SARIF is empty for them and co
 
 ## Acceptance criteria
 
-- [ ] Test on `fixtures/eval/drizzle-app`: the N+1 finding carries the repository file and line of the loop call, asserted exactly.
-- [ ] SARIF test: all result URIs are relative to `uriBaseId`, an absolute input path is rewritten; validates with ajv.
-- [ ] Build mode (no run) keeps working with no location and no error.
-- [ ] `pnpm bench:run` 0 false alarm, 0 false keep (location asserted in at least one defect).
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] Test on `fixtures/eval/drizzle-app`: the N+1 finding carries the repository file and line of the loop call, asserted exactly.
+- [x] SARIF test: all result URIs are relative to `uriBaseId`, an absolute input path is rewritten; validates with ajv.
+- [x] Build mode (no run) keeps working with no location and no error.
+- [x] `pnpm bench:run` 0 false alarm, 0 false keep (location asserted in at least one defect).
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

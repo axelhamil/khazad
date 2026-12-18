@@ -2,15 +2,20 @@ import type { CommandContext } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
 import type { Session } from "@packages/pg/connection";
 import type { QueryMeasurer } from "../application/ports/query-measurer.port.ts";
+import type { CallSite } from "../domain/call-site.ts";
 import { captureDrizzle, groupQueries } from "./drizzle-capture.ts";
 import { readDrizzleEnv } from "./drizzle-facts.ts";
 
-/** A distinct statement a snippet emitted: first SQL and params, call count, capture mode. */
+/**
+ * A distinct statement a snippet emitted: first SQL and params, call count, capture mode, and with
+ * --run the call site of its first call (file relative to the working directory, 1-based line).
+ */
 export interface EmittedStatement {
 	sql: string;
 	params: unknown[];
 	count: number;
 	source: string;
+	location?: CallSite;
 }
 
 /** Drizzle ORM, kit, driver and migrator of a package, one display line each. */
@@ -41,6 +46,7 @@ export async function captureStatements(
 		params: group.first.params,
 		count: group.count,
 		source,
+		location: group.first.location,
 	}));
 }
 

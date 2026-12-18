@@ -57,7 +57,7 @@ function statementSections(statement: InvestigatedStatement, many: boolean): str
 	const suffix = many ? ` [statement ${statement.position}]` : "";
 
 	return [
-		section(`2. Query${suffix}`, `${statement.query}\nparams from: ${statement.paramSource}`),
+		section(`2. Query${suffix}`, queryText(statement)),
 		section(`3. Parameters${suffix}`, scenariosText(statement.scenarios)),
 		section(`4. Tables${suffix}`, tablesText(statement.tables)),
 		section(`5. Indexes${suffix}`, indexesText(statement.indexes)),
@@ -65,6 +65,12 @@ function statementSections(statement: InvestigatedStatement, many: boolean): str
 		section(`7. Measurements${suffix}`, measurementsText(statement.measurements)),
 		section(`8. Findings (${statement.findings.length})${suffix}`, findingsText(statement.findings)),
 	];
+}
+
+function queryText(statement: InvestigatedStatement): string {
+	const site = statement.location ? `\ncall site: ${statement.location.file}:${statement.location.line}` : "";
+
+	return `${statement.query}\nparams from: ${statement.paramSource}${site}`;
 }
 
 function scenariosText(scenarios: Scenario[]): string {

@@ -2,8 +2,9 @@ import { outputSchemas } from "@packages/contract/outputs";
 import { type Command, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
 import { age, int, ms, table, truncate } from "@packages/kit/format";
-import { num, optNum, str } from "@packages/kit/values";
+import { type JsonObject, num, optNum, optStr, str } from "@packages/kit/values";
 import type { Session } from "@packages/pg/connection";
+import { sqlCommentTags } from "../domain/sql-comment-tags.ts";
 import { readStatements, type StatementsData } from "../infrastructure/statements.ts";
 
 const ORDERS: Record<string, string> = {
@@ -23,7 +24,12 @@ export const statementsCommand: Command<Session> = {
 		limit: { type: "string", default: "10" },
 		order: { type: "string", default: "total" },
 	},
-	help: "  --limit N        rows to show (default 10)\n  --order KEY      total (default), mean, read or calls",
+	help: [
+		"  --limit N        rows to show (default 10)",
+		"  --order KEY      total (default), mean, read or calls",
+		"  tags             opt-in: a query ending with a sqlcommenter comment (Drizzle .comment({ caller: 'repo.method' }),",
+		"                   static values only, else entries split) gets its decoded tags, to map the row back to the code",
+	].join("\n"),
 	run: async (context) => {
 		const limit = Number(stringOption(context.values, "limit"));
 		const orderKey = stringOption(context.values, "order") ?? "";
@@ -33,11 +39,28 @@ export const statementsCommand: Command<Session> = {
 
 		if (!Number.isInteger(limit) || limit < 1) throw new UsageError("--limit expects a positive integer.");
 
-		const data = await (await context.connect()).transaction("read", (tx) => readStatements(tx, orderColumn, limit));
+		const read = await (await context.connect()).transaction("read", (tx) => readStatements(tx, orderColumn, limit));
+		const data = { ...read, rows: read.rows.map(withTags) };
 
 		return { text: statementsText(data), json: outputSchemas.statements.parse(data) };
 	},
 };
+
+function withTags(row: JsonObject): JsonObject {
+	const tags = sqlCommentTags(optStr(row, "query") ?? "");
+
+	return tags ? { ...row, tags } : row;
+}
+
+function tagsText(row: JsonObject): string {
+	const tags = sqlCommentTags(optStr(row, "query") ?? "");
+
+	if (!tags) return "";
+
+	return `[${Object.entries(tags)
+		.map(([key, value]) => `${key}=${value}`)
+		.join(",")}] `;
+}
 
 function statementsText(data: StatementsData): string {
 	if (!data.available) return data.message;
@@ -53,7 +76,7 @@ function statementsText(data: StatementsData): string {
 		int(num(row, "shared_hit")),
 		int(num(row, "shared_read")),
 		int(num(row, "temp_blocks")),
-		truncate(str(row, "query"), QUERY_WIDTH),
+		truncate(`${tagsText(row)}${str(row, "query")}`, QUERY_WIDTH),
 	]);
 
 	return `counters since ${since}\n${table(["calls", "total", "mean", "max", "rows/call", "hit", "read", "temp", "query"], rows)}`;

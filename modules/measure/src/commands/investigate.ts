@@ -131,6 +131,7 @@ async function statementSources(
 		params: statement.params,
 		paramSource: statement.source,
 		calls: statement.count,
+		location: statement.location,
 	}));
 }
 
