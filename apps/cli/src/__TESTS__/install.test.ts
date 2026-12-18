@@ -60,7 +60,13 @@ describe("khazad agents install (alias)", () => {
 const COMMAND_FILES: Record<string, string[]> = {
 	claude: ["khazad-audit.md", "khazad-autopilot.md", "khazad-pr.md", "khazad-security.md", "khazad-slow.md"],
 	opencode: ["khazad-audit.md", "khazad-autopilot.md", "khazad-pr.md", "khazad-security.md", "khazad-slow.md"],
-	codex: ["khazad-audit/SKILL.md", "khazad-autopilot/SKILL.md", "khazad-pr/SKILL.md", "khazad-security/SKILL.md", "khazad-slow/SKILL.md"],
+	codex: [
+		"khazad-audit/SKILL.md",
+		"khazad-autopilot/SKILL.md",
+		"khazad-pr/SKILL.md",
+		"khazad-security/SKILL.md",
+		"khazad-slow/SKILL.md",
+	],
 };
 
 describe("khazad install", () => {
