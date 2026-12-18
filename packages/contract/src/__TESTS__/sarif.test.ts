@@ -121,6 +121,7 @@ describe("toSarif", () => {
 			"app_role_bypass_rls",
 			"app_role_owns_rls_table",
 			"security_definer_search_path",
+			"rls_policy_tenant_drift",
 			"sql_raw_dynamic",
 			"execute_dynamic_string",
 			"sql_string_concatenation",

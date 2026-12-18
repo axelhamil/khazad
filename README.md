@@ -128,7 +128,7 @@ export default {
 	thresholds: { statementTimeout: "30s", lockTimeout: "2s" },
 	failOn: "none", // none, any, new, or rule ids
 	state: { dir: ".khazad", record: false }, // see Project state below
-	tenantColumns: ["tenant_id"], // verify adds a largest tenant scenario on these columns
+	tenantColumns: ["tenant_id"], // verify: largest tenant scenario; security and audit --security: tenant checks
 	security: { appRole: "app", sensitiveColumns: ["password", "token"] }, // audit --security
 	seed: { source: "stats.json", scale: 1, seed: "khazad" }, // defaults of khazad seed, see docs/seed.md
 	ignore: [{ rule: "stale_stats" }], // a rule alone drops its findings from --fail-on and --sarif
@@ -149,6 +149,28 @@ Measure on data shaped like production without copying it. `khazad stats --snaps
 
 `khazad security --repo apps/api` reads the code with the repo's own TypeScript and the installed drizzle-orm, with no database. It reports `sql.raw` or `sql.identifier` of a non constant value, `execute` of a built string, SQL built by concatenation and a drizzle-orm inside a known CVE range, each at its `file:line` so `--sarif` puts it in code scanning. Parameterized `sql` templates stay silent, and a rule that cannot run is listed under Not checked instead of passing.
 
+### Tenant isolation
+
+Name the tenant column (`--tenant-column`, or `tenantColumns` in `khazad.config.ts`) and khazad checks both sides: the Drizzle queries that forget it, and the RLS policies that should enforce it.
+
+```sh
+khazad security --repo ./packages/db --tenant-column tenant_id
+khazad audit --security --tenant-column tenant_id
+```
+
+```text
+## Findings
+at                                rule                      code
+src/security/tenant-missing.ts:9  tenant_predicate_missing  db.select().from(tasks).where(eq(tasks.id, id))
+
+## Security (2, no app role)
+rule                      scope   finding
+tenant_table_without_rls  schema  public.projects (tenant_id): a tenant table without row level security: ...
+rls_policy_tenant_drift   schema  public.invoices (tenant_id; policies own_rows): no policy of this tenant table reads a tenant column: ...
+```
+
+A condition on a joined parent counts, a query on a view is not reported, and a query meant to cross tenants opts out with `// khazad-ignore tenant_predicate_missing` on its line or above its statement. `audit --security` also reports RLS enabled without any policy, on every table.
+
 ## Prisma
 
 A Prisma repo (6.16 or later, with the `@prisma/adapter-pg` driver adapter) gets the same measurements. `khazad prisma-env --repo apps/api` lists the installed versions, the schema and the generated client. `khazad prisma snippet.ts --repo apps/api` records the SQL the repo's own client sends without a database, `--run` executes it on a rolled-back connection and groups repeats (N+1), and `khazad advise-index --prisma snippet.ts` prints the `@@index` line next to the DDL.
@@ -166,13 +188,13 @@ A Prisma repo (6.16 or later, with the `@prisma/adapter-pg` driver adapter) gets
 | `khazad advise-index` | Btree candidates from the plan, screened by HypoPG, measured for real, one winner |
 | `khazad investigate` | One deterministic dossier: environment, tables, indexes, statistics, scenarios, findings |
 | `khazad verify` | Checks a proposed fix on hot, cold and largest tenant values: same rows, no regression, generic plan, index write cost; keep or reject (the proposed verdict; the `sql-verifier` agent's verdict, stored and reported, goes in `verified`) |
-| `khazad audit [--repo DIR]` | Index and table health: unused, duplicate, redundant, invalid, unindexed foreign keys, bloat; each as a finding with a rule id and, with `--repo`, a Drizzle fix; `--security` adds the security posture from the catalog (app role attributes and ownership, `PUBLIC` grants, `SECURITY DEFINER` functions, extensions that reach outside, secrets in plain text), each finding marked schema or environment fact |
+| `khazad audit [--repo DIR]` | Index and table health: unused, duplicate, redundant, invalid, unindexed foreign keys, bloat; each as a finding with a rule id and, with `--repo`, a Drizzle fix; `--security` adds the security posture from the catalog (app role attributes and ownership, `PUBLIC` grants, `SECURITY DEFINER` functions, extensions that reach outside, secrets in plain text, tenant tables without RLS or with policies that ignore the tenant column), each finding marked schema or environment fact |
 | `khazad statements` | Top of `pg_stat_statements` with the age of its counters |
 | `khazad drizzle` | The SQL a Drizzle snippet emits, then explain or compare it |
 | `khazad drizzle-env` | Drizzle facts of a package: versions, driver, config, capabilities |
 | `khazad drizzle-ddl` | The migration SQL the repo's own drizzle-kit generates between two schema states |
 | `khazad migrations lint [dir]` | Lint drizzle-kit SQL migrations: lock, rewrite and full read of each change from a lock table traced on PostgreSQL 13 to 19, safer SQL for each finding, no database |
-| `khazad security --repo DIR` | Drizzle injection routes in the code (`sql.raw`, `sql.identifier` of a variable, `execute` of a built string, concatenated SQL) and drizzle-orm CVEs, each at its file:line, no database |
+| `khazad security --repo DIR` | Drizzle injection routes in the code (`sql.raw`, `sql.identifier` of a variable, `execute` of a built string, concatenated SQL) and drizzle-orm CVEs, plus with `--tenant-column` queries on a tenant table that filter on no tenant column, each at its file:line, no database |
 | `khazad prisma` | The SQL a Prisma snippet sends through the repo's client, then explain or compare it |
 | `khazad prisma-env` | Prisma facts of a package: versions, schema, generator, adapter, migrations |
 | `khazad report <run.json>` | Render a saved `--json` run as a markdown report or a short PR comment (`--format pr-comment`), no database |

@@ -19,10 +19,10 @@ Research P3: a missing tenant filter is a data leak and a perf bug (a scan over 
 
 ## Acceptance criteria
 
-- [ ] Planted defect and control per rule (missing predicate, no policy, drifted policy); `pnpm bench:run` 0 false alarm, 0 false keep.
-- [ ] Test: a query filtered through a view or a joined parent that carries the tenant predicate is not reported (control).
-- [ ] `pnpm check:rules` passes; findings carry file:line.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] Planted defect and control per rule (missing predicate, no policy, drifted policy); `pnpm bench:run` 0 false alarm, 0 false keep.
+- [x] Test: a query filtered through a view or a joined parent that carries the tenant predicate is not reported (control).
+- [x] `pnpm check:rules` passes; findings carry file:line.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

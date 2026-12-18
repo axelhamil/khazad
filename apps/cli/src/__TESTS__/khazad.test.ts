@@ -316,11 +316,54 @@ describe("audit --security", () => {
 				"app_role_create_privileges",
 				"app_role_owns_rls_table",
 				"function_in_writable_schema",
+				"tenant_table_without_rls",
+				"rls_policy_tenant_drift",
 			]);
 			expect(at(output, "security", "appRole")).toBeNull();
 			await expect(runJson(auditCommand, ["--url", url18, "--security", "--app-role", "no_such_role"])).rejects.toThrow(
 				"no such role",
 			);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"tenant tables without RLS, RLS without policy and policies that read no tenant column are reported",
+		async () => {
+			const tenant = new URL(url18);
+
+			await commitSql(url18, "DROP DATABASE IF EXISTS khazad_tenant");
+			await commitSql(url18, "CREATE DATABASE khazad_tenant");
+			tenant.pathname = "/khazad_tenant";
+			await commitSql(
+				tenant.href,
+				`CREATE TABLE open_notes (id int, tenant_id int);
+				 CREATE TABLE locked (id int, tenant_id int);
+				 ALTER TABLE locked ENABLE ROW LEVEL SECURITY;
+				 CREATE TABLE parents (id int, tenant_id int);
+				 CREATE TABLE children (id int, tenant_id int, parent_id int, owner_id int);
+				 ALTER TABLE children ENABLE ROW LEVEL SECURITY;
+				 CREATE POLICY via_parent ON children USING (parent_id IN (SELECT id FROM parents WHERE tenant_id = 1));
+				 CREATE TABLE drifted (id int, tenant_id int, owner_id int);
+				 ALTER TABLE drifted ENABLE ROW LEVEL SECURITY;
+				 CREATE POLICY own ON drifted USING (owner_id = 1);`,
+			);
+
+			try {
+				const output = await runJson(auditCommand, [
+					"--url",
+					tenant.href,
+					"--security",
+					"--tenant-column",
+					"tenant_id",
+				]);
+
+				expect(flagged(output, "tenant_table_without_rls")).toEqual(["public.open_notes", "public.parents"]);
+				expect(flagged(output, "rls_enabled_without_policy")).toEqual(["public.locked"]);
+				expect(flagged(output, "rls_policy_tenant_drift")).toEqual(["public.drifted"]);
+			} finally {
+				await commitSql(url18, "DROP DATABASE khazad_tenant");
+			}
 		},
 		TIMEOUT,
 	);

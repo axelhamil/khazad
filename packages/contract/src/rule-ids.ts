@@ -11,6 +11,9 @@ export const CATALOG_SECURITY_RULE_IDS = [
 	"function_in_writable_schema",
 	"external_access_extension",
 	"sensitive_column_plain_text",
+	"tenant_table_without_rls",
+	"rls_enabled_without_policy",
+	"rls_policy_tenant_drift",
 ] as const;
 
 /** The security rule ids of `security`, read from the code and the installed drizzle-orm. */
@@ -20,6 +23,7 @@ export const CODE_SECURITY_RULE_IDS = [
 	"execute_dynamic_string",
 	"sql_string_concatenation",
 	"drizzle_orm_vulnerable_version",
+	"tenant_predicate_missing",
 ] as const;
 
 /**

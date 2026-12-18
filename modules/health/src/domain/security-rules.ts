@@ -35,6 +35,9 @@ const SCOPES: Record<CatalogSecurityRuleId, SecurityScope> = {
 	function_in_writable_schema: "environment",
 	external_access_extension: "schema",
 	sensitive_column_plain_text: "schema",
+	tenant_table_without_rls: "schema",
+	rls_enabled_without_policy: "schema",
+	rls_policy_tenant_drift: "schema",
 };
 
 const ADVICE: Record<CatalogSecurityRuleId, string> = {
@@ -55,6 +58,12 @@ const ADVICE: Record<CatalogSecurityRuleId, string> = {
 	external_access_extension:
 		"the database can reach the network, the server's files or run unsandboxed code: drop it unless the app needs it",
 	sensitive_column_plain_text: "a secret stored as plain text: store a hash or encrypt it (pgcrypto, app side)",
+	tenant_table_without_rls:
+		"a tenant table without row level security: one query that forgets its tenant filter reads every tenant, ENABLE ROW LEVEL SECURITY and add a policy on the tenant column",
+	rls_enabled_without_policy:
+		"row level security on, no policy: every role but the owner and BYPASSRLS roles reads nothing, add the policy or disable RLS on purpose",
+	rls_policy_tenant_drift:
+		"no policy of this tenant table reads a tenant column: the policies do not isolate tenants, filter on the tenant column (or a parent's) in USING and WITH CHECK",
 };
 
 export function securityFinding(rule: CatalogSecurityRuleId, object: string, detail?: string): SecurityFinding {

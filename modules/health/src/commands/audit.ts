@@ -22,7 +22,8 @@ import { auditText } from "./audit-report.ts";
 export function createAuditCommand(renderer: DdlRenderer): Command<Session> {
 	return {
 		name: "audit",
-		usage: "audit [--repo DIR [--schema m.ts]...] [--security [--app-role NAME] [--sensitive-columns a,b]]",
+		usage:
+			"audit [--repo DIR [--schema m.ts]...] [--security [--app-role NAME] [--sensitive-columns a,b] [--tenant-column c]...]",
 		summary:
 			"index and table health: unused, duplicate, redundant, invalid, unindexed FKs, bloat, cache, sequences, HOT",
 		options: {
@@ -31,6 +32,7 @@ export function createAuditCommand(renderer: DdlRenderer): Command<Session> {
 			security: { type: "boolean" },
 			"app-role": { type: "string" },
 			"sensitive-columns": { type: "string", multiple: true },
+			"tenant-column": { type: "string", multiple: true },
 		},
 		help: [
 			"  proposals only: nothing is dropped or created; counters are relative to the stats reset shown",
@@ -47,6 +49,10 @@ export function createAuditCommand(renderer: DdlRenderer): Command<Session> {
 			"                           rules are listed as not checked",
 			`  --sensitive-columns a,b  column name fragments (config security.sensitiveColumns, default`,
 			`                           ${DEFAULT_SENSITIVE_COLUMNS.join(",")}), reported as hints`,
+			"  --tenant-column C        tenant column, `col`, `table.col` or `schema.table.col`, repeatable (config",
+			"                           tenantColumns): its tables without RLS, and RLS whose policies read no tenant",
+			"                           column, are reported; without it those rules are listed as not checked. RLS",
+			"                           on without any policy is reported on every table",
 		].join("\n"),
 		run: async (context) => {
 			const target = drizzleTarget(context.values);
@@ -83,6 +89,7 @@ function securityInput(context: CommandContext<Session>): SecurityInput {
 	return {
 		appRole: stringOption(context.values, "app-role"),
 		sensitiveColumns: sensitiveColumns.length > 0 ? sensitiveColumns : DEFAULT_SENSITIVE_COLUMNS,
+		tenantColumns: listOption(context.values, "tenant-column"),
 	};
 }
 

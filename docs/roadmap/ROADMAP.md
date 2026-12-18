@@ -49,7 +49,7 @@ Phases P0 (done) then waves 1 to 5. 32 tickets in `tickets/`, each gets its own 
 | KZD-18 | [modules/security: Drizzle AST rules and CVE version ranges](tickets/KZD-18-security-rules.md) | E8 | L | KZD-04, KZD-19 | 2 | done |
 | KZD-19 | [Call sites: Drizzle stack capture, file:line in findings and SARIF](tickets/KZD-19-call-sites.md) | E8 | L | none | 1 | done |
 | KZD-20 | [Realistic seed generated from pg_stats](tickets/KZD-20-pg-stats-seed.md) | E8 | M | KZD-01 | 2 | done |
-| KZD-21 | [Tenant predicate and RLS checks (static and catalog)](tickets/KZD-21-tenant-rls-checks.md) | E8 | M | KZD-01, KZD-04, KZD-18 | 3 | todo |
+| KZD-21 | [Tenant predicate and RLS checks (static and catalog)](tickets/KZD-21-tenant-rls-checks.md) | E8 | M | KZD-01, KZD-04, KZD-18 | 3 | done |
 | KZD-22 | [Eval on a real open-source Drizzle app and end-to-end agent eval](tickets/KZD-22-real-app-eval.md) | E9 | L | KZD-07, KZD-26, KZD-30 | 5 | todo |
 | KZD-23 | [CHANGELOG, CONTRIBUTING, RELEASING, doc-count check, leak-guard](tickets/KZD-23-governance.md) | E10 | M | none | 1 | done |
 | KZD-24 | [P0 deferred minors cleanup](tickets/KZD-24-p0-minors-cleanup.md) | E10 | M | none | 1 | done |

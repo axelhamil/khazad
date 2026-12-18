@@ -30,11 +30,14 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 - Syntax only, no types and no data flow: a value is static when the same file fixes it (literal, `const`, ternary of literals, lookup in a `const` table). A constant imported from another file, or a lookup keyed by a typed union, still fires; a variable that only ever holds a constant at run time cannot be told apart.
 - `sql` is followed through a named import from `drizzle-orm` (aliases included), not through `import * as orm` or a re-export from a local module. `execute` and string concatenation are read on any client.
 - The CVE table is committed and updated by hand from the advisory: a CVE published after the last update is not reported.
+- `tenant_predicate_missing` knows tenant tables only from `pgTable` and `pgSchema(...).table` calls of `--repo` (`pgTableCreator`, a table built by a helper or defined in another package is missed) and table references by name: an `alias()` of a tenant table, raw `sql` statements and `db.$count` are not read.
+- Precision first: a query whose condition it cannot read (a variable, a spread, a helper call), a `$dynamic()` or stored then extended query, and a subquery are skipped, never reported. A condition naming any tenant column key counts, even on another table of the query (a joined parent) or a variable named like the key.
 
 ## Health commands
 
 - `audit --security` findings name catalog objects, not source lines: `--sarif` lists the security rules with their `security-severity` and CWE tag but no result for them (a result needs a file and a line); `--json` and `--fail-on` carry them. Locating them in the migrations is KZD-29 and KZD-30.
 - `audit --security` checks only the database it connects to and its local roles: the prod roles and settings (`environment` findings) are checked by hand, and column-level grants to `PUBLIC` are not read.
+- `rls_policy_tenant_drift` reads the columns a policy depends on (`pg_depend`): a policy that reaches the tenant only through a function (`USING (my_tenant_check(id))`) is reported, and one policy on the tenant column clears the table even when another permissive policy opens it wider.
 - `probe` and `audit` read catalogs under `--lock-timeout` (2 s by default). Concurrent DDL holding a lock on a table they read makes them fail with SQLSTATE 55P03 (exit 4) instead of waiting; rerun once the DDL ends.
 - `audit` findings (`unused_index`, `duplicate_index`, `redundant_index`, `invalid_index`, `fk_without_index`, `bloat`) name no file: they reach `--json` and `--fail-on`, not `--sarif`. An index to drop gets a removal instruction, not the line number of its `index()` call. An index name is matched without its schema, so two schemas with the same index name share a finding text. A foreign key column name holding a comma and a space is split wrongly in its Drizzle line.
 

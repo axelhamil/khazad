@@ -24,8 +24,12 @@ export function isTypeScriptApi(value: unknown): value is TypeScriptApi {
 	);
 }
 
+export function parseSource(ts: TypeScriptApi, fileName: string, text: string): TS.SourceFile {
+	return ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, scriptKind(ts, fileName));
+}
+
 export function scanSource(ts: TypeScriptApi, fileName: string, text: string): CodeHit[] {
-	const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, scriptKind(ts, fileName));
+	const source = parseSource(ts, fileName, text);
 	const scope: FileScope = {
 		ts,
 		source,
@@ -235,7 +239,7 @@ function isConstDeclaration(ts: TypeScriptApi, node: TS.Node): node is TS.Variab
 	return ts.isVariableDeclarationList(node.parent) && (node.parent.flags & ts.NodeFlags.Const) !== 0;
 }
 
-function unwrap(ts: TypeScriptApi, node: TS.Node): TS.Node {
+export function unwrap(ts: TypeScriptApi, node: TS.Node): TS.Node {
 	if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node))
 		return unwrap(ts, node.expression);
 

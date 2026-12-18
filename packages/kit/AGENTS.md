@@ -9,3 +9,4 @@ Command contract, option helpers, `KhazadError`, value readers, number formattin
 - `plan-columns.ts` is the one reader of `alias.column` references in VERBOSE plans (measure's investigate facts, the index advisor's column uses): a module that needs plan columns extends it, never re-tokenizes plan text.
 - `repo-modules.ts` (resolve and import the target repo's own packages), `call-sites.ts` and `query-groups.ts` serve the snippet capture of the ORM modules; the first two read the filesystem and the stack, so a `domain/` never imports them.
 - `fingerprint.ts` is the one recipe of statement and finding fingerprints (`docs/state.md`); a change to it bumps `FINGERPRINT_VERSION`, since every stored baseline depends on it.
+- `tenant-columns.ts` is the one matcher of tenant entries (`col`, `table.col`, `schema.table.col`): verify's largest tenant, `audit --security` and `security` all read `--tenant-column` through it.
