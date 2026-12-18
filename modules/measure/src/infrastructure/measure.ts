@@ -115,7 +115,7 @@ async function measureInTransaction(tx: Tx, capabilities: Capabilities, input: M
 		textPlan: shownPlan.text,
 		hiddenPlanLines: shownPlan.hidden,
 		rowCount: summary.median.rows,
-		changes: runs[0]?.effects?.changes,
+		...changesOf(runs, input),
 		unindexedChecks: checks,
 		resultHash: returnsRows ? await resultHash(tx, input.query, execute) : undefined,
 		genericShape: input.mode === "generic" ? await genericShape(tx, capabilities, input.query) : undefined,
@@ -123,6 +123,12 @@ async function measureInTransaction(tx: Tx, capabilities: Capabilities, input: M
 		indexes: created.map((index) => createdIndex(index, used, indexOnly, scannedByTriggers)),
 		indexesUsed: used,
 	};
+}
+
+function changesOf([first]: ExplainRun[], { query }: MeasureInput): Pick<Measurement, "changes" | "unseenWrites"> {
+	const { changes = [], unseen = [] } = first?.effects ?? {};
+
+	return { changes: query.effect === "write" || changes.length > 0 ? changes : undefined, unseenWrites: unseen };
 }
 
 async function prepareCatalog(tx: Tx, input: MeasureInput): Promise<NewIndex[]> {
@@ -392,7 +398,7 @@ async function explainRuns(tx: Tx, options: string[], execute: string, input: Me
 		progress.step(run === 0 ? "first run" : `warm run ${run}/${runs - 1}`, { done: run, total: runs });
 
 		results.push(
-			input.query.effect === "write"
+			input.write
 				? await writeRun(tx, statement)
 				: { result: jsonPlanOf(await isolatedRun(tx, statement)), effects: undefined },
 		);
@@ -600,7 +606,7 @@ function trimPlan(text: string, full: boolean): { text: string; hidden: number }
 
 async function resultHash(tx: Tx, query: MeasuredQuery, execute: string): Promise<string> {
 	await tx.command(
-		`PREPARE ${CHECK_STATEMENT} AS SELECT count(*)::float8 AS n, md5(coalesce(string_agg(t::text, E'\\n' ORDER BY t::text), '')) AS h FROM (${query.text}) t`,
+		`PREPARE ${CHECK_STATEMENT} AS SELECT pg_catalog.count(*)::float8 AS n, pg_catalog.md5(coalesce(pg_catalog.string_agg((t.*)::text, E'\\n' ORDER BY (t.*)::text), '')) AS h FROM (${query.text}) t`,
 	);
 
 	const rows = await tx.rows(execute.replace(STATEMENT, CHECK_STATEMENT));

@@ -60,6 +60,7 @@ export interface Measurement {
 	hiddenPlanLines: number;
 	rowCount: number;
 	changes?: TableChanges[];
+	unseenWrites?: string[];
 	unindexedChecks: ForeignKeyCheck[];
 	resultHash: string | undefined;
 	genericShape: string | undefined;

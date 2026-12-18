@@ -9,6 +9,12 @@ import { maskUrl, type ResolvedUrl } from "./url.ts";
 /** One result row keyed by column name, values as the driver returns them (int8 and numeric as strings). */
 export type Row = Record<string, unknown>;
 
+/** A result as the server wrote it: the text of every value, by position, so two columns may share a name. */
+export interface TextRows {
+	columns: string[];
+	rows: (string | null)[][];
+}
+
 /** `read` opens `BEGIN READ ONLY`, `write` a plain `BEGIN`; both always end with ROLLBACK. */
 export type TransactionMode = "read" | "write";
 
@@ -18,10 +24,12 @@ export type TransactionMode = "read" | "write";
  * or `command` (one statement): each statement is its own extended-protocol query, so the server
  * itself refuses a text carrying two commands, whatever the tokenizer saw. `script` refuses to run
  * once `standard_conforming_strings` is off or `client_encoding` is not UTF8 (the guard lexes with
- * those), and fails when a script ended the transaction. `rows` is for khazad's own SQL.
+ * those), and fails when a script ended the transaction. `rows` is for khazad's own SQL, `texts` for its
+ * own SQL (an EXECUTE) whose values are compared: `rows` rounds a timestamp and merges columns of one name.
  */
 export interface Tx {
 	rows(text: string, params?: unknown[]): Promise<Row[]>;
+	texts(text: string): Promise<TextRows>;
 	command(text: string): Promise<Row[]>;
 	script(text: string): Promise<void>;
 	attempt(text: string): Promise<boolean>;
@@ -195,6 +203,7 @@ async function reserve(client: SQL, url: string): Promise<ReservedSQL> {
 function transactionRunner(connection: ReservedSQL, options: SessionOptions) {
 	const tx: Tx = {
 		rows: (text, params) => connection.unsafe<Row[]>(tagged(text), params ?? []),
+		texts: (text) => textRows(connection, text),
 		command: async (text) => {
 			const [rows = []] = await runStatements(connection, [tagged(text)]);
 
@@ -219,6 +228,16 @@ function transactionRunner(connection: ReservedSQL, options: SessionOptions) {
 			await connection.unsafe(tagged("ROLLBACK")).catch(() => undefined);
 			await connection.unsafe(tagged("DEALLOCATE ALL")).catch(() => undefined);
 		}
+	};
+}
+
+async function textRows(connection: ReservedSQL, text: string): Promise<TextRows> {
+	const result = await connection.unsafe<(Uint8Array | null)[][]>(tagged(text)).raw();
+	const decoder = new TextDecoder();
+
+	return {
+		columns: (result.columns ?? []).map(({ name }) => name),
+		rows: result.map((row) => row.map((value) => (value === null ? null : decoder.decode(value)))),
 	};
 }
 

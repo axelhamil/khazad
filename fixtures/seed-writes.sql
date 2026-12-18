@@ -60,6 +60,23 @@ CREATE TRIGGER documents_history AFTER UPDATE ON documents FOR EACH ROW EXECUTE 
 CREATE TABLE animals (id int PRIMARY KEY, name text NOT NULL);
 CREATE TABLE dogs (breed text NOT NULL) INHERITS (animals);
 
+-- Columns named like the aliases, variables and functions a capture of the rows could use.
+CREATE TABLE clashes (
+	id int PRIMARY KEY, k int NOT NULL, v int NOT NULL,
+	n jsonb, o jsonb, t text, content text, relation text, side int, "to_jsonb" text, tg_argv text, "KHAZAD_NEW" text, khazad_old text
+);
+CREATE INDEX clashes_k_idx ON clashes (k);
+CREATE FUNCTION to_jsonb(clashes) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$ SELECT '{}'::jsonb $$;
+
+-- Functions a SELECT calls to write: the statement itself reads as a read.
+CREATE FUNCTION mark_slow(wanted int, value int) RETURNS void LANGUAGE sql AS $$ UPDATE clashes SET v = value WHERE k + 0 = wanted $$;
+CREATE FUNCTION mark_fast(wanted int, value int) RETURNS void LANGUAGE sql AS $$ UPDATE clashes SET v = value WHERE k = wanted $$;
+CREATE FUNCTION clear_feed(wanted int) RETURNS bigint LANGUAGE plpgsql AS $$
+BEGIN
+	TRUNCATE feed;
+	RETURN (SELECT count(*) FROM clashes WHERE k + 0 = wanted);
+END $$;
+
 CREATE VIEW pro_customers AS SELECT id, email, credits FROM customers WHERE plan = 'pro';
 
 -- Customers above 4000 have no order: they can be deleted.
@@ -79,4 +96,6 @@ INSERT INTO readings SELECT g, CASE WHEN g % 2 = 0 THEN 'eu' ELSE 'us' END, g FR
 INSERT INTO documents SELECT g, 'body ' || g, 1 FROM generate_series(1, 1000) g;
 INSERT INTO animals SELECT g, 'cat ' || g FROM generate_series(1, 100) g;
 INSERT INTO dogs SELECT g, 'dog ' || g, 'breed ' || g % 5 FROM generate_series(101, 200) g;
+INSERT INTO clashes
+SELECT g, g % 1000, 0, '{"a": 1}', '{"a": 1}', 't', 'c', 'r', 1, 'j', 'a', 'x', 'y' FROM generate_series(1, 20000) g;
 ANALYZE;

@@ -1,9 +1,8 @@
 import { describeError, KhazadError } from "@packages/kit/errors";
 import { quoteLiteral } from "@packages/kit/sql-text";
-import { isObject, type JsonObject, num, optStr, str } from "@packages/kit/values";
+import { num, str } from "@packages/kit/values";
 import { textArray } from "@packages/pg/catalog";
-import type { Row, Session, Tx } from "@packages/pg/connection";
-import { visitPlan } from "../domain/plan-analysis.ts";
+import type { Row, Session, TextRows, Tx } from "@packages/pg/connection";
 import {
 	type ChangedColumn,
 	type ChangedRows,
@@ -13,28 +12,29 @@ import {
 	maskedComparison,
 	notCompared,
 	quickComparison,
+	RETURNED,
 	type RowChanges,
+	unseenReason,
 	type Varying,
 	type VaryingRuns,
 	varyingColumns,
 } from "../domain/row-changes.ts";
-import type { TableChanges } from "../domain/write-effects.ts";
+import type { TableChanges, WriteEffects } from "../domain/write-effects.ts";
 import {
 	analyzeTables,
 	checkConstraintsNow,
 	createIndexes,
 	inSavepoint,
 	type MeasureInput,
-	planOf,
 	runSetups,
-	verbosePlan,
 	withPrepared,
 } from "./measure.ts";
 import { withEffects } from "./write-counters.ts";
 
 const SAVEPOINT = "khazad_changes";
-const CHANGES = "pg_temp.khazad_changes";
-const RETURNED = "RETURNING";
+const RESERVED = "khazad_changes";
+const CHANGES = `pg_temp.${RESERVED}`;
+const OWN_PATH = "pg_catalog, pg_temp";
 const NET = `
 	SELECT relation, content, sum(side) AS n FROM ${CHANGES} GROUP BY relation, content HAVING sum(side) <> 0`;
 const SIDE = "CASE WHEN n > 0 THEN 'added' ELSE 'removed' END";
@@ -54,11 +54,13 @@ const CAPTURED_SQL = `
 	SELECT relation, count(*) FILTER (WHERE side = 1)::float8 AS added, count(*) FILTER (WHERE side = -1)::float8 AS removed
 	FROM ${CHANGES} WHERE relation <> '${RETURNED}' GROUP BY 1 ORDER BY 1`;
 const CAPTURE_DDL = [
-	"CREATE TEMP TABLE khazad_changes (relation text NOT NULL, side int NOT NULL, content jsonb NOT NULL)",
-	`CREATE FUNCTION pg_temp.khazad_capture() RETURNS trigger LANGUAGE plpgsql AS $khazad$
+	`CREATE TEMP TABLE ${RESERVED} (relation text NOT NULL, side int NOT NULL, content jsonb NOT NULL)`,
+	`CREATE FUNCTION pg_temp.khazad_capture() RETURNS trigger LANGUAGE plpgsql
+	 SECURITY DEFINER SET search_path = ${OWN_PATH} AS $khazad$
+	#variable_conflict use_variable
 	BEGIN
-	  IF TG_OP <> 'INSERT' THEN INSERT INTO ${CHANGES} SELECT TG_ARGV[0], -1, to_jsonb(o) FROM khazad_old o; END IF;
-	  IF TG_OP <> 'DELETE' THEN INSERT INTO ${CHANGES} SELECT TG_ARGV[0], 1, to_jsonb(n) FROM khazad_new n; END IF;
+	  IF TG_OP <> 'INSERT' THEN INSERT INTO ${CHANGES} SELECT TG_ARGV[0], -1, to_jsonb(o.*) FROM khazad_old o; END IF;
+	  IF TG_OP <> 'DELETE' THEN INSERT INTO ${CHANGES} SELECT TG_ARGV[0], 1, to_jsonb(n.*) FROM khazad_new n; END IF;
 	  RETURN NULL;
 	END $khazad$`,
 ];
@@ -113,7 +115,7 @@ export async function compareRowChanges(
 async function comparedInTransaction(tx: Tx, request: CaptureRequest): Promise<RowChanges> {
 	const { before, after } = request;
 
-	await assertNoForeignTarget(tx, before);
+	await assertFreeName(tx);
 
 	const run = captureRunner(tx, request);
 	const rows = (side: Side, masks: ColumnMasks = {}) => run(side, (inside) => readRows(inside, masks));
@@ -160,19 +162,44 @@ function captureRunner(tx: Tx, { tables }: CaptureRequest): Capture {
 			await runSetups(tx, setups);
 			await createIndexes(tx, input.indexes);
 			await checkConstraintsNow(tx, input.setups);
-			await installCapture(tx, tables);
-			await tx.rows(`SELECT setseed(${seed})`);
+			await withOwnPath(tx, () => installCapture(tx, tables));
+			await tx.rows(`SELECT pg_catalog.setseed(${seed})`);
 
 			const { result, effects } = await withPrepared(tx, input.query, input.params, (execute) =>
-				withEffects(tx, () => tx.rows(execute)),
+				withEffects(tx, () => tx.texts(execute)),
 			);
 
-			await keepReturned(tx, result);
-			await assertAllCaptured(tx, effects.changes);
+			return withOwnPath(tx, async () => {
+				await keepReturned(tx, result, input.query.effect === "write");
+				await assertAllCaptured(tx, effects);
 
-			return read(tx);
+				return read(tx);
+			});
 		});
 	};
+}
+
+async function withOwnPath<T>(tx: Tx, work: () => Promise<T>): Promise<T> {
+	const setPath = (path: string) => tx.rows("SELECT pg_catalog.set_config('search_path', $1, true)", [path]);
+	const [row] = await tx.rows("SELECT pg_catalog.current_setting('search_path') AS path");
+
+	await setPath(OWN_PATH);
+
+	const result = await work();
+
+	await setPath(row ? str(row, "path") : "");
+
+	return result;
+}
+
+async function assertFreeName(tx: Tx): Promise<void> {
+	const taken = await tx.rows(
+		`SELECT 1 FROM pg_catalog.pg_class WHERE relname = '${RESERVED}'
+		 UNION ALL SELECT 1 FROM pg_catalog.pg_type WHERE typname = '${RESERVED}'`,
+	);
+
+	if (taken.length > 0)
+		throw new CaptureGap(`the database has its own ${RESERVED}, the name khazad captures the rows under`);
 }
 
 async function installCapture(tx: Tx, tables: string[]): Promise<void> {
@@ -205,18 +232,21 @@ async function captureTargets(tx: Tx, tables: string[]): Promise<{ name: string;
 	return rows.map((row) => ({ name: str(row, "name"), root: str(row, "root") }));
 }
 
-async function keepReturned(tx: Tx, rows: Row[]): Promise<void> {
+async function keepReturned(tx: Tx, { columns, rows }: TextRows, named: boolean): Promise<void> {
 	if (rows.length === 0) return;
 
-	const json = JSON.stringify(rows, (_, value: unknown) => (typeof value === "bigint" ? String(value) : value));
+	const keys = columns.map((name, index) => (named ? `${name} (column ${index + 1})` : `column ${index + 1}`));
+	const contents = rows.map((row) => Object.fromEntries(row.map((value, index) => [keys[index] ?? "", value])));
 
 	await tx.rows(
 		`INSERT INTO ${CHANGES} SELECT '${RETURNED}', 1, value FROM jsonb_array_elements($1::text::jsonb) value`,
-		[json],
+		[JSON.stringify(contents)],
 	);
 }
 
-async function assertAllCaptured(tx: Tx, changes: TableChanges[]): Promise<void> {
+async function assertAllCaptured(tx: Tx, { changes, unseen }: WriteEffects): Promise<void> {
+	if (unseen.length > 0) throw new CaptureGap(unseenReason(unseen));
+
 	const rows = await tx.rows(CAPTURED_SQL);
 	const captured = rows.map((row) => ({
 		table: str(row, "relation"),
@@ -229,7 +259,7 @@ async function assertAllCaptured(tx: Tx, changes: TableChanges[]): Promise<void>
 }
 
 async function byPartitionRoot(tx: Tx, changes: TableChanges[]): Promise<TableChanges[]> {
-	const tables = changes.filter(({ table }) => !/^pg_temp\w*\.khazad_changes$/.test(table));
+	const tables = changes.filter(({ table }) => !table.endsWith(`.${RESERVED}`));
 	const targets = await captureTargets(
 		tx,
 		tables.map(({ table }) => table),
@@ -276,31 +306,4 @@ async function readColumnDigests(tx: Tx): Promise<ChangedColumn[]> {
 
 function sideOf(row: Row): ChangedRows["side"] {
 	return str(row, "side") === "added" ? "added" : "removed";
-}
-
-async function assertNoForeignTarget(tx: Tx, { input }: Side): Promise<void> {
-	const targets = writtenRelations(planOf(await verbosePlan(tx, input.query, input.params)));
-	const foreign = await tx.rows(
-		`SELECT name FROM unnest($1::text[]) AS target(name)
-		 JOIN pg_class c ON c.relkind = 'f' JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname || '.' || c.relname = name
-		 ORDER BY name`,
-		[textArray(targets)],
-	);
-	const [first] = foreign;
-
-	if (first) throw new CaptureGap(`${str(first, "name")} is a foreign table: no trigger can capture what it changes`);
-}
-
-function writtenRelations(plan: JsonObject): string[] {
-	const written = visitPlan(plan)
-		.filter(({ node }) => optStr(node, "Operation") !== undefined)
-		.flatMap(({ node }) => [node, ...(Array.isArray(node["Target Tables"]) ? node["Target Tables"] : [])])
-		.filter(isObject);
-
-	return written.flatMap((node) => {
-		const schema = optStr(node, "Schema");
-		const name = optStr(node, "Relation Name");
-
-		return schema && name ? [`${schema}.${name}`] : [];
-	});
 }

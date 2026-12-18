@@ -20,13 +20,29 @@ export interface TableChanges {
 	hotUpdated: number;
 }
 
+export interface HeldLock {
+	relation: string;
+	storage: number;
+	capturable: boolean;
+}
+
 export interface WriteEffects {
 	changes: TableChanges[];
 	blocks: number;
 	scannedIndexes: number[];
+	unseen: string[];
 }
 
-export function effectsBetween(before: RelationCounters[], after: RelationCounters[]): WriteEffects {
+export function unseenWrites(before: HeldLock[], after: HeldLock[]): string[] {
+	const keyOf = ({ relation, storage }: HeldLock) => `${storage} ${relation}`;
+	const known = new Set(before.map(keyOf));
+
+	const unseen = after.filter((lock) => !lock.capturable || !known.has(keyOf(lock)));
+
+	return [...new Set(unseen.map(({ relation }) => relation))].sort(compareText);
+}
+
+export function effectsBetween(before: RelationCounters[], after: RelationCounters[]): Omit<WriteEffects, "unseen"> {
 	const known = new Map(before.map((counters) => [counters.oid, counters]));
 	const deltas = after.map((counters) => deltaOf(counters, known.get(counters.oid)));
 

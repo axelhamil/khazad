@@ -4,7 +4,7 @@ import type { MeasuredQuery } from "@packages/pg/guard";
 import type { Measurement, TimedRound } from "../domain/measurement.ts";
 import type { SourceLocation } from "../domain/plan-analysis.ts";
 import { needsSecondRound, warmTimes } from "../domain/regression.ts";
-import { notCompared, type RowProof } from "../domain/row-changes.ts";
+import { captureRefusal, notCompared, type RowChanges, type RowProof, unseenReason } from "../domain/row-changes.ts";
 import { decide, type Verdict } from "../domain/verdict.ts";
 import { hypotheticalPlans } from "../infrastructure/hypothetical.ts";
 import { type MeasureInput, measure } from "../infrastructure/measure.ts";
@@ -44,7 +44,7 @@ export async function measureCandidate(
 ): Promise<MeasuredCandidate> {
 	const before = await measure(session, scoped(baselineInput, "baseline"));
 	const after = await measure(session, scoped(candidateInput, "candidate"));
-	const proof = await rowProof(session, baselineInput, candidateInput, changedTables([before, after]));
+	const proof = await rowProof(session, baselineInput, candidateInput, [before, after]);
 
 	const compared = { before, after, sameInput: isSameInput(baselineInput, candidateInput) };
 	const second = needsSecondRound(compared) ? await timeAgain(session, baselineInput, candidateInput) : undefined;
@@ -64,18 +64,40 @@ async function rowProof(
 	session: Session,
 	baseline: MeasureInput,
 	candidate: MeasureInput,
-	tables: string[],
+	measured: Measurement[],
 ): Promise<RowProof | undefined> {
 	const rewrite = isRewrite(baseline, candidate);
-	const writes = [baseline, candidate].some(({ query }) => query.effect === "write");
+	const statesWrite = [baseline, candidate].some(({ query }) => query.effect === "write");
+	const otherLock = rewrite && !statesWrite ? lockProof(baseline, candidate) : undefined;
 
-	if (writes && (rewrite || baseline.checkResults)) {
-		baseline.progress.step("comparing the changed rows");
+	if (otherLock) return otherLock;
 
-		return { rewrite, changes: await compareRowChanges(session, baseline, candidate, tables) };
-	}
+	if (!(rewrite || baseline.checkResults) || !(statesWrite || measured.some(wroteSomething))) return undefined;
 
-	return rewrite && !writes ? lockProof(baseline, candidate) : undefined;
+	return { rewrite, changes: await provedChanges(session, baseline, candidate, measured) };
+}
+
+async function provedChanges(
+	session: Session,
+	baseline: MeasureInput,
+	candidate: MeasureInput,
+	measured: Measurement[],
+): Promise<RowChanges> {
+	const unseen = [...new Set(measured.flatMap(({ unseenWrites = [] }) => unseenWrites))];
+
+	if (unseen.length > 0) return notCompared(unseenReason(unseen));
+
+	const refusal = captureRefusal(measured.map(({ changes = [], rowCount }) => ({ changes, returned: rowCount })));
+
+	if (refusal) return notCompared(refusal);
+
+	baseline.progress.step("comparing the changed rows");
+
+	return compareRowChanges(session, baseline, candidate, changedTables(measured));
+}
+
+function wroteSomething({ changes = [], unseenWrites = [] }: Measurement): boolean {
+	return changes.length + unseenWrites.length > 0;
 }
 
 function isRewrite(baseline: MeasureInput, candidate: MeasureInput): boolean {
