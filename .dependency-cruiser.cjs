@@ -95,6 +95,29 @@ module.exports = {
 			to: { path: `${MODULES}/`, pathNot: MODULE_PUBLIC_LAYERS },
 		},
 		{
+			name: "no-app-to-app",
+			comment:
+				"An app never imports another one: khazad.js and mcp.js ship as separate bundles and start each other as child processes (entryArgv of @packages/agents/package-root).",
+			severity: "error",
+			from: { path: "^apps/([^/]+)/" },
+			to: { path: "^apps/([^/]+)/", pathNot: "^apps/$1/" },
+		},
+		{
+			name: "mcp-server-drives-the-cli-only",
+			comment:
+				"apps/mcp runs the CLI as a child process, its only copy of the guard, the rollback and the exit codes: it never imports a module.",
+			severity: "error",
+			from: { path: "^apps/mcp/" },
+			to: { path: `${MODULES}/` },
+		},
+		{
+			name: "mcp-sdk-stays-in-apps-mcp",
+			comment: "The MCP SDK is the dependency of the MCP server alone: anywhere else it would land in the CLI bundle.",
+			severity: "error",
+			from: { pathNot: ["^apps/mcp/", "^infra/", "node_modules"] },
+			to: { path: "@modelcontextprotocol/" },
+		},
+		{
 			name: "no-circular",
 			comment:
 				"A cycle between files of modules or packages makes their load order, and so their behaviour, accidental.",

@@ -62,6 +62,7 @@ function baseFiles(readme: string): Record<string, string | Uint8Array> {
 		"docs/known-limitations.md": "# Known limitations\n\ntext\n",
 		"docs/state.md": "# State\n\ntext\n",
 		"docs/plugins.md": "# Plugins\n\ntext\n",
+		"docs/mcp.md": "# MCP server\n\ntext\n",
 		"docs/github-action.md": "# GitHub Action\n\ntext\n",
 		"docs/demos.md": "# Demos\n\ntext\n",
 		"docs/eval/real-app.md": "# Eval on a real app\n\n## Results\n\n[agent](agent-eval.md)\n",
@@ -127,6 +128,16 @@ describe("buildSite", () => {
 		expect(home).toContain(`<video src="${VIDEO}" poster="assets/demo.png" width="1920" height="1080"`);
 		expect(home).toContain('<a href="rules/index.html">2 rules</a>');
 		expect(home).toContain('<link rel="canonical" href="https://axelhamil.github.io/khazad/">');
+	});
+
+	test("the side menu lists every page but the tickets, so none is published out of reach", async () => {
+		const { files } = await buildWith("menu", "# khazad\n");
+		const menu = String(files.get("guide.html"));
+		const pages = [...files.keys()].filter(
+			(path) => path.endsWith(".html") && !/^(?:index|404)\.html$|^roadmap\/tickets\//.test(path),
+		);
+
+		expect(pages.filter((path) => !menu.includes(`href="${path}"`))).toEqual([]);
 	});
 
 	test("lists every page in the sitemap, the not found page aside", async () => {

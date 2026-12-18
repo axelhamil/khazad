@@ -10,6 +10,7 @@ export interface OpencodeContext {
 	options: Readonly<Record<string, unknown>>;
 	agent: { transform: Transform<AgentEditor> };
 	command: { transform: Transform<CommandEditor> };
+	mcp: { transform: Transform<McpEditor> };
 	session: { prompt(input: PromptInput): Promise<unknown> };
 	shell: { hook(name: "create.before", callback: (event: ShellEvent) => void): Promise<unknown> };
 }
@@ -25,6 +26,15 @@ export interface AgentEditor {
 
 export interface CommandEditor {
 	add(command: CommandDefinition): void;
+}
+
+interface McpEditor {
+	set(name: string, server: LocalServer): void;
+}
+
+export interface LocalServer {
+	type: "local";
+	command: string[];
 }
 
 export interface CommandDefinition {

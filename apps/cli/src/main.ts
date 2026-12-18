@@ -35,7 +35,8 @@ import { applyConfig, ignoreFindings, resolveUrl } from "./config/apply-config.t
 import { loadConfig } from "./config/load-config.ts";
 import { contractFindings, exitCodeOf, findingsOf, parseFailOn } from "./exit.ts";
 
-const GLOBAL_OPTIONS: OptionSpec = {
+/** Options every command takes. */
+export const GLOBAL_OPTIONS: OptionSpec = {
 	url: { type: "string" },
 	json: { type: "boolean" },
 	sarif: { type: "boolean" },
@@ -226,9 +227,12 @@ async function execute(command: Command<Session>, args: string[], cwd: string, d
 	if (flags.sarif === true && flags.json === true)
 		throw new UsageError("--sarif and --json are two output formats: pass one of them.");
 
-	const loaded = command.name === "init" ? undefined : await loadConfig(cwd, stringOption(flags, "config"));
+	const configFree = CONFIG_FREE_COMMANDS.includes(command.name);
+	const loaded = configFree ? undefined : await loadConfig(cwd, stringOption(flags, "config"));
 	const config = loaded?.config;
-	const values = applyConfig(flags, config, optionsFilledFromConfig(command));
+	const values = configFree
+		? { "fail-on": "none", ...flags }
+		: applyConfig(flags, config, optionsFilledFromConfig(command));
 	const stateDir = resolveStateDir(cwd, config?.state?.dir);
 	const failOnMode = defaultedOption(values, "fail-on");
 	const failOn = parseFailOn(failOnMode, (found) => regressionsOf(stateDir, found));
@@ -287,6 +291,9 @@ function record(name: string, output: CommandOutput, findings: readonly CommandF
 
 const COMPOSE_REPO_COMMANDS = ["probe"];
 
+/** Commands that read no project config and see the flags alone: `mcp` leaves the config to each run it starts. */
+const CONFIG_FREE_COMMANDS = ["init", "mcp"];
+
 function optionsFilledFromConfig(command: Command<Session>): string[] {
 	return COMPOSE_REPO_COMMANDS.includes(command.name) ? [] : Object.keys(command.options);
 }
@@ -317,6 +324,8 @@ function reportFailure(io: Io, name: string, error: unknown, json: boolean): Exi
 }
 
 function printLine(stream: OutputStream, text: string): void {
+	if (text === "") return;
+
 	stream.write(text.endsWith("\n") ? text : `${text}\n`);
 }
 

@@ -39,8 +39,11 @@ khazad guards against accidents: SQL written in good faith, and the side effects
 
 ### MCP server
 
-- `apps/mcp` exposes `probe`, `investigate`, `advise-index`, `audit` and `rules` over stdio, each by running the khazad CLI as a child process: the same guard, the same `BEGIN READ ONLY ... ROLLBACK`, the same exit codes, with no second implementation to drift.
-- Assume the MCP client can be prompt injected: its tool arguments are untrusted text. No tool input names a database URL, a file, a setup, `--write`, `--analyze`, an `--out` path or a Drizzle snippet; the database is the one the CLI resolves (config, `DATABASE_URL`, `.env`) and it goes through the URL guard. A write statement sent as the query is refused by the read only transaction and rolled back.
+- `khazad mcp` exposes the measuring and review commands as tools over stdio ([the list](docs/mcp.md#tools)), each by running the khazad CLI as a child process: the same guard, the same `BEGIN READ ONLY ... ROLLBACK`, the same exit codes, with no second implementation to drift.
+- Assume the MCP client can be prompt injected: its tool arguments are untrusted text. No tool input names a database URL, a file, a setup, `--write`, `--analyze`, an `--out` path or an ORM snippet, and an unknown input is refused. The database is the one the CLI resolves (the server's `--url`, config, `DATABASE_URL`, `.env`) and it goes through the URL guard.
+- A directory given to a tool must be inside the project of the server (its git root, links resolved): `khazad security` runs the TypeScript installed there, so a client must not choose another tree.
+- A statement that writes is refused before it runs. Only the person who starts the server can allow it, with `--allow-writes`; it then runs in the same rolled back transaction, and the tools that take it are marked destructive. If the check misreads a write as a read, the read only transaction refuses it.
+- SQL goes to the CLI on stdin or in files only your user can read, deleted after the run, never on a command line other users could list.
 - What stays unguaranteed is the same as for the CLI: effects outside the transaction that explicit SQL can still cause (`dblink_exec`, `setval`, `pg_terminate_backend`, `pg_stat_reset`, see below). A client can send such a query: run the server only against a database where that does not matter, and only for clients you trust with the credentials of the resolved URL.
 - No HTTP transport: the server is a local process of the client.
 
@@ -74,4 +77,4 @@ Not checked: dependencies other than drizzle-orm, code that builds SQL outside D
 
 A way for SQL or ORM code written in good faith to commit, or to reach a non-local database, is in scope and high priority, as is the guard refusing such code by mistake.
 
-khazad has no runtime dependency besides Bun, apart from Zod in two packages and the MCP SDK with Zod in `apps/mcp`; reports on dev dependencies are welcome at lower priority.
+khazad has no runtime dependency besides Bun, apart from Zod, and the MCP SDK in the MCP server, both bundled in the published files with their licences; reports on dev dependencies are welcome at lower priority.

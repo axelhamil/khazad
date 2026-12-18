@@ -59,7 +59,17 @@ Claude Code leaves auto-update off for third-party marketplaces. Turn it on once
 
 `khazad` in the agent's shell runs `bunx khazad@<plugin version>`: the first call downloads it, the next ones use Bun's cache. Coming from `khazad install`, remove the old files with `npx khazad@latest install --harness claude --uninstall`.
 
-The plugin does not ship the MCP server of `apps/mcp`: it is not in the npm package.
+## MCP server
+
+Neither plugin starts the [MCP server](mcp.md) by default. The agents already measure with the `khazad` command, which does more (ORM snippets, setups, saved runs), and the same measures offered twice would leave the model to guess which one to use. Turn it on to use khazad from the main session, without calling an agent:
+
+- OpenCode: the option `"mcp": true` of the plugin, or `"mcp": "allow-writes"` to let it measure writes.
+
+  ```json
+  { "plugins": [{ "package": "khazad@latest", "options": { "mcp": true } }] }
+  ```
+
+- Claude Code: a second plugin of the same marketplace, `claude plugin install khazad-mcp@khazad`. It runs `bunx khazad mcp`, read only. For writes, declare the server yourself instead, see [writes](mcp.md#writes).
 
 ## What still needs `khazad install`
 

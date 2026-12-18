@@ -1,0 +1,10 @@
+{
+	"name": "khazad-mcp",
+	"description": "khazad as MCP tools, without its agents and commands: measure PostgreSQL queries on a local database, find and verify indexes, audit health and security. Read only, every run rolled back",
+	"author": { "name": "axelhamil" },
+	"repository": "https://github.com/axelhamil/khazad",
+	"license": "MIT",
+	"mcpServers": {
+		"khazad": { "command": "bunx", "args": ["khazad", "mcp"] }
+	}
+}

@@ -8,6 +8,7 @@ import type { VerifyCheck } from "../domain/verification.ts";
 import type { VerifyScenario } from "../infrastructure/param-mapping.ts";
 import {
 	assertCandidate,
+	CANDIDATE_INDEX_OPTIONS,
 	measureSettings,
 	QUERY_SOURCE_OPTIONS,
 	READ_MEASURE_OPTIONS,
@@ -22,7 +23,7 @@ const VERIFY_OPTIONS: OptionSpec = {
 	...QUERY_SOURCE_OPTIONS,
 	...READ_MEASURE_OPTIONS,
 	"after-file": { type: "string" },
-	index: { type: "string", multiple: true },
+	...CANDIDATE_INDEX_OPTIONS,
 	"after-setup": { type: "string", multiple: true },
 	"tenant-column": { type: "string", multiple: true },
 };
@@ -30,11 +31,11 @@ const VERIFY_OPTIONS: OptionSpec = {
 export const verifyCommand: Command<Session> = {
 	name: "verify",
 	usage:
-		'verify (--file q.sql | -e "SQL" | stdin) [--params JSON] [--after-file q2.sql] [--index "DDL"]... [--after-setup f.sql]... [--tenant-column c]... [--runs N] [--setup f.sql]... [--analyze t]',
+		'verify (--file q.sql | -e "SQL" | stdin) [--params JSON] [--after-file q2.sql] [--index "DDL"]... [--index-file i.sql]... [--after-setup f.sql]... [--tenant-column c]... [--runs N] [--setup f.sql]... [--analyze t]',
 	summary: "deterministic checks of a proposed fix on hot, cold and largest tenant values, generic plan and write cost",
 	options: VERIFY_OPTIONS,
 	help: [
-		"  proposal        the query (read only), a candidate as in compare (--after-file, --index, --after-setup)",
+		"  proposal        the query (read only), a candidate as in compare (--after-file, --index, --index-file, --after-setup)",
 		"  scenarios       given (--params), then from pg_stats as investigate: hot = most_common_vals[1] (else median",
 		"                  histogram bound), cold = last most_common_vals (else histogram_bounds[1]); largest_tenant when a",
 		"                  $n compares a --tenant-column (config tenantColumns): its value with the most rows (count(*),",

@@ -111,4 +111,15 @@ describe("dependency-cruiser boundaries", () => {
 			"apps-reach-module-exports-only",
 		]);
 	});
+
+	test("the CLI importing the MCP server or its SDK is reported, the server may import the SDK but no module", () => {
+		expect(
+			violationsFrom("apps/cli/src/embedded-server.ts")
+				.map(({ rule }) => rule.name)
+				.sort(),
+		).toEqual(["mcp-sdk-stays-in-apps-mcp", "no-app-to-app"]);
+		expect(violationsFrom("apps/mcp/src/server.ts").map(({ rule }) => rule.name)).toEqual([
+			"mcp-server-drives-the-cli-only",
+		]);
+	});
 });

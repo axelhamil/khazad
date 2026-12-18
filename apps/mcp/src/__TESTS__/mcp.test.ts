@@ -7,17 +7,19 @@ import { at, commitSql, containerUrl, FIXTURES, startContainers, stopContainers 
 import { SQL } from "bun";
 
 const TIMEOUT = 120_000;
-const MAIN = join(import.meta.dir, "..", "main.ts");
+const CLI = join(import.meta.dir, "..", "..", "..", "cli", "src", "main.ts");
 const QUERY = "SELECT id FROM events WHERE tenant_id = 7 ORDER BY created_at DESC LIMIT 5";
+const INDEX = "CREATE INDEX ON events (tenant_id, created_at DESC)";
+const WRITE = "DELETE FROM events";
 let url = "";
 
-async function connect(databaseUrl: string): Promise<Client> {
+async function connect(databaseUrl: string, ...options: string[]): Promise<Client> {
 	const client = new Client({ name: "khazad-test", version: "0.0.0" });
 
 	await client.connect(
 		new StdioClientTransport({
 			command: process.execPath,
-			args: [MAIN],
+			args: [CLI, "mcp", ...options],
 			cwd: FIXTURES,
 			env: { PATH: process.env.PATH ?? "", DATABASE_URL: databaseUrl },
 		}),
@@ -34,12 +36,6 @@ async function call(client: Client, name: string, args: Record<string, unknown>)
 	if (typeof text !== "string") throw new Error(`tool ${name} returned no text`);
 
 	return { isError: result.isError === true, envelope: parseEnvelope(JSON.parse(text)) };
-}
-
-function inputNames(tool: { inputSchema: unknown }): string[] {
-	const properties = at(tool.inputSchema, "properties");
-
-	return typeof properties === "object" && properties !== null ? Object.keys(properties) : [];
 }
 
 async function countEvents(): Promise<number> {
@@ -64,82 +60,88 @@ afterAll(() => {
 	stopContainers();
 }, 60_000);
 
-describe("khazad MCP server over stdio", () => {
-	test("tools/list returns exactly the five read-only tools", async () => {
-		const client = await connect(url);
-		const { tools } = await client.listTools();
-
-		await client.close();
-
-		expect(tools.map((tool) => tool.name).sort()).toEqual(["advise-index", "audit", "investigate", "probe", "rules"]);
-		expect(tools.every((tool) => tool.annotations?.readOnlyHint === true)).toBe(true);
-		expect(tools.flatMap(inputNames).filter((name) => /url|write|setup|analyze|file|out/i.test(name))).toEqual([]);
-	});
-
+describe("khazad mcp over stdio", () => {
 	test(
-		"each tool returns an envelope that validates against the contract",
+		"each tool returns the envelope of its command, valid against the contract",
 		async () => {
 			const client = await connect(url);
-			const runs = {
-				probe: await call(client, "probe", {}),
-				audit: await call(client, "audit", {}),
-				investigate: await call(client, "investigate", { sql: QUERY, runs: 2 }),
-				"advise-index": await call(client, "advise-index", { sql: QUERY, top: 1 }),
-				rules: await call(client, "rules", { ruleId: "deep_offset" }),
+			const inputs: Record<string, Record<string, unknown>> = {
+				probe: {},
+				statements: { limit: 3 },
+				investigate: { sql: QUERY, runs: 2 },
+				explain: { sql: QUERY, runs: 2 },
+				"advise-index": { sql: QUERY, top: 1 },
+				compare: { sql: QUERY, indexes: [INDEX], runs: 2 },
+				verify: { sql: QUERY, indexes: [INDEX], runs: 2 },
+				audit: {},
+				security: { repo: "eval/drizzle-app" },
+				"migrations-lint": { dir: "eval/migrations/index-not-concurrent" },
+				rules: { ruleId: "deep_offset" },
 			};
+			const { tools } = await client.listTools();
 
-			await client.close();
+			expect(tools.map(({ name }) => name).sort()).toEqual(Object.keys(inputs).sort());
 
-			for (const [name, run] of Object.entries(runs)) {
-				expect(run.isError).toBe(false);
-				expect(run.envelope.command).toBe(name);
-				expect(run.envelope.ok).toBe(true);
+			for (const [name, input] of Object.entries(inputs)) {
+				const run = await call(client, name, input);
+
+				expect({ name, isError: run.isError, command: run.envelope.command }).toEqual({
+					name,
+					isError: false,
+					command: name === "migrations-lint" ? "migrations" : name,
+				});
 			}
-			expect(runs.rules.envelope.connection).toBeUndefined();
-		},
-		TIMEOUT,
-	);
-
-	test(
-		"a non-local database is refused with the typed error, nothing runs",
-		async () => {
-			const client = await connect("postgres://u:p@db.example.rds.amazonaws.com:5432/app");
-			const run = await call(client, "audit", {});
 
 			await client.close();
-
-			expect(run.isError).toBe(true);
-			expect(run.envelope.ok).toBe(false);
-			expect(run.envelope.error?.code).toBe("unsafe_target");
 		},
 		TIMEOUT,
 	);
 
 	test(
-		"an argument naming a database is dropped: the CLI still resolves its own",
+		"the candidates a client gives are the ones measured, and no temporary path leaks",
 		async () => {
 			const client = await connect(url);
-			const run = await call(client, "audit", { url: "postgres://u:p@db.example.rds.amazonaws.com:5432/app" });
+			const rewrite = `${QUERY} OFFSET 0`;
+			const run = await call(client, "compare", { sql: QUERY, candidateSql: rewrite, indexes: [INDEX] });
 
 			await client.close();
 
-			expect(run.envelope.ok).toBe(true);
-			expect(run.envelope.connection?.source).toBe("env DATABASE_URL");
+			expect(at(run.envelope.result, "candidateQuery")).toBe(rewrite);
+			expect(JSON.stringify(at(run.envelope.result, "after"))).toContain(INDEX);
+			expect(JSON.stringify(run.envelope)).not.toContain("khazad-mcp-run-");
 		},
 		TIMEOUT,
 	);
 
 	test(
-		"a write statement is refused and the database is unchanged",
+		"a database that is not local is refused with the typed error, whoever names it",
+		async () => {
+			const remote = "postgres://u:p@db.example.rds.amazonaws.com:5432/app";
+			const byEnv = await connect(remote);
+			const byOption = await connect(url, `--url=${remote}`);
+			const runs = [await call(byEnv, "audit", {}), await call(byOption, "audit", {})];
+
+			await Promise.all([byEnv.close(), byOption.close()]);
+
+			expect(runs.map(({ envelope }) => envelope.error?.code)).toEqual(["unsafe_target", "unsafe_target"]);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a write runs only with --allow-writes, and the database is unchanged either way",
 		async () => {
 			const before = await countEvents();
-			const client = await connect(url);
-			const run = await call(client, "investigate", { sql: "DELETE FROM events" });
+			const readOnly = await connect(url);
+			const writable = await connect(url, "--allow-writes");
+			const refused = await call(readOnly, "explain", { sql: WRITE });
+			const measured = await call(writable, "explain", { sql: WRITE, runs: 2 });
 
-			await client.close();
+			await Promise.all([readOnly.close(), writable.close()]);
 
-			expect(run.isError).toBe(true);
-			expect(run.envelope.ok).toBe(false);
+			expect(refused.isError).toBe(true);
+			expect(refused.envelope.error?.message).toContain("read only");
+			expect(measured.envelope.ok).toBe(true);
 			expect(await countEvents()).toBe(before);
 		},
 		TIMEOUT,

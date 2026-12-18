@@ -145,6 +145,16 @@ Then ask the `sql-optimizer` agent about a slow query or type `/khazad-slow`. Th
 
 Already ran `khazad install` there? Its files win over the OpenCode plugin, remove them first: `khazad install --harness opencode --uninstall`. Details: [docs/plugins.md](docs/plugins.md).
 
+### Any MCP client
+
+Claude Code, OpenCode, Codex, Cursor, VS Code, Claude Desktop: khazad is also an MCP server, in the same npm package (from the first release after 0.1.1). In Claude Code:
+
+```sh
+claude mcp add khazad -e DATABASE_URL=postgres://postgres:khazad@localhost:5432/app -- bunx khazad mcp
+```
+
+Any other client takes the same command, `bunx khazad mcp`: [docs/mcp.md](docs/mcp.md) has the config to paste for each. Then ask "why is this query slow?". The agent can diagnose a query, find an index, prove a rewrite and run the health and security reviews. It cannot choose the database, and a statement that writes is refused unless you start the server with `--allow-writes`.
+
 ## Measure
 
 **Problem.** Page 7,501 of a list looks like any other page, but `OFFSET 150000` reads every row before it.
@@ -358,11 +368,7 @@ CREATE INDEX CONCURRENTLY "users_email_idx" ON "users" USING btree ("email");
 
 The [plugin](#install-in-your-agent), or `khazad install --harness codex` (or `claude`, `opencode`), installs the loop of [Why khazad](#why-khazad) for your agent: `sql-optimizer` measures and proposes, `sql-verifier` is read only and tries to break the proposal, and the stored verdict is the verifier's. Five commands come with them: `/khazad-audit`, `/khazad-pr`, `/khazad-security`, `/khazad-slow` and `/khazad-autopilot` (skills named `$khazad-audit` and so on in Codex).
 
-`apps/mcp` also exposes `probe`, `investigate`, `advise-index`, `audit` and `rules` to any MCP client over stdio, read only:
-
-```sh
-claude mcp add khazad -- bun /path/to/khazad/apps/mcp/src/main.ts    # or: codex mcp add
-```
+Without them, the [MCP server](#any-mcp-client) gives the same measures to any client as tools.
 
 ## Autopilot
 
@@ -454,6 +460,8 @@ On Codex the same loop is the `$khazad-autopilot` skill; on OpenCode, the `/khaz
 | `diff` | New, fixed and worsened findings between two recorded runs |
 | `baseline` | Accept, list and prune the findings in `.khazad/baseline.json` |
 | `install` | The agents and slash commands for Claude Code, Codex or OpenCode; `--uninstall` removes them |
+| `agents install` | The former name of `install`, kept as an alias |
+| `mcp` | The MCP server over stdio, for any MCP client; `--allow-writes` lets it measure writes |
 | `init` | Write `khazad.config.ts` from the repo |
 
 | Exit code | Meaning |
@@ -496,9 +504,10 @@ The one false alarm left is `tenant_predicate_missing` on the sign up invitation
 | [SECURITY.md](SECURITY.md) | the threat model and how to report a vulnerability |
 | [known limitations](docs/known-limitations.md) | the gaps khazad knows about, with their reason |
 | [plugins](docs/plugins.md) | OpenCode and Claude Code plugins: updates, checkout form, switching from `khazad install` |
+| [MCP server](docs/mcp.md) | setup for each MCP client, the tools, how the database is chosen, writes |
 | [GitHub Action](docs/github-action.md) | inputs, SARIF, the PR comment, fork limits |
 | [real app eval](docs/eval/real-app.md) | misses, false alarms and agent precision on a real open source Drizzle app |
-| [roadmap](docs/roadmap/ROADMAP.md) | every ticket is done, the last one KZD-39 (`advise-index` also tries the sort column before the range); the gaps the real app eval found are in the known limitations or closed by KZD-34 |
+| [roadmap](docs/roadmap/ROADMAP.md) | every ticket is done, the last one KZD-41 (the MCP server from npm); the gaps the real app eval found are in the known limitations or closed by KZD-34 |
 | [research](docs/research/report.md) | why khazad exists and how it compares with other tools |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | setup, the checks, adding a rule or a planted defect |
 

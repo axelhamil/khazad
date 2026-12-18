@@ -8,8 +8,8 @@ import { actionPinProblems } from "./action-pins.ts";
 import { buildPackage } from "./build-package.ts";
 import { trackedFiles } from "./tracked-files.ts";
 
-const REQUIRED_DIRS = ["tools/agents/generated", "docs/rules"];
-const REQUIRED_FILES = ["opencode-plugin.js", "bin/khazad"];
+const REQUIRED_DIRS = ["tools/agents/generated", "docs/rules", "licenses"];
+const REQUIRED_FILES = ["mcp.js", "opencode-plugin.js", "bin/khazad"];
 const FORBIDDEN = [/__TESTS__/, /\.test\.ts$/, /^fixtures\//, /\.superpowers/, /^src\//, /^apps\//];
 const NPM_TOKENS = ["NODE_AUTH_TOKEN", "NPM_TOKEN"];
 const RELEASE_HISTORY = "CHANGELOG.md";

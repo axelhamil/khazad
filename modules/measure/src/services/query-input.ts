@@ -38,6 +38,11 @@ export const QUERY_SOURCE_OPTIONS: OptionSpec = {
 	sql: { type: "string", short: "e" },
 };
 
+export const CANDIDATE_INDEX_OPTIONS: OptionSpec = {
+	index: { type: "string", multiple: true },
+	"index-file": { type: "string", multiple: true },
+};
+
 export async function readQuery(values: OptionValues, cwd: string): Promise<MeasuredQuery> {
 	const file = stringOption(values, "file");
 	const inline = stringOption(values, "sql");
@@ -60,7 +65,7 @@ export function fileLocation(values: OptionValues, query: MeasuredQuery): Source
 
 export function readCandidate(values: OptionValues, cwd: string, query: MeasuredQuery): CandidateChange {
 	const file = stringOption(values, "after-file");
-	const changes = { indexes: listOption(values, "index"), setupPaths: listOption(values, "after-setup") };
+	const changes = { indexes: readCandidateIndexes(values, cwd), setupPaths: listOption(values, "after-setup") };
 
 	if (!file) return { ...changes, query, location: fileLocation(values, query) };
 
@@ -69,10 +74,17 @@ export function readCandidate(values: OptionValues, cwd: string, query: Measured
 	return { ...changes, query: rewrite, location: { file, line: rewrite.line } };
 }
 
+export function readCandidateIndexes(values: OptionValues, cwd: string): string[] {
+	const fromFiles = listOption(values, "index-file").map((path) => readText(path, cwd).trim());
+
+	return [...listOption(values, "index"), ...fromFiles];
+}
+
 export function assertCandidate(command: string, query: MeasuredQuery, candidate: CandidateChange): void {
 	const unchanged = candidate.query === query && candidate.indexes.length === 0 && candidate.setupPaths.length === 0;
 
-	if (unchanged) throw new UsageError(`${command} needs a candidate: --after-file, --index or --after-setup.`);
+	if (unchanged)
+		throw new UsageError(`${command} needs a candidate: --after-file, --index, --index-file or --after-setup.`);
 }
 
 export function stamped<T extends Finding>(findings: T[], sql: string, location: SourceLocation | undefined): T[] {

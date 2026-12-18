@@ -218,7 +218,7 @@ function agents(): string {
 <li><span class="name">Claude Code</span><code>khazad install --harness claude</code></li>
 <li><span class="name">Codex</span><code>khazad install --harness codex</code></li>
 <li><span class="name">OpenCode</span><code>khazad install --harness opencode</code></li>
-<li><span class="name">Any MCP client</span><span class="note">probe, investigate, advise-index, audit and rules, read only</span></li>
+<li><span class="name">Any MCP client</span><code>bunx khazad mcp</code></li>
 <li><span class="name">GitHub Actions</span><span class="note">SARIF, a PR comment, a baseline</span></li>
 </ul>
 <p class="after">Each install adds <code>/khazad-audit</code>, <code>/khazad-pr</code>, <code>/khazad-security</code>, <code>/khazad-slow</code> and <code>/khazad-autopilot</code> (skills named <code>$khazad-audit</code> and so on in Codex).</p>

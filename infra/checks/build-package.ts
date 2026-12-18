@@ -1,27 +1,37 @@
-import { chmodSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { npmReadme } from "./npm-readme.ts";
 
 const BUNDLES = {
 	"khazad.js": "apps/cli/src/main.ts",
+	"mcp.js": "apps/mcp/src/main.ts",
 	"opencode-plugin.js": "apps/opencode-plugin/src/plugin.ts",
 };
 const ASSETS = ["bin", "tools/agents/generated", "docs/rules", "LICENSE", "NOTICE.md"];
-const PACKAGE_FILES = [...Object.keys(BUNDLES), ...ASSETS, "README.md"];
+const LICENSES_DIR = "licenses";
+const PACKAGE_FILES = [...Object.keys(BUNDLES), ...ASSETS, LICENSES_DIR, "README.md"];
+
+const BUNDLED_PACKAGE = /^(.*node_modules\/((?:@[^/]+\/)?[^/]+))\//;
 
 const BUN_RANGE = ">=1.4.4";
 
 /**
  * Stages the package npm publishes into `outDir` (emptied first): `apps/cli` bundled in one
- * `khazad.js` that runs on Bun (so no dependency is declared), the OpenCode plugin bundled next to it
- * as the package's import entry, the `bin/khazad` shim, the generated agent adapters, the rule fiches, the README rewritten for npm and a manifest built from `apps/cli/package.json` with the version of the root manifest,
- * the only one release-please bumps. Workspace packages are private TS source, so none is published.
+ * `khazad.js` that runs on Bun (so no dependency is declared), the MCP server in its own `mcp.js` (so the CLI
+ * never loads the MCP SDK), the OpenCode plugin bundled next to them as the package's import entry, the
+ * `bin/khazad` shim, the generated agent adapters, the rule fiches, the licence of every bundled package, the
+ * README rewritten for npm and a manifest built from `apps/cli/package.json` with the version of the root
+ * manifest, the only one release-please bumps. Workspace packages are private TS source, so none is published.
  */
 export async function buildPackage(root: string, outDir: string): Promise<void> {
 	rmSync(outDir, { recursive: true, force: true });
 	mkdirSync(outDir, { recursive: true });
 
-	for (const [name, entry] of Object.entries(BUNDLES)) await bundle(join(root, entry), outDir, name);
+	const inputs: string[] = [];
+
+	for (const [name, entry] of Object.entries(BUNDLES)) inputs.push(...(await bundle(join(root, entry), outDir, name)));
+
+	copyLicenses(inputs, join(outDir, LICENSES_DIR));
 
 	chmodSync(join(outDir, "khazad.js"), 0o755);
 	copyAssets(root, outDir);
@@ -29,10 +39,35 @@ export async function buildPackage(root: string, outDir: string): Promise<void> 
 	writeFileSync(join(outDir, "package.json"), `${JSON.stringify(manifest(root), null, "\t")}\n`);
 }
 
-async function bundle(entrypoint: string, outdir: string, naming: string): Promise<void> {
-	const result = await Bun.build({ entrypoints: [entrypoint], target: "bun", outdir, naming });
+/** Bundles one entry point and returns the absolute paths of the files that went in it. */
+async function bundle(entrypoint: string, outdir: string, naming: string): Promise<string[]> {
+	const result = await Bun.build({ entrypoints: [entrypoint], target: "bun", outdir, naming, metafile: true });
 
 	if (!result.success) throw new Error(`bundling ${naming} failed:\n${result.logs.join("\n")}`);
+
+	return Object.keys(result.metafile?.inputs ?? {}).map((path) => resolve(path));
+}
+
+function copyLicenses(inputs: readonly string[], dir: string): void {
+	const packages = new Map(
+		inputs.flatMap((input) => {
+			const [, path, name] = BUNDLED_PACKAGE.exec(input) ?? [];
+
+			return path && name ? [[name, path] as const] : [];
+		}),
+	);
+
+	if (packages.size === 0) throw new Error("no bundled package found: the licences to ship are unknown.");
+
+	mkdirSync(dir);
+
+	for (const [name, path] of packages) {
+		const license = readdirSync(path).find((file) => /^licen[cs]e/i.test(file));
+
+		if (!license) throw new Error(`${name} is bundled but has no licence file in ${path}.`);
+
+		copyFileSync(join(path, license), join(dir, `${name.replace("/", "-")}.txt`));
+	}
 }
 
 function copyAssets(root: string, outDir: string): void {

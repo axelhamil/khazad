@@ -12,6 +12,7 @@ beforeEach(async () => {
 	root = await mkdtemp(join(tmpdir(), "khazad-plugin-"));
 	await cp(join(REPO, ".claude-plugin"), join(root, ".claude-plugin"), { recursive: true });
 	await cp(join(REPO, "bin"), join(root, "bin"), { recursive: true });
+	await cp(join(REPO, "plugins"), join(root, "plugins"), { recursive: true });
 	await cp(join(REPO, "package.json"), join(root, "package.json"));
 	await cp(join(REPO, "tools", "agents", "generated"), join(root, "tools", "agents", "generated"), {
 		recursive: true,
@@ -71,6 +72,15 @@ describe("pluginProblems", () => {
 		});
 
 		expect(pluginProblems(root).some((problem) => problem.includes("no plugin entry"))).toBe(true);
+	});
+
+	test("reports a marketplace entry whose source holds no plugin of that name", async () => {
+		await rm(join(root, "plugins"), { recursive: true });
+
+		const problems = pluginProblems(root);
+
+		expect(problems).toHaveLength(1);
+		expect(problems[0]).toContain("khazad-mcp");
 	});
 
 	test("reports a missing manifest", async () => {

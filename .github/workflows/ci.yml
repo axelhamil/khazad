@@ -62,6 +62,7 @@ jobs:
       - run: pnpm check:docs-count
       - run: pnpm check:leaks
       - run: pnpm check:rules
+      - run: pnpm check:surfaces
       - run: pnpm docs:build
       - run: pnpm check:package
 
