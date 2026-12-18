@@ -19,6 +19,14 @@ db.select().from(tasks).where(and(eq(tasks.tenantId, tenantId), eq(tasks.id, id)
 db.query.tasks.findMany({ where: { tenantId } });
 ```
 
+A query scoped to the signed-in user, on a table with a `user_id` column, is already narrower than a tenant and is not reported, nor a write on the row a query of the same table just read (that read is the one checked):
+
+```ts
+db.select().from(activityLogs).where(eq(activityLogs.userId, user.id));
+const [invitation] = await db.select().from(invitations).where(and(eq(invitations.teamId, teamId), eq(invitations.id, id)));
+await db.update(invitations).set({ status: "accepted" }).where(eq(invitations.id, invitation.id));
+```
+
 A query meant to cross tenants (an admin export, a migration job) says so in a comment on its line or above its statement:
 
 ```ts
@@ -32,7 +40,7 @@ return db.select().from(projects);
 
 ## Threshold
 
-Fires on `from(T)`, `update(T)`, `delete(T)` chains and `db.query.T.findMany` or `findFirst` when T is a tenant table and no `where`, join condition or relational `where` names a tenant column key or column name (a joined parent's counts, a view is not a table). Skipped, never reported: a condition it cannot read (a variable, a spread, a helper call), a `$dynamic()` query or one stored then extended, a subquery (`.as()`, inside `inArray` or `exists`), raw `sql` statements and `db.$count`.
+Fires on `from(T)`, `update(T)`, `delete(T)` chains and `db.query.T.findMany` or `findFirst` when T is a tenant table and no `where`, join condition or relational `where` names a tenant column key or column name (a joined parent's counts, a view is not a table). Not reported either: a `where` with `eq(T.userId, value)` on a tenant table's `user_id` column (only in a `where`: a join on users scopes nothing), and an `eq(T.column, row.field)` where `row` is bound from a query of the same table T. The rule reads the predicate, never where its value comes from. Skipped, never reported: a condition it cannot read (a variable, a spread, a helper call), a `$dynamic()` query or one stored then extended, a subquery (`.as()`, inside `inArray` or `exists`), raw `sql` statements and `db.$count`.
 
 ## Sources
 

@@ -5,7 +5,7 @@ import { scanTenantPredicates, tenantTablesOf } from "../services/tenant-scan.ts
 const SCHEMA = [
 	'import { integer, pgSchema, pgTable, pgView, text } from "drizzle-orm/pg-core";',
 	'export const projects = pgTable("projects", { id: integer("id").primaryKey(), tenantId: integer("tenant_id").notNull() });',
-	'export const tasks = pgTable("tasks", { id: integer("id"), projectId: integer("project_id"), tenantId: integer("tenant_id") });',
+	'export const tasks = pgTable("tasks", { id: integer("id"), projectId: integer("project_id"), tenantId: integer("tenant_id"), userId: integer("user_id") });',
 	'export const tags = pgTable("tags", { id: integer("id"), label: text("label") });',
 	'const billing = pgSchema("billing");',
 	'export const invoices = billing.table("invoices", (t) => ({ id: t.integer(), orgId: t.integer() }));',
@@ -79,6 +79,41 @@ describe("tenant_predicate_missing", () => {
 		].join("\n");
 
 		expect(linesOf(body)).toEqual([4]);
+	});
+
+	test("a where on the table's own user column scopes the read to the signed-in user and stays silent", () => {
+		const body = [
+			"export const a = (db: Db, user: User) =>",
+			"	db.select({ id: tasks.id }).from(tasks).leftJoin(tags, eq(tasks.id, tags.id)).where(eq(tasks.userId, user.id)).limit(10);",
+			"export const b = (db: Db, user: User) => db.query.tasks.findFirst({ where: eq(tasks.userId, user.id) });",
+			"export const c = (db: Db, user: User[]) => db.select({ id: tasks.tenantId }).from(tasks).where(eq(tasks.userId, user[0].id));",
+		].join("\n");
+
+		expect(linesOf(body)).toEqual([]);
+	});
+
+	test("a user value without the table's user column, or a user column only in a join, is still reported", () => {
+		const body = [
+			"export const a = (db: Db, session: Session) => db.select().from(projects).where(eq(projects.id, session.userId));",
+			"export const b = (db: Db) => db.select().from(tasks).innerJoin(users, eq(tasks.userId, users.id));",
+			"export const c = (db: Db, user: User) => db.select().from(tasks).where(ne(tasks.userId, user.id));",
+		].join("\n");
+
+		expect(linesOf(body)).toEqual([1, 2, 3]);
+	});
+
+	test("a write on the row a query of the same table just read is left to that read, which is checked", () => {
+		const body = [
+			"export async function accept(db: Db, id: number, email: string) {",
+			"	const [task] = await db.select().from(tasks).where(and(eq(tasks.id, id), eq(tasks.title, email))).limit(1);",
+			"	await db.update(tasks).set({ title: 'done' }).where(eq(tasks.id, task.id));",
+			"	const [tag] = await db.select().from(tags).where(eq(tags.id, id));",
+			"	await db.update(tasks).set({ title: 'tagged' }).where(eq(tasks.id, tag.id));",
+			"	await db.delete(tasks).where(eq(tasks.id, id));",
+			"}",
+		].join("\n");
+
+		expect(linesOf(body)).toEqual([2, 5, 6]);
 	});
 
 	test("an admin query marked khazad-ignore stays silent", () => {

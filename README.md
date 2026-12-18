@@ -211,8 +211,9 @@ khazad audit --security --tenant-column tenant_id
 
 ```text
 ## Findings
-at                                rule                      code
-src/security/tenant-missing.ts:9  tenant_predicate_missing  db.select().from(tasks).where(...)
+at                                     rule                      code
+src/security/tenant-missing.ts:9       tenant_predicate_missing  db.select().from(tasks).where(...)
+src/security/tenant-owner-join.ts:10   tenant_predicate_missing  db.select().from(tasks).innerJoin(...)
 
 ## Security (2, no app role)
 rule                      scope   finding
@@ -220,7 +221,7 @@ tenant_table_without_rls  schema  public.projects (tenant_id): a tenant table wi
 rls_policy_tenant_drift   schema  public.invoices (tenant_id; policies own_rows): no ...
 ```
 
-A condition on a joined parent counts, a query on a view is not reported, and a query meant to cross tenants opts out with `// khazad-ignore tenant_predicate_missing` on its line or above its statement. `audit --security` also reports RLS enabled without any policy, on every table.
+A condition on a joined parent counts, so does a `where` on the table's `user_id` column (the signed-in user's own rows; a join on users does not) and a write on the row a query of the same table just read; a query on a view is not reported, and a query meant to cross tenants opts out with `// khazad-ignore tenant_predicate_missing` on its line or above its statement. `audit --security` also reports RLS enabled without any policy, on every table.
 
 ## Prisma
 
@@ -391,12 +392,12 @@ Planted defects prove the rules fire; a real codebase shows what they miss and w
 
 ```text
 $ pnpm eval:real
-MISS sign-in:Seq Scan on team_members (known: the Limit stops the scan after the user's row ...: only estimate_off fires, on the wrong cause)
+MISS sign-in:Seq Scan on team_members (known: the Limit stops the scan after the user's row (4,242 rows, 33 pages) ...)
 MISS invite-existing-invitation:Seq Scan on invitations (known: 582 pages, under SEQ_SCAN_MIN_PAGES (1,000) ...)
-score: detected 16/18, falseAlarms 6 (known 6, new 0), precision 0.73
+score: detected 16/18, falseAlarms 1 (known 1, new 0), precision 0.94
 ```
 
-The 6 false alarms are 5 `tenant_predicate_missing` on membership lookups (the queries that find the tenant) and 1 `estimate_off` on a scan a `LIMIT` cut short. CI (`eval-real.yml`, on `main` and nightly, no secret) fails on any finding the labels do not explain and on any lost detection.
+The one false alarm left is `tenant_predicate_missing` on the sign up invitation read by id and email from the form, kept on purpose: by shape it is a read by email that leaks across tenants. The first run had 6; reads scoped to the signed-in user (`user_id`), a write on the row just read and a scan a `LIMIT` cut short are no longer reported. CI (`eval-real.yml`, on `main` and nightly, no secret) fails on any finding the labels do not explain and on any lost detection.
 
 The agent eval (`pnpm eval:agent`, on demand, it costs money) runs `/khazad-autopilot` in Claude Code with a pinned model on the same app and writes [precision, tokens and cost per query](docs/eval/agent-eval.md). Its first finding was a khazad gap, now closed: the autopilot investigate stage failed on every Drizzle read, whose `LIMIT $n` and normalized literals had no column to draw a value from; replayed without the agent, the 5 statements now reach the agent's proposal, 4 of them with the labeled index as the advise-index winner. Method, labels and how to reproduce: [docs/eval/real-app.md](docs/eval/real-app.md).
 

@@ -55,7 +55,7 @@ export const REAL_APP_LABELS: RealAppLabels = {
 		wholeTableRead(
 			"sign-in",
 			"Seq Scan on team_members",
-			"the Limit stops the scan after the user's row (4,242 rows, 33 pages): only estimate_off fires, on the wrong cause",
+			"the Limit stops the scan after the user's row (4,242 rows, 33 pages): under SEQ_SCAN_MIN_PAGES, and the cut scan is no misestimate",
 		),
 		wholeTableRead(
 			"invite-existing-invitation",
@@ -75,40 +75,10 @@ export const REAL_APP_LABELS: RealAppLabels = {
 	],
 	falseAlarms: [
 		{
-			run: "sign-in",
-			rule: "estimate_off",
-			object: "Seq Scan on team_members",
-			why: "the estimate covers the whole table, the Limit stopped the scan early: no statistics problem",
-		},
-		{
 			run: "security",
 			rule: "tenant_predicate_missing",
 			object: "app/(login)/actions.ts:150",
-			why: "sign up reads the invitation by id and email before any team exists: the invitation picks the tenant",
-		},
-		{
-			run: "security",
-			rule: "tenant_predicate_missing",
-			object: "app/(login)/actions.ts:166",
-			why: "accepts the invitation just read by its primary key",
-		},
-		{
-			run: "security",
-			rule: "tenant_predicate_missing",
-			object: "app/api/stripe/checkout/route.ts:67",
-			why: "membership lookup by the signed-in user: it is how the app finds the tenant",
-		},
-		{
-			run: "security",
-			rule: "tenant_predicate_missing",
-			object: "lib/db/queries.ts:87",
-			why: "the signed-in user's own activity, filtered by user_id: no other user's row can come back",
-		},
-		{
-			run: "security",
-			rule: "tenant_predicate_missing",
-			object: "lib/db/queries.ts:108",
-			why: "membership lookup by the signed-in user: it is how the app finds the tenant",
+			why: "kept on purpose: sign up reads the invitation by id and email, both from the form; by shape it is the customer-by-email read that leaks across tenants, only the intent tells them apart",
 		},
 	],
 };

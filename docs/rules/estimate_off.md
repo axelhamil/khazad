@@ -27,7 +27,7 @@ For one skewed column raise its target: `ALTER TABLE orders ALTER COLUMN status 
 
 ## Threshold
 
-Fires when estimated and actual rows (x loops) differ by a factor of 10 either way and by at least 100 rows (`ESTIMATE_ERROR_FACTOR`, `ESTIMATE_MIN_ROW_GAP`).
+Fires when estimated and actual rows (x loops) differ by a factor of 10 either way and by at least 100 rows (`ESTIMATE_ERROR_FACTOR`, `ESTIMATE_MIN_ROW_GAP`). An overestimate on a node a `Limit` stopped early is skipped: the Limit returned the rows it planned and every node between streams (a join's outer side, Gather, Append, Result...), so the rows it never read are no misestimate. Underestimates, nodes under a Sort, Hash or aggregate, and a Limit that ran out of rows still fire.
 
 ## Sources
 

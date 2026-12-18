@@ -22,6 +22,21 @@ const PASS_THROUGH_NODES = new Set([
 	"Result",
 	"ModifyTable",
 ]);
+const STREAMING_NODES = new Set([
+	"Nested Loop",
+	"Hash Join",
+	"Merge Join",
+	"Gather",
+	"Gather Merge",
+	"Append",
+	"Merge Append",
+	"Subquery Scan",
+	"Result",
+	"Unique",
+	"Memoize",
+]);
+const ONCE_RELATIONSHIPS = new Set(["InitPlan", "SubPlan"]);
+const WHOLE_INNER_JOINS = new Set(["Nested Loop", "Hash Join"]);
 const NESTED_LOOP_MAX_INNER_LOOPS = 1000;
 const HEAP_FETCH_MAX_SHARE = 0.1;
 const MEMOIZE_MIN_HIT_RATIO = 0.5;
@@ -116,6 +131,7 @@ interface VisitedNode {
 	path: string;
 	parentType: string | undefined;
 	timeMs: number;
+	limitCut: boolean;
 }
 
 type NodeRule = (visited: VisitedNode) => Finding | undefined;
@@ -261,23 +277,37 @@ function isFinding(value: Finding | undefined): value is Finding {
  */
 export function visitPlan(root: JsonObject): VisitedNode[] {
 	const visited: VisitedNode[] = [];
-	const walk = (node: JsonObject, path: string, parentType: string | undefined) => {
+	const walk = (node: JsonObject, path: string, parentType: string | undefined, limitCut: boolean) => {
 		visited.push({
 			node,
 			label: nodeLabel(node),
 			path,
 			parentType,
 			timeMs: nodeTime(node),
+			limitCut,
 		});
 
 		children(node).forEach((child, index) => {
-			walk(child, `${path}.${index}`, str(node, "Node Type"));
+			walk(child, `${path}.${index}`, str(node, "Node Type"), passesLimitCut(node, child, limitCut));
 		});
 	};
 
-	walk(root, "0", undefined);
+	walk(root, "0", undefined, false);
 
 	return visited;
+}
+
+function passesLimitCut(parent: JsonObject, child: JsonObject, parentCut: boolean): boolean {
+	const type = str(parent, "Node Type");
+	const relationship = optStr(child, "Parent Relationship");
+
+	if (relationship && ONCE_RELATIONSHIPS.has(relationship)) return false;
+
+	if (type === "Limit") return relationship === "Outer" && num(parent, "Actual Rows") >= num(parent, "Plan Rows");
+
+	if (WHOLE_INNER_JOINS.has(type) && relationship === "Inner") return false;
+
+	return parentCut && STREAMING_NODES.has(type);
 }
 
 function children(node: JsonObject): JsonObject[] {
@@ -379,6 +409,8 @@ const estimateOff: NodeRule = (visited) => {
 	const ratio = Math.max(estimated, 1) / Math.max(actual, 1);
 
 	if (ratio < ESTIMATE_ERROR_FACTOR && ratio > 1 / ESTIMATE_ERROR_FACTOR) return undefined;
+
+	if (visited.limitCut && estimated > actual) return undefined;
 
 	if (Math.abs(estimated - actual) < ESTIMATE_MIN_ROW_GAP) return undefined;
 

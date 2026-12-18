@@ -250,6 +250,18 @@ export const DEFECTS: readonly Defect[] = [
 		expect: { absentRules: PLANTED_RULES },
 	},
 	{
+		id: "estimate-off",
+		command: "explain",
+		args: ["--file", defectFile("estimate-off.sql"), "--params", '["user123456@example.com"]'],
+		expect: { rules: ["estimate_off"] },
+	},
+	{
+		id: "estimate-limit-cut",
+		command: "explain",
+		args: ["--file", defectFile("limit-cut-scan.sql"), "--params", '["user123456@example.com"]'],
+		expect: { absentRules: ["estimate_off"] },
+	},
+	{
 		id: "deep-offset",
 		command: "explain",
 		args: ["--file", defectFile("deep-offset.sql")],
@@ -527,6 +539,15 @@ export const DEFECTS: readonly Defect[] = [
 		expect: {
 			rules: ["tenant_predicate_missing"],
 			location: { rule: "tenant_predicate_missing", file: join(SECURITY_DIR, "tenant-missing.ts"), line: 9 },
+		},
+	},
+	{
+		id: "tenant-predicate-owner-join",
+		command: "security",
+		args: tenantScan("tenant-owner-join.ts"),
+		expect: {
+			rules: ["tenant_predicate_missing"],
+			location: { rule: "tenant_predicate_missing", file: join(SECURITY_DIR, "tenant-owner-join.ts"), line: 10 },
 		},
 	},
 	{

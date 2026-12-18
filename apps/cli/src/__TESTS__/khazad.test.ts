@@ -773,7 +773,7 @@ describe("drizzle", () => {
 
 describe("investigate", () => {
 	const seed = join(FIXTURES, "seed-orders.sql");
-	const query = "SELECT o.id FROM orders o WHERE o.status = $1 AND customer_id = ANY($2) ORDER BY o.id LIMIT 10";
+	const query = "SELECT o.id FROM orders o WHERE o.status = $1 AND customer_id = ANY($2) ORDER BY o.id LIMIT 100";
 
 	test(
 		"without --params, each $n gets hot and cold values from pg_stats of its column",
