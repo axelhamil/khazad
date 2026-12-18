@@ -45,30 +45,17 @@ function planColumns(root: JsonObject, relations: Map<string, PlanRelation>): Pl
 	);
 }
 
-export interface TableRow {
-	name: string;
-	schema: string;
-	table: string;
+export interface TableRow extends TableFacts {
 	oid: number;
-	rows: number;
-	pages: number;
-	currentPages: number;
-	liveRows: number;
-	vacuumedSinceAnalyze: boolean;
 	totalBytes: number;
 	analyzeAge: number | undefined;
 	autoanalyzeAge: number | undefined;
-	hasStats: boolean;
-	modifiedSinceAnalyze: number;
 	stale: boolean;
 	writesPerHour: number | undefined;
 	hotRatio: number | undefined;
 	small: boolean;
 }
 
-/**
- * Size, freshness and write activity of the given relations, ordered by total size descending then name.
- */
 export async function readTables(tx: Tx, relations: PlanRelation[]): Promise<TableRow[]> {
 	const rows: TableRow[] = [];
 
@@ -143,10 +130,6 @@ export interface IndexRow {
 	coveredBy: string[];
 }
 
-/**
- * Indexes of the given tables: columns with order, nulls and non-default opclass, INCLUDE columns,
- * predicate, flags, size, scans and the indexes that make it redundant. Ordered by size desc then name.
- */
 export async function readIndexes(tx: Tx, tables: TableRow[]): Promise<IndexRow[]> {
 	const redundant = await tx.rows(REDUNDANT_FOR_TABLES_SQL, [`{${tables.map((table) => table.oid).join(",")}}`]);
 	const indexes: IndexRow[] = [];
@@ -212,10 +195,6 @@ export interface TableStatistics {
 	extended: { table: string; name: string; definition: string }[];
 }
 
-/**
- * pg_stats of the plan columns (top 3 most common values) and the extended statistics of their tables,
- * ordered by table then column.
- */
 export async function readStatistics(tx: Tx, tables: TableRow[], columns: PlanColumn[]): Promise<TableStatistics> {
 	const stats: TableStatistics = { columns: [], extended: [] };
 
@@ -259,7 +238,6 @@ function columnStats(table: string, row: JsonObject): ColumnStats {
 	};
 }
 
-/** Plan relations of several VERBOSE plans merged, ordered by qualified name. */
 export function mergeRelations(plans: JsonObject[]): { relations: PlanRelation[]; columns: PlanColumn[] } {
 	const relations = new Map<string, PlanRelation>();
 	const columns = new Map<string, PlanColumn>();

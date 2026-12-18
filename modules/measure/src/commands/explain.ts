@@ -5,8 +5,9 @@ import { int, ms } from "@packages/kit/format";
 import type { Session } from "@packages/pg/connection";
 import type { MeasuredQuery } from "@packages/pg/guard";
 import type { Ui } from "@packages/tui/ui";
-import type { Measurement } from "../domain/measurement.ts";
+import type { Measurement, PlanMode } from "../domain/measurement.ts";
 import type { SourceLocation } from "../domain/plan-analysis.ts";
+import { buffersOf } from "../domain/verdict.ts";
 import { measure } from "../infrastructure/measure.ts";
 import {
 	fileLocation,
@@ -44,29 +45,16 @@ export const explainCommand: Command<Session> = {
 	},
 };
 
-/**
- * Measures the custom plan (and the generic one with --generic) of a validated query, then renders it.
- * Shared with the ORM commands through the QueryMeasurer port. `location` (the `--file` line) is
- * stamped on every finding when known.
- */
 export async function explainQuery(
 	context: CommandContext<Session>,
 	query: MeasuredQuery,
 	params: unknown[],
 	location?: SourceLocation,
 ): Promise<CommandOutput & { json: CommandResult<"explain"> }> {
-	const custom = located(
-		await measure(await context.connect(), measureInput(context, query, params, "custom")),
-		query.text,
-		location,
-	);
-	const generic = flagOption(context.values, "generic")
-		? located(
-				await measure(await context.connect(), measureInput(context, query, params, "generic")),
-				query.text,
-				location,
-			)
-		: undefined;
+	const measured = async (mode: PlanMode) =>
+		located(await measure(await context.connect(), measureInput(context, query, params, mode)), query.text, location);
+	const custom = await measured("custom");
+	const generic = flagOption(context.values, "generic") ? await measured("generic") : undefined;
 
 	return explainOutput(context, query, params, custom, generic);
 }
@@ -108,11 +96,7 @@ function genericComparison(custom: Measurement, generic: Measurement, ui: Ui): s
 	const rows = [
 		["execution", ms(custom.median.executionMs), ms(generic.median.executionMs)],
 		["planning", ms(custom.median.planningMs), ms(generic.median.planningMs)],
-		[
-			"shared hit+read",
-			int(custom.median.sharedHit + custom.median.sharedRead),
-			int(generic.median.sharedHit + generic.median.sharedRead),
-		],
+		["shared hit+read", int(buffersOf(custom)), int(buffersOf(generic))],
 	];
 
 	const tone = differs ? "warn" : "muted";

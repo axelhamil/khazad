@@ -17,8 +17,8 @@ import { assertMeasurableQuery, type MeasuredQuery } from "@packages/pg/guard";
 import type { Measurement, PlanMode } from "../domain/measurement.ts";
 import type { Finding, SourceLocation } from "../domain/plan-analysis.ts";
 import type { MeasureInput, SetupScript } from "../infrastructure/measure.ts";
+import type { CandidateChange } from "./comparison.ts";
 
-/** Options of every command that measures a read query: params, runs, setups, --analyze, --full. */
 export const READ_MEASURE_OPTIONS: OptionSpec = {
 	params: { type: "string" },
 	runs: { type: "string", default: "5" },
@@ -27,23 +27,17 @@ export const READ_MEASURE_OPTIONS: OptionSpec = {
 	full: { type: "boolean" },
 };
 
-/** Options shared by every command that measures a query (explain, compare, drizzle). */
 export const MEASURE_OPTIONS: OptionSpec = {
 	...READ_MEASURE_OPTIONS,
 	write: { type: "boolean" },
 	generic: { type: "boolean" },
 };
 
-/** Options that give the query text: a file, an inline statement, or stdin. */
 export const QUERY_SOURCE_OPTIONS: OptionSpec = {
 	file: { type: "string", short: "f" },
 	sql: { type: "string", short: "e" },
 };
 
-/**
- * Reads the query from `--file`, `-e` or stdin (in that order) and validates it.
- * Contract: throws a UsageError when no source is given or the SQL is not measurable.
- */
 export async function readQuery(values: OptionValues, cwd: string): Promise<MeasuredQuery> {
 	const file = stringOption(values, "file");
 	const inline = stringOption(values, "sql");
@@ -58,20 +52,29 @@ export async function readQuery(values: OptionValues, cwd: string): Promise<Meas
 	return assertMeasurableQuery(await Bun.stdin.text(), "stdin", write);
 }
 
-/**
- * Where a query read from `--file` sits: the path as given and the line its statement starts on.
- * Undefined for `-e` and stdin: no file, so no location is made up.
- */
 export function fileLocation(values: OptionValues, query: MeasuredQuery): SourceLocation | undefined {
 	const file = stringOption(values, "file");
 
 	return file ? { file, line: query.line } : undefined;
 }
 
-/**
- * The findings of a statement, each stamped with its fingerprint (rule, statement, node) and the
- * fingerprint of the statement, and with the location of the query when known.
- */
+export function readCandidate(values: OptionValues, cwd: string, query: MeasuredQuery): CandidateChange {
+	const file = stringOption(values, "after-file");
+	const changes = { indexes: listOption(values, "index"), setupPaths: listOption(values, "after-setup") };
+
+	if (!file) return { ...changes, query, location: fileLocation(values, query) };
+
+	const rewrite = assertMeasurableQuery(readText(file, cwd), file, flagOption(values, "write"));
+
+	return { ...changes, query: rewrite, location: { file, line: rewrite.line } };
+}
+
+export function assertCandidate(command: string, query: MeasuredQuery, candidate: CandidateChange): void {
+	const unchanged = candidate.query === query && candidate.indexes.length === 0 && candidate.setupPaths.length === 0;
+
+	if (unchanged) throw new UsageError(`${command} needs a candidate: --after-file, --index or --after-setup.`);
+}
+
 export function stamped<T extends Finding>(findings: T[], sql: string, location: SourceLocation | undefined): T[] {
 	const statement = statementFingerprint(sql);
 
@@ -83,15 +86,11 @@ export function stamped<T extends Finding>(findings: T[], sql: string, location:
 	}));
 }
 
-/** The measurement with its findings stamped for the query it was measured on. */
 export function located(measurement: Measurement, sql: string, location: SourceLocation | undefined): Measurement {
 	return { ...measurement, findings: stamped(measurement.findings, sql, location) };
 }
 
-/**
- * Reads a file relative to the working directory with an actionable error when missing.
- */
-export function readText(path: string, cwd: string): string {
+function readText(path: string, cwd: string): string {
 	try {
 		return readFileSync(resolve(cwd, path), "utf8");
 	} catch {
@@ -99,16 +98,12 @@ export function readText(path: string, cwd: string): string {
 	}
 }
 
-/**
- * Parses `--params` as a JSON array bound to $1..$n, [] when absent.
- */
 export function readParams(values: OptionValues): unknown[] {
 	const raw = stringOption(values, "params");
 
 	return raw ? paramsOf("params", raw) : [];
 }
 
-/** Parses each value of a repeatable params option (`--also-params`) as a JSON array bound to $1..$n. */
 export function readParamSets(values: OptionValues, key: string): unknown[][] {
 	return listOption(values, key).map((raw) => paramsOf(key, raw));
 }
@@ -130,12 +125,10 @@ function parseJson(key: string, raw: string): unknown {
 	}
 }
 
-/** Setup scripts from a repeatable file option. */
 export function readSetups(values: OptionValues, key: string, cwd: string): SetupScript[] {
 	return setupScripts(listOption(values, key), key, cwd);
 }
 
-/** Setup scripts read from these paths, labelled with the option that named them. */
 export function setupScripts(paths: string[], key: string, cwd: string): SetupScript[] {
 	return paths.map((path) => ({
 		label: `--${key} ${path}`,
@@ -152,15 +145,10 @@ function readRuns(values: OptionValues): number {
 	return runs;
 }
 
-/** Everything of a measurement input that comes from the options, whatever the query. */
 export type MeasureSettings = Omit<MeasureInput, "query" | "params" | "mode">;
 
-/** What a measurement reads from its command context: the options, the directory and the progress. */
-export type MeasureContext = Pick<CommandContext<Session>, "values" | "cwd" | "progress">;
+type MeasureContext = Pick<CommandContext<Session>, "values" | "cwd" | "progress">;
 
-/**
- * Reads the measurement options once (setups, --analyze, --runs, --write, --check-results, --full).
- */
 export function measureSettings({ values, cwd, progress }: MeasureContext): MeasureSettings {
 	return {
 		progress,
@@ -174,9 +162,6 @@ export function measureSettings({ values, cwd, progress }: MeasureContext): Meas
 	};
 }
 
-/**
- * Builds the measurement input shared by explain, compare and drizzle from the parsed options.
- */
 export function measureInput(
 	context: MeasureContext,
 	query: MeasuredQuery,
