@@ -7,6 +7,7 @@ import type { EmittedQuerySource } from "@modules/measure/application/ports/emit
 import { indexMeasurer } from "@modules/measure/index-measurer";
 import { createMeasureCommands } from "@modules/measure/measure.module";
 import { queryMeasurer } from "@modules/measure/query-measurer";
+import { createReportCommands } from "@modules/report/report.module";
 import type { Command } from "@packages/kit/command";
 import { readIndexKeys, readPartitionRoots } from "@packages/pg/catalog";
 import type { Session } from "@packages/pg/connection";
@@ -24,6 +25,7 @@ const HELP_ORDER = [
 	"drizzle-ddl",
 	"investigate",
 	"advise-index",
+	"report",
 	"agents",
 ];
 
@@ -66,6 +68,7 @@ export const COMMANDS: Command<Session>[] = orderForHelp(
 		...createMeasureCommands({ emittedQueries }),
 		...createDrizzleCommands({ measurer: queryMeasurer }),
 		...createIndexAdvisorCommands(indexAdvisor),
+		...createReportCommands(),
 		agentsInstallCommand,
 	],
 	HELP_ORDER,

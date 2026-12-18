@@ -112,6 +112,7 @@ Point `DATABASE_URL` (or `--url`) at your own local database to work on real dat
 | `khazad drizzle` | The SQL a Drizzle snippet emits, then explain or compare it |
 | `khazad drizzle-env` | Drizzle facts of a package: versions, driver, config, capabilities |
 | `khazad drizzle-ddl` | The migration SQL the repo's own drizzle-kit generates between two schema states |
+| `khazad report <run.json>` | Render a saved `--json` run as a markdown report or a short PR comment (`--format pr-comment`), no database |
 | `khazad agents install` | Install the `sql-optimizer` agent for Claude Code, OpenCode or Codex |
 
 `khazad --help` is the full contract: every option, every finding threshold, the verdict rules and the exit codes.

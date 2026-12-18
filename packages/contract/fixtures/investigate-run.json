@@ -1,0 +1,170 @@
+{
+	"schemaVersion": 1,
+	"command": "investigate",
+	"ok": true,
+	"connection": {
+		"url": "postgres://khazad@localhost:5432/app",
+		"source": "--url"
+	},
+	"server": {
+		"version": "18.1",
+		"versionNum": 180001
+	},
+	"result": {
+		"environment": {
+			"server": {
+				"version": "18.1",
+				"major": 18,
+				"explainOptions": ["ANALYZE", "BUFFERS"]
+			},
+			"images": [],
+			"settings": [],
+			"extensions": [
+				{
+					"name": "hypopg",
+					"version": "1.4.1"
+				}
+			]
+		},
+		"statements": [
+			{
+				"position": 1,
+				"calls": 40,
+				"query": "select id, total from orders where customer_id = $1 order by created_at desc limit 20",
+				"paramSource": "pg_stats",
+				"scenarios": [
+					{
+						"name": "hot",
+						"params": ["42"],
+						"values": []
+					}
+				],
+				"tables": [],
+				"indexes": [],
+				"statistics": {
+					"columns": [],
+					"extended": []
+				},
+				"measurements": [
+					{
+						"scenario": "hot",
+						"mode": "custom",
+						"runs": 5,
+						"buffers": {
+							"cold": 3500,
+							"median": 2500,
+							"min": 2250,
+							"max": 4000
+						},
+						"sharedReadMedian": 2380,
+						"tempMedian": 0,
+						"executionMs": {
+							"cold": 57.68,
+							"median": 41.2,
+							"min": 37.080000000000005,
+							"max": 65.92
+						},
+						"planningMsMedian": 0.3,
+						"rows": 20,
+						"planShape": "Seq Scan on orders",
+						"indexesUsed": [],
+						"textPlan": "Seq Scan on orders\n  Filter: (customer_id = $1)\n  Rows Removed by Filter: 99980\n  Buffers: shared hit=120 read=2380"
+					}
+				],
+				"findings": [
+					{
+						"rule": "seq_scan_selective_filter",
+						"node": "Seq Scan on orders",
+						"path": "",
+						"costMs": 41.2,
+						"buffers": 2500,
+						"numbers": {},
+						"hint": "the filter keeps 20 of 100000 rows: an index on customer_id would read them directly",
+						"scenario": "hot",
+						"location": {
+							"file": "src/orders.ts",
+							"line": 18
+						}
+					},
+					{
+						"rule": "estimate_off",
+						"node": "Seq Scan on orders",
+						"path": "",
+						"costMs": 41.2,
+						"buffers": 2500,
+						"numbers": {},
+						"hint": "the planner expected 4000 rows, 20 came out",
+						"scenario": "hot"
+					}
+				]
+			},
+			{
+				"position": 2,
+				"calls": 1,
+				"query": "select * from events where payload ->> 'kind' = $1",
+				"paramSource": "pg_stats",
+				"scenarios": [
+					{
+						"name": "hot",
+						"params": ["42"],
+						"values": []
+					}
+				],
+				"tables": [],
+				"indexes": [],
+				"statistics": {
+					"columns": [],
+					"extended": []
+				},
+				"measurements": [
+					{
+						"scenario": "hot",
+						"mode": "custom",
+						"runs": 5,
+						"buffers": {
+							"cold": 3500,
+							"median": 2500,
+							"min": 2250,
+							"max": 4000
+						},
+						"sharedReadMedian": 2380,
+						"tempMedian": 0,
+						"executionMs": {
+							"cold": 57.68,
+							"median": 41.2,
+							"min": 37.080000000000005,
+							"max": 65.92
+						},
+						"planningMsMedian": 0.3,
+						"rows": 20,
+						"planShape": "Seq Scan on orders",
+						"indexesUsed": [],
+						"textPlan": "Seq Scan on events\n  Filter: (customer_id = $1)\n  Rows Removed by Filter: 99980\n  Buffers: shared hit=120 read=2380"
+					}
+				],
+				"findings": [
+					{
+						"rule": "n_plus_one",
+						"node": "",
+						"path": "",
+						"costMs": 0,
+						"buffers": 0,
+						"numbers": {},
+						"hint": "the same statement ran 40 times in one request",
+						"scenario": "hot"
+					},
+					{
+						"rule": "small_data",
+						"node": "",
+						"path": "",
+						"costMs": 0,
+						"buffers": 0,
+						"numbers": {},
+						"hint": "the table is too small for the plan to mean anything",
+						"scenario": "hot"
+					}
+				]
+			}
+		]
+	}
+}

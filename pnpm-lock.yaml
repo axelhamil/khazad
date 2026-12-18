@@ -214,6 +214,9 @@ importers:
       '@modules/measure':
         specifier: workspace:*
         version: link:../../modules/measure
+      '@modules/report':
+        specifier: workspace:*
+        version: link:../../modules/report
       '@packages/agents':
         specifier: workspace:*
         version: link:../../packages/agents
@@ -351,6 +354,28 @@ importers:
         version: 5.9.3
 
   modules/measure:
+    dependencies:
+      '@packages/contract':
+        specifier: workspace:*
+        version: link:../../packages/contract
+      '@packages/kit':
+        specifier: workspace:*
+        version: link:../../packages/kit
+      '@packages/pg':
+        specifier: workspace:*
+        version: link:../../packages/pg
+    devDependencies:
+      '@packages/typescript-config':
+        specifier: workspace:*
+        version: link:../../packages/typescript-config
+      '@types/bun':
+        specifier: ^1.4.4
+        version: 1.4.5
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
+  modules/report:
     dependencies:
       '@packages/contract':
         specifier: workspace:*

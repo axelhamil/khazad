@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { outputJsonSchema, parseEnvelope, SCHEMA_VERSION } from "../envelope.ts";
 import { RULE_IDS } from "../rule-ids.ts";
@@ -116,4 +116,18 @@ describe("JSON Schema snapshot", () => {
 
 		expect(committed).toEqual(outputJsonSchema());
 	});
+});
+
+describe("run fixtures", () => {
+	const dir = join(import.meta.dir, "..", "..", "fixtures");
+	const files = readdirSync(dir).filter((name) => name.endsWith(".json"));
+
+	test("there is at least one fixture", () => {
+		expect(files.length).toBeGreaterThan(0);
+	});
+
+	for (const file of files)
+		test(`${file} validates against the contract`, () => {
+			expect(() => parseEnvelope(JSON.parse(readFileSync(join(dir, file), "utf8")))).not.toThrow();
+		});
 });
