@@ -3,13 +3,11 @@ import { type CommandResult, outputSchemas } from "@packages/contract/outputs";
 import { SARIF_LEVEL, securitySeverityOf } from "@packages/contract/sarif";
 import { storedVerdict } from "@packages/contract/verifier";
 import { UsageError } from "@packages/kit/errors";
-import { truncate } from "@packages/kit/format";
 import type {
 	ReportFinding,
 	ReportModel,
 	ReportProposal,
 	ReportStatement,
-	ReportVerdict,
 	ReportVerification,
 } from "../domain/report-model.ts";
 
@@ -19,14 +17,6 @@ type Compare = CommandResult<"compare">;
 
 const PLAN_LINES = 60;
 
-/**
- * The report model of a `--json` run: findings with their severity (the SARIF level of the rule),
- * statements with their plan excerpt and verdict, index proposals with their Drizzle line.
- * Contract: a pure function of the envelope; throws `UsageError` for a failed run or a command with no template
- * (`explain`, `compare`, `investigate`, `advise-index`, `drizzle`, `verify` and `security` have one). A verify run
- * shows the proposed verdict and the sql-verifier's, or `unverified` when none is attached. A security rule's
- * finding carries its `security-severity` band, from any command.
- */
 export function modelOf(envelope: Envelope): ReportModel {
 	if (!envelope.ok)
 		throw new UsageError(`the run failed (${envelope.error?.message ?? "no message"}): nothing to report`);
@@ -71,10 +61,6 @@ function finding(source: ContractFinding, subject: string): ReportFinding {
 	};
 }
 
-function verdict(source: Compare["verdict"]): ReportVerdict {
-	return { ...source };
-}
-
 function planExcerpt(plan: string): string {
 	return plan.split("\n").slice(0, PLAN_LINES).join("\n");
 }
@@ -111,7 +97,7 @@ function explainModel(result: CommandResult<"explain">): ReportModel {
 function compareModel(result: Compare, label = "Query"): ReportModel {
 	const statement: ReportStatement = {
 		...measuredStatement(label, result.query, result.after),
-		verdict: verdict(result.verdict),
+		verdict: result.verdict,
 	};
 
 	return {
@@ -130,7 +116,7 @@ function adviseModel(result: CommandResult<"advise-index">): ReportModel {
 				{
 					label: `Index on ${result.winner.candidate.table}`,
 					ddl: result.winner.ddl,
-					verdict: verdict(result.winner.verdict),
+					verdict: result.winner.verdict,
 					chosen: true,
 					drizzleLine: result.winner.drizzleLine ?? undefined,
 					rollout: result.winner.rollout,
@@ -142,7 +128,7 @@ function adviseModel(result: CommandResult<"advise-index">): ReportModel {
 		(item, index): ReportProposal => ({
 			label: `Tried ${index + 1}`,
 			ddl: item.ddl,
-			verdict: verdict(item.verdict),
+			verdict: item.verdict,
 			chosen: false,
 		}),
 	);
@@ -172,9 +158,7 @@ function drizzleModel(result: CommandResult<"drizzle">): ReportModel {
 		const part = "explain" in measured ? explainModel(measured.explain) : compareModel(measured.compare, label);
 
 		model.findings.push(...part.findings.map((item) => ({ ...item, subject: item.subject.replace(/^Query/, label) })));
-		model.statements.push(
-			...part.statements.map((statement) => ({ ...statement, label, query: truncate(measured.sql, 4000) })),
-		);
+		model.statements.push(...part.statements.map((statement) => ({ ...statement, label, query: measured.sql })));
 	});
 
 	return model;
@@ -203,14 +187,14 @@ function verifyModel(result: CommandResult<"verify">): ReportModel {
 }
 
 function verification(result: CommandResult<"verify">): ReportVerification {
-	const proposed = { ...result.verdict };
+	const proposed = result.verdict;
 	const verified = storedVerdict(result.verified);
 
 	if (!result.verified) return { proposed, verified, reason: "no sql-verifier verdict attached to this run" };
 
 	if (result.verified.decision === "confirmed") return { proposed, verified, reason: result.verified.reason };
 
-	return { proposed, verified, reason: result.verified.reason, counterexample: { ...result.verified.counterexample } };
+	return { proposed, verified, reason: result.verified.reason, counterexample: result.verified.counterexample };
 }
 
 function securityModel(result: CommandResult<"security">): ReportModel {

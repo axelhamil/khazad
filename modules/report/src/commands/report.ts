@@ -12,10 +12,6 @@ function parseFormat(value: string): ReportFormat {
 	return format;
 }
 
-/**
- * `khazad report <run.json>`: renders a saved `--json` run as markdown, no database session.
- * A run ledger entry (KZD-02) is read the same way once it exists: it is the same envelope.
- */
 export const reportCommand: Command<unknown> = {
 	name: "report",
 	usage: "report <run.json> [--format report|pr-comment]",
