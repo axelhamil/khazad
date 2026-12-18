@@ -2,7 +2,7 @@
 	"name": "khazad",
 	"version": "0.0.0",
 	"private": true,
-	"description": "Measure and optimize PostgreSQL and Drizzle queries on a local database, with deterministic verdicts and every change rolled back",
+	"description": "Measure, audit and secure PostgreSQL from your SQL and Drizzle or Prisma code on a local database: real EXPLAIN ANALYZE, measured fixes, security checks, every change rolled back. Built for AI agents.",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
@@ -20,6 +20,12 @@
 		"drizzle",
 		"hypopg",
 		"ai-agent",
+		"ai-agents",
+		"prisma",
+		"security",
+		"rls",
+		"sql-injection",
+		"github-action",
 		"cli"
 	],
 	"type": "module",

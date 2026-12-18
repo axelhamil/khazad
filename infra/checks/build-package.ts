@@ -1,5 +1,6 @@
 import { chmodSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { npmReadme } from "./npm-readme.ts";
 
 const PACKAGE_FILES = ["khazad.js", "tools/agents/generated", "docs/rules", "README.md", "LICENSE", "NOTICE.md"];
 
@@ -8,7 +9,7 @@ const BUN_RANGE = ">=1.4.4";
 /**
  * Stages the package npm publishes into `outDir` (emptied first): `apps/cli` bundled in one
  * `khazad.js` that runs on Bun (so no dependency is declared), the generated agent adapters, the rule
- * fiches and a manifest built from `apps/cli/package.json` with the version of the root manifest,
+ * fiches, the README rewritten for npm and a manifest built from `apps/cli/package.json` with the version of the root manifest,
  * the only one release-please bumps. Workspace packages are private TS source, so none is published.
  */
 export async function buildPackage(root: string, outDir: string): Promise<void> {
@@ -17,6 +18,7 @@ export async function buildPackage(root: string, outDir: string): Promise<void> 
 
 	await bundleCli(root, outDir);
 	copyAssets(root, outDir);
+	writeReadme(root, outDir);
 	writeFileSync(join(outDir, "package.json"), `${JSON.stringify(manifest(root), null, "\t")}\n`);
 }
 
@@ -34,9 +36,15 @@ async function bundleCli(root: string, outDir: string): Promise<void> {
 }
 
 function copyAssets(root: string, outDir: string): void {
-	for (const entry of PACKAGE_FILES.filter((file) => file !== "khazad.js")) {
+	for (const entry of PACKAGE_FILES.filter((file) => file !== "khazad.js" && file !== "README.md")) {
 		cpSync(join(root, entry), join(outDir, entry), { recursive: true });
 	}
+}
+
+function writeReadme(root: string, outDir: string): void {
+	const readme = readFileSync(join(root, "README.md"), "utf8");
+
+	writeFileSync(join(outDir, "README.md"), npmReadme(readme, readVersion(join(root, "package.json"))));
 }
 
 interface CliManifest {

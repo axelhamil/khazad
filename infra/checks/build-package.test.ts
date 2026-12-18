@@ -37,6 +37,24 @@ describe("buildPackage", () => {
 		expect(manifest.publishConfig).toEqual({ access: "public" });
 	});
 
+	test("describes the package as the repo does, with its search keywords", () => {
+		const manifest = JSON.parse(readFileSync(join(out, "package.json"), "utf8"));
+
+		expect(manifest.description).toBe(
+			"Measure, audit and secure PostgreSQL from your SQL and Drizzle or Prisma code on a local database: real EXPLAIN ANALYZE, measured fixes, security checks, every change rolled back. Built for AI agents.",
+		);
+		expect(manifest.keywords).toEqual(
+			expect.arrayContaining(["prisma", "security", "rls", "sql-injection", "github-action", "ai-agents"]),
+		);
+	});
+
+	test("ships a README that renders outside the repo: no relative target, no bare video URL", () => {
+		const readme = readFileSync(join(out, "README.md"), "utf8").replace(/^```[\s\S]*?^```/gm, "");
+
+		expect(readme).not.toMatch(/(?:src|srcset|href)="(?![a-z]+:|#)|\]\((?![a-z]+:|#)/);
+		expect(readme).not.toMatch(/^https:\/\/github\.com\/user-attachments/m);
+	});
+
 	test("ships the bundle with its bun shebang plus the agent adapters and the rule fiches", () => {
 		expect(readFileSync(join(out, "khazad.js"), "utf8").startsWith("#!/usr/bin/env bun\n")).toBe(true);
 		expect(statSync(join(out, "khazad.js")).mode & 0o111).not.toBe(0);
