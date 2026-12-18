@@ -49,9 +49,19 @@ const TEXT_PLAN_MAX_LINES = 80;
 const TABLE_NAME = /^("[^"]+"|[A-Za-z_][\w$]*)(\.("[^"]+"|[A-Za-z_][\w$]*))?$/;
 
 export async function measure(session: Session, input: MeasureInput): Promise<Measurement> {
-	const mode = needsWrites(input) ? "write" : "read";
+	return inMeasuredCatalog(session, input, (tx, created) =>
+		measureInTransaction(tx, session.capabilities, input, created),
+	);
+}
 
-	return session.transaction(mode, (tx) => measureInTransaction(tx, session.capabilities, input));
+export async function inMeasuredCatalog<T>(
+	session: Session,
+	input: MeasureInput,
+	work: (tx: Tx, created: NewIndex[]) => Promise<T>,
+): Promise<T> {
+	return session.transaction(needsWrites(input) ? "write" : "read", async (tx) =>
+		work(tx, await prepareCatalog(tx, input)),
+	);
 }
 
 function needsWrites(input: MeasureInput): boolean {
@@ -82,8 +92,12 @@ export async function endWrites(tx: Tx): Promise<void> {
 	await tx.rows("SET TRANSACTION READ ONLY");
 }
 
-async function measureInTransaction(tx: Tx, capabilities: Capabilities, input: MeasureInput): Promise<Measurement> {
-	const created = await prepareCatalog(tx, input);
+async function measureInTransaction(
+	tx: Tx,
+	capabilities: Capabilities,
+	input: MeasureInput,
+	created: NewIndex[],
+): Promise<Measurement> {
 	const execute = await prepareQuery(tx, input.query, input.params);
 	const switches =
 		input.mode === "generic"

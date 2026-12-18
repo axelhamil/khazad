@@ -11,6 +11,7 @@ import {
 	warmTimes,
 } from "./regression.ts";
 import { type RowProof, unprovedReason } from "./row-changes.ts";
+import { type RowOrder, unprovedOrder } from "./row-order.ts";
 import { changesText } from "./write-effects.ts";
 
 const VISIBLE_MIN_SHARE = 0.5;
@@ -64,11 +65,17 @@ function spreadText(times: number[]): string {
 	return `${ms(Math.min(...times))} to ${ms(Math.max(...times))}`;
 }
 
-function resultsDiffer(before: Measurement, after: Measurement, proof: RowProof | undefined): string | undefined {
+function resultsDiffer({ before, after }: ComparedRuns, { proof, order }: VerdictContext): string | undefined {
 	if (proof?.changes.status === "fail") return `results differ: ${proof.changes.reason}`;
 
-	if (proof) return unprovedReason(proof);
+	return (proof ? unprovedReason(proof) : otherRows(before, after)) ?? otherOrder(order);
+}
 
+function otherOrder(order: RowOrder | undefined): string | undefined {
+	return order?.status === "fail" ? `results differ: ${order.reason}` : unprovedOrder(order);
+}
+
+function otherRows(before: Measurement, after: Measurement): string | undefined {
 	const changedBefore = changesText(before.changes ?? []);
 	const changedAfter = changesText(after.changes ?? []);
 
@@ -89,6 +96,7 @@ function notConclusive(index: CreatedIndex, gains: Gains): string {
 interface VerdictContext {
 	withIndex: boolean;
 	proof?: RowProof;
+	order?: RowOrder;
 }
 
 type Ruling = Pick<Verdict, "decision" | "rule" | "reason" | "vacuumFirst">;
@@ -106,12 +114,12 @@ export function decide(compared: ComparedRuns, context: VerdictContext): Verdict
 	return { ...ruling, bufferChange: -gains.buffers, timeChange: -gains.time, regression };
 }
 
-function unusable({ before, after }: ComparedRuns, { withIndex, proof }: VerdictContext): Ruling | undefined {
-	const difference = resultsDiffer(before, after, proof);
+function unusable(compared: ComparedRuns, context: VerdictContext): Ruling | undefined {
+	const difference = resultsDiffer(compared, context);
 
 	if (difference) return { decision: "reject", rule: "same results", reason: difference };
 
-	if (withIndex && !after.indexes.some((index) => index.used))
+	if (context.withIndex && !compared.after.indexes.some((index) => index.used))
 		return {
 			decision: "reject",
 			rule: "candidate index used",

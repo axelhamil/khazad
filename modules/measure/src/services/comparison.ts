@@ -3,12 +3,14 @@ import type { Session } from "@packages/pg/connection";
 import type { MeasuredQuery } from "@packages/pg/guard";
 import type { Measurement } from "../domain/measurement.ts";
 import type { SourceLocation } from "../domain/plan-analysis.ts";
-import { type MeasuredPair, type MeasuredRounds, needsSecondRound } from "../domain/regression.ts";
+import { type MeasuredPair, type MeasuredRounds, needsSecondRound, returnsSameRows } from "../domain/regression.ts";
 import { captureRefusal, notCompared, type RowChanges, type RowProof, unseenReason } from "../domain/row-changes.ts";
+import { orderGap, orderingOf, type RowOrder } from "../domain/row-order.ts";
 import { decide, type Verdict } from "../domain/verdict.ts";
 import { hypotheticalPlans } from "../infrastructure/hypothetical.ts";
 import { type MeasureInput, measure } from "../infrastructure/measure.ts";
 import { compareRowChanges } from "../infrastructure/row-changes.ts";
+import { compareRowOrder } from "../infrastructure/row-order.ts";
 
 export interface CandidateChange {
 	query: MeasuredQuery;
@@ -28,6 +30,7 @@ export interface HypotheticalResult {
 
 export interface MeasuredCandidate extends MeasuredRounds {
 	proof?: RowProof;
+	order?: RowOrder;
 	verdict: Verdict;
 }
 
@@ -46,9 +49,10 @@ export async function measureCandidate(
 		? await measuredPair(session, secondRound(baselineInput), secondRound(candidateInput))
 		: undefined;
 	const proof = await rowProof(session, baselineInput, candidateInput, [first.before, first.after]);
-	const verdict = decide({ ...compared, second }, { withIndex: candidateInput.indexes.length > 0, proof });
+	const order = await rowOrder(session, baselineInput, candidateInput, first);
+	const verdict = decide({ ...compared, second }, { withIndex: candidateInput.indexes.length > 0, proof, order });
 
-	return { ...first, second, proof, verdict };
+	return { ...first, second, proof, order, verdict };
 }
 
 async function measuredPair(session: Session, baseline: MeasureInput, candidate: MeasureInput): Promise<MeasuredPair> {
@@ -77,6 +81,28 @@ async function rowProof(
 	if (!(rewrite || baseline.checkResults) || !(statesWrite || measured.some(wroteSomething))) return undefined;
 
 	return { rewrite, changes: await provedChanges(session, baseline, candidate, measured) };
+}
+
+async function rowOrder(
+	session: Session,
+	baseline: MeasureInput,
+	candidate: MeasureInput,
+	measured: MeasuredPair,
+): Promise<RowOrder | undefined> {
+	const [before, after] = [baseline.query, candidate.query];
+
+	if (!isRewrite(baseline, candidate) || !orderingOf(before.text)) return undefined;
+
+	const write = [before, after].some(({ effect }) => effect === "write");
+	const gap = orderGap(before.text, after.text, write);
+
+	if (gap) return { status: "inconclusive", reason: gap };
+
+	if (write || !baseline.checkResults || !returnsSameRows(measured)) return undefined;
+
+	baseline.progress.step("comparing the order of the rows");
+
+	return compareRowOrder(session, baseline, candidate);
 }
 
 async function provedChanges(

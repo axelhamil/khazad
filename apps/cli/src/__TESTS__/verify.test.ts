@@ -74,6 +74,102 @@ async function databaseState(): Promise<unknown> {
 	}
 }
 
+describe("the order of an ordered read", () => {
+	const SLOW = "SELECT id, region FROM visits WHERE id + 0 <= 400";
+	const FAST = "SELECT id, region FROM visits WHERE id <= 400";
+
+	async function ordered(before: string, after: string) {
+		const rewrite = join(scratch, "ordered.sql");
+
+		writeFileSync(rewrite, after);
+
+		const { checks, verdict } = await verify(["-e", before, "--after-file", rewrite]);
+		const sameRows = checks.find(({ check }) => check === "same_rows");
+
+		return { outcome: [sameRows?.status, verdict.decision], reason: `${sameRows?.reason} | ${verdict.reason}` };
+	}
+
+	test(
+		"an order that is dropped, reversed or looser is never kept, though the rows are the same",
+		async () => {
+			const dropped = await ordered(`${SLOW} ORDER BY region`, FAST);
+			const buried = await ordered(`${SLOW} ORDER BY id`, `SELECT * FROM (${FAST} ORDER BY id) v`);
+			const reversed = await ordered(`${SLOW} ORDER BY id`, `${FAST} ORDER BY id DESC`);
+			const looser = await ordered(`${SLOW} ORDER BY region, id`, `${FAST} ORDER BY region`);
+
+			expect(dropped.outcome).toEqual(["inconclusive", "reject"]);
+			expect(dropped.reason).toContain("ORDER BY");
+			expect(buried.outcome).toEqual(["inconclusive", "reject"]);
+			expect(reversed.outcome).toEqual(["fail", "reject"]);
+			expect(reversed.reason).toContain("another order");
+			expect(looser.outcome).not.toContain("pass");
+			expect(looser.outcome).toContain("reject");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"rows tied for the ORDER BY may swap, and an order that also breaks the ties is the same order",
+		async () => {
+			const tied = `SELECT id, region FROM (${FAST} ORDER BY id DESC) v ORDER BY region`;
+
+			expect((await ordered(`${SLOW} ORDER BY region`, tied)).outcome).toEqual(["pass", "keep"]);
+			expect((await ordered(`${SLOW} ORDER BY region`, `${FAST} ORDER BY region, id DESC`)).outcome).toEqual([
+				"pass",
+				"keep",
+			]);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"the order follows a key the query does not return, a position, an output name or a union",
+		async () => {
+			const hidden = (where: string, key: string) => `SELECT id FROM visits WHERE ${where} ORDER BY ${key}`;
+			const union = (where: string, key: string) =>
+				`SELECT id AS n, region FROM visits WHERE ${where} UNION ALL SELECT 0, 'x' ORDER BY ${key}`;
+
+			expect(
+				(await ordered(hidden("id + 0 <= 400", "created_at DESC"), hidden("id <= 400", "id DESC"))).outcome,
+			).toEqual(["pass", "keep"]);
+			expect((await ordered(hidden("id + 0 <= 400", "created_at DESC"), hidden("id <= 400", "id"))).outcome).toEqual([
+				"fail",
+				"reject",
+			]);
+			expect((await ordered(`${SLOW} ORDER BY 2 DESC, 1`, `${FAST} ORDER BY region DESC, id`)).outcome).toEqual([
+				"pass",
+				"keep",
+			]);
+			expect((await ordered(union("id + 0 <= 400", "n"), union("id <= 400", "1"))).outcome).toEqual(["pass", "keep"]);
+			expect((await ordered(union("id + 0 <= 400", "n"), union("id <= 400", "1 DESC"))).outcome).toEqual([
+				"fail",
+				"reject",
+			]);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"one row proves no order, unless the clause is the same; a random order is not comparable",
+		async () => {
+			const one = (where: string, key: string) => `SELECT id FROM visits WHERE ${where} ORDER BY ${key}`;
+			const other = await ordered(one("id + 0 = 5", "created_at"), one("id = 5", "created_at DESC"));
+
+			expect(other.outcome[1]).toBe("reject");
+			expect(other.reason).toContain("not proved");
+			expect((await ordered(one("id + 0 = 5", "created_at"), one("id = 5", "created_at"))).outcome).toEqual([
+				"pass",
+				"keep",
+			]);
+			expect((await ordered(`${SLOW} ORDER BY random()`, `${FAST} ORDER BY random()`)).outcome).toEqual([
+				"inconclusive",
+				"reject",
+			]);
+		},
+		TIMEOUT,
+	);
+});
+
 describe("verify on PostgreSQL 18", () => {
 	test(
 		"the same verify run twice returns the same scenarios and check results, with the largest tenant",

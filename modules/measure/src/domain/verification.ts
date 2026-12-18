@@ -6,9 +6,11 @@ import {
 	buffersGrow,
 	type MeasuredRounds,
 	type RegressionKind,
+	returnsSameRows,
 	tempBlocks,
 } from "./regression.ts";
 import { type RowProof, unprovedReason } from "./row-changes.ts";
+import { type RowOrder, unprovedOrder } from "./row-order.ts";
 import type { Verdict } from "./verdict.ts";
 
 const REGRESSION_REASONS: Record<RegressionKind, string> = {
@@ -35,6 +37,7 @@ export interface ScenarioComparison extends MeasuredRounds {
 	afterGeneric: Measurement | undefined;
 	verdict: Verdict;
 	proof?: RowProof;
+	order?: RowOrder;
 }
 
 export interface WriteSample {
@@ -71,25 +74,35 @@ export function hasBadGenericPlan(comparisons: ScenarioComparison[]): boolean {
 	return genericChoice(comparisons).after && comparisons.some(readsFarMoreGeneric);
 }
 
-function sameRows({ scenario, before, after, proof }: ScenarioComparison): VerifyCheck {
-	if (proof) return sameChanges(scenario, proof);
+function sameRows(comparison: ScenarioComparison): VerifyCheck {
+	const { scenario, before, after, proof, order } = comparison;
+	const rows = proof
+		? sameChanges(proof)
+		: { ...sameContent(comparison), numbers: { rows_before: before.rowCount, rows_after: after.rowCount } };
 
-	const numbers = { rows_before: before.rowCount, rows_after: after.rowCount };
-	const same = before.rowCount === after.rowCount && before.resultHash === after.resultHash;
-
-	return {
-		check: "same_rows",
-		scenario,
-		status: same ? "pass" : "fail",
-		reason: same ? "same row count and md5 of the ordered rows" : "the candidate returns other rows",
-		numbers,
-	};
+	return { check: "same_rows", scenario, ...rows, ...(rows.status === "pass" ? inOrder(rows.reason, order) : {}) };
 }
 
-function sameChanges(scenario: string, { changes }: RowProof): VerifyCheck {
+type Outcome = Pick<VerifyCheck, "status" | "reason">;
+
+function sameContent(comparison: ScenarioComparison): Outcome {
+	return returnsSameRows(comparison)
+		? { status: "pass", reason: "same rows: row count and md5 of the rows sorted as text" }
+		: { status: "fail", reason: "the candidate returns other rows" };
+}
+
+function sameChanges({ changes }: RowProof): Outcome & Pick<VerifyCheck, "excluded" | "numbers"> {
 	const { status, reason, excluded, numbers } = changes;
 
-	return { check: "same_rows", scenario, status, reason, ...(excluded.length > 0 ? { excluded } : {}), numbers };
+	return { status, reason, ...(excluded.length > 0 ? { excluded } : {}), numbers };
+}
+
+function inOrder(rows: string, order: RowOrder | undefined): Outcome {
+	if (!order) return { status: "pass", reason: rows };
+
+	if (order.status === "fail" || order.status === "inconclusive") return { status: order.status, reason: order.reason };
+
+	return { status: "pass", reason: `${rows}; ${order.reason}` };
 }
 
 function noRegression({ scenario, before, after, second, verdict }: ScenarioComparison): VerifyCheck {
@@ -108,10 +121,7 @@ function noRegression({ scenario, before, after, second, verdict }: ScenarioComp
 	};
 }
 
-function regressionStatus(
-	regression: RegressionKind | undefined,
-	shift: BufferChange["shift"],
-): Pick<VerifyCheck, "status" | "reason"> {
+function regressionStatus(regression: RegressionKind | undefined, shift: BufferChange["shift"]): Outcome {
 	if (regression) return { status: "fail", reason: REGRESSION_REASONS[regression] };
 
 	if (shift === "maybe a growth")
@@ -177,7 +187,7 @@ function genericPlan(comparison: ScenarioComparison, choice: GenericChoice): Ver
 	};
 }
 
-function genericStatus(comparison: ScenarioComparison, choice: GenericChoice): Pick<VerifyCheck, "status" | "reason"> {
+function genericStatus(comparison: ScenarioComparison, choice: GenericChoice): Outcome {
 	if (!readsFarMoreGeneric(comparison))
 		return { status: "pass", reason: "the candidate's generic plan does not read far more than its custom plan" };
 
@@ -268,10 +278,12 @@ function noWinReason(comparisons: ScenarioComparison[]): string {
 }
 
 function unprovedRewrite(comparisons: ScenarioComparison[]): string | undefined {
-	const unproved = comparisons.flatMap(({ scenario, proof }) => {
-		const reason = proof && unprovedReason(proof);
+	const unproved = comparisons.flatMap(({ scenario, proof, order }) => {
+		const changes = proof && unprovedReason(proof);
+		const reason = changes ?? unprovedOrder(order);
+		const blocks = changes ? proof?.changes.status === "inconclusive" : order?.status === "inconclusive";
 
-		return reason ? [{ scenario, reason, blocks: proof.changes.status === "inconclusive" }] : [];
+		return reason ? [{ scenario, reason, blocks }] : [];
 	});
 	const decisive = unproved.find(({ blocks }) => blocks);
 

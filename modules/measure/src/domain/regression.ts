@@ -60,6 +60,10 @@ export function bufferChange({ before, after, second }: MeasuredRounds): BufferC
 	return betweenCandidates(first.after, buffersOf(second.before), buffersOf(second.after));
 }
 
+export function returnsSameRows({ before, after }: MeasuredPair): boolean {
+	return before.rowCount === after.rowCount && before.resultHash === after.resultHash;
+}
+
 function betweenCandidates(earlier: number, before: number, later: number): BufferChange {
 	const [shift, other] = [shiftOf(before, earlier), shiftOf(before, later)];
 	const settled = { before, after: (earlier + later) / 2, overTwoRounds: true };
