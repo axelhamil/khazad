@@ -69,11 +69,16 @@ export function startContainer(spec: ContainerSpec): PgServer {
 function readyUrl(name: string, database: string): string {
 	waitReady(name);
 
-	const port = /:(\d+)/.exec(docker(["port", name, "5432/tcp"]).stdout)?.[1];
+	const port = publishedPort(name);
 
 	if (!port) throw new Error(`container ${name} publishes no port`);
 
 	return `postgres://postgres:khazad@127.0.0.1:${port}/${database}`;
+}
+
+/** Loopback port a running container publishes PostgreSQL on, undefined when it is not running. */
+export function publishedPort(name: string): string | undefined {
+	return /:(\d+)/.exec(docker(["port", name, "5432/tcp"]).stdout)?.[1];
 }
 
 function waitReady(name: string): void {

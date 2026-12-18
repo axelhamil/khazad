@@ -13,7 +13,6 @@ export interface Paint {
 	fg?: Hex;
 	bg?: Hex;
 	bold?: boolean;
-	dim?: boolean;
 }
 
 /** How colors are written: 24-bit when the terminal says so (COLORTERM), else the xterm 256 palette. */
@@ -145,7 +144,6 @@ export function blend(from: Hex, to: Hex, ratio: number): Hex {
 export function paint(text: string, style: Paint, depth: ColorDepth): string {
 	const codes = [
 		...(style.bold ? ["1"] : []),
-		...(style.dim ? ["2"] : []),
 		...(style.fg ? [colorCode(style.fg, depth, 38)] : []),
 		...(style.bg ? [colorCode(style.bg, depth, 48)] : []),
 	];
