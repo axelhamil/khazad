@@ -2137,6 +2137,10 @@
 												},
 												"textPlan": {
 													"type": "string"
+												},
+												"hiddenPlanLines": {
+													"description": "plan lines cut from textPlan",
+													"type": "number"
 												}
 											},
 											"required": [

@@ -2,7 +2,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 
-const RUN_TIMEOUT_MS = 180_000;
+/** How long one khazad run may take before it is stopped; what `khazad mcp --help` and `docs/mcp.md` quote. */
+export const RUN_TIMEOUT_MINUTES = 3;
 
 /** A text handed to khazad in a private temporary file, passed as `--<option>=<path>`. */
 export interface OptionFile {
@@ -84,7 +85,7 @@ async function spawnKhazad(command: string[], { cwd, stdin, signal }: SpawnOptio
 		stdin: stdin === undefined ? "ignore" : new Blob([stdin]),
 		stdout: "pipe",
 		stderr: "pipe",
-		timeout: RUN_TIMEOUT_MS,
+		timeout: RUN_TIMEOUT_MINUTES * 60_000,
 		signal,
 	});
 

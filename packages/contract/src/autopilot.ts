@@ -11,7 +11,8 @@ export const AUTOPILOT_DIR = "autopilot";
  * holds `manifest`, `statements`, `report` and `agentCalls`, each `queries/<statement fingerprint>/` the others;
  * `agentDir` (`<state dir>/agent/`) holds the `khazad` shim and the agent definitions a spawned agent
  * CLI gets. `analysis` and `verdict` come from the proposing agent and the `sql-verifier`: written by the agent
- * in a harness session, by the engine from the answer of the agent CLI it spawned.
+ * in a harness session, by the engine from the answer of the agent CLI it spawned. `refusedAnalysis` is the last
+ * proposal of a spawned agent that verify could not run, with the error, handed to the agent when it is asked again.
  */
 export const AUTOPILOT_FILES = {
 	manifest: "run.json",
@@ -19,6 +20,7 @@ export const AUTOPILOT_FILES = {
 	investigate: "investigate.json",
 	adviseIndex: "advise-index.json",
 	analysis: "analysis.json",
+	refusedAnalysis: "refused-analysis.json",
 	candidate: "candidate.sql",
 	verify: "verify.json",
 	verdict: "verdict.json",
@@ -82,7 +84,10 @@ const RunManifestSchema = z.strictObject({
 	id: z.string().min(1),
 	startedAt: z.iso.datetime(),
 	top: z.number().int().positive(),
-	readsOnly: z.boolean().optional().describe("--reads-only: writes are left out of the top"),
+	readsOnly: z
+		.boolean()
+		.optional()
+		.describe("writes are left out of the top; absent from a run of 0.1.1, which picked reads only"),
 });
 
 /** A validated `run.json`: what a resumed run keeps from the first invocation. */

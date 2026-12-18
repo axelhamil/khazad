@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { COMMANDS } from "../../apps/cli/src/cli.container.ts";
 import { GLOBAL_OPTIONS } from "../../apps/cli/src/main.ts";
+import { RUN_TIMEOUT_MINUTES } from "../../apps/mcp/src/khazad-process.ts";
 import { TOOLS, type ToolSpec } from "../../apps/mcp/src/tools.ts";
 import { UNCHECKED_DOCS } from "./check-docs-count.ts";
 import { failOnProblems } from "./fail-on-problems.ts";
@@ -12,6 +13,7 @@ import { type Doc, trackedDocs } from "./tracked-files.ts";
 export interface CliCommand {
 	name: string;
 	usage: string;
+	help: string;
 	options: Readonly<Record<string, unknown>>;
 }
 
@@ -30,6 +32,7 @@ export interface Surfaces {
 	tools: readonly ToolSurface[];
 	exclusions: Exclusions;
 	docs: readonly Doc[];
+	runMinutes: number;
 }
 
 const TOOLS_FILE = "apps/mcp/src/tools.ts";
@@ -57,6 +60,7 @@ export function surfaceProblems(surfaces: Surfaces): string[] {
 		...emptyReasons(surfaces),
 		...tableProblems(surfaces),
 		...quoteProblems(surfaces),
+		...timeLimitProblems(surfaces),
 	];
 }
 
@@ -146,6 +150,20 @@ function quoteProblems({ commands, globalOptions, docs }: Surfaces): string[] {
 			),
 		),
 	);
+}
+
+const TIME_LIMIT = /stop(?:ped)? after (\d+) minutes/;
+
+/** `khazad mcp --help` and the MCP page quote the time limit of a run: the CLI cannot import it from `apps/mcp`. */
+function timeLimitProblems({ commands, docs, runMinutes }: Surfaces): string[] {
+	const places = [
+		{ where: "khazad mcp --help", text: commands.find(({ name }) => name === "mcp")?.help },
+		{ where: MCP_PAGE, text: docs.find(({ path }) => path === MCP_PAGE)?.text },
+	];
+
+	return places
+		.filter(({ text }) => text !== undefined && TIME_LIMIT.exec(text)?.[1] !== String(runMinutes))
+		.map(({ where }) => `${where}: must say that a run stops after ${runMinutes} minutes, the limit of the MCP server`);
 }
 
 interface OpenOption {
@@ -292,6 +310,7 @@ function realSurfaces(root: string): Surfaces {
 			...trackedDocs(root, (path) => !UNCHECKED_DOCS.test(path) && !COPIES.test(path)),
 			{ path: LANDING, text: htmlAsMarkdown(readFileSync(join(root, LANDING), "utf8")) },
 		],
+		runMinutes: RUN_TIMEOUT_MINUTES,
 	};
 }
 

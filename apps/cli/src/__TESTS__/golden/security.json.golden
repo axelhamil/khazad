@@ -33,7 +33,8 @@
   "location": {
   "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
   "line": 12
-  }
+  },
+  "fingerprint": "f1:0a01d9c098c438e3"
   },
   {
   "rule": "sql_raw_dynamic",
@@ -46,7 +47,8 @@
   "location": {
   "file": "eval/drizzle-app/src/security/concatenated-query.ts",
   "line": 10
-  }
+  },
+  "fingerprint": "f1:c6802be55d69ae9f"
   },
   {
   "rule": "execute_dynamic_string",
@@ -59,7 +61,8 @@
   "location": {
   "file": "eval/drizzle-app/src/security/execute-dynamic.ts",
   "line": 7
-  }
+  },
+  "fingerprint": "f1:6805cb28d6471c33"
   },
   {
   "rule": "sql_raw_dynamic",
@@ -72,7 +75,8 @@
   "location": {
   "file": "eval/drizzle-app/src/security/raw-dynamic.ts",
   "line": 9
-  }
+  },
+  "fingerprint": "f1:f6a6e71ebdcacd27"
   },
   {
   "rule": "rls_disabled",
@@ -85,7 +89,8 @@
   "location": {
   "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
   "line": 1
-  }
+  },
+  "fingerprint": "f1:796a559909280bb6"
   },
   {
   "rule": "security_definer_search_path",
@@ -98,7 +103,8 @@
   "location": {
   "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
   "line": 6
-  }
+  },
+  "fingerprint": "f1:48b094186a170709"
   },
   {
   "rule": "app_role_bypass_rls",
@@ -111,7 +117,8 @@
   "location": {
   "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
   "line": 11
-  }
+  },
+  "fingerprint": "f1:dab76b0b9e664284"
   },
   {
   "rule": "sql_string_concatenation",
@@ -124,7 +131,8 @@
   "location": {
   "file": "eval/drizzle-app/src/security/concatenated-query.ts",
   "line": 8
-  }
+  },
+  "fingerprint": "f1:ff2bcb085dbb4dc6"
   },
   {
   "rule": "write_without_where",
@@ -137,7 +145,8 @@
   "location": {
   "file": "eval/drizzle-app/src/security/write-without-where.ts",
   "line": 8
-  }
+  },
+  "fingerprint": "f1:088fd2dfb0d39cd8"
   },
   {
   "rule": "where_may_be_undefined",
@@ -150,7 +159,8 @@
   "location": {
   "file": "eval/drizzle-app/src/security/lost-filter.ts",
   "line": 14
-  }
+  },
+  "fingerprint": "f1:fd3fa6ee52bd636f"
   },
   {
   "rule": "mass_assignment",
@@ -163,7 +173,8 @@
   "location": {
   "file": "eval/drizzle-app/src/security/mass-assignment.ts",
   "line": 12
-  }
+  },
+  "fingerprint": "f1:d74ab8fabf729f4a"
   },
   {
   "rule": "schema_create_to_public",
@@ -176,7 +187,8 @@
   "location": {
   "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
   "line": 4
-  }
+  },
+  "fingerprint": "f1:82638476279feb23"
   },
   {
   "rule": "policy_dropped",
@@ -189,7 +201,8 @@
   "location": {
   "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
   "line": 2
-  }
+  },
+  "fingerprint": "f1:a9dd48344c63756f"
   },
   {
   "rule": "public_table_grant",
@@ -202,7 +215,8 @@
   "location": {
   "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
   "line": 3
-  }
+  },
+  "fingerprint": "f1:38b61b83b5631b87"
   },
   {
   "rule": "public_default_privileges",
@@ -215,7 +229,8 @@
   "location": {
   "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
   "line": 5
-  }
+  },
+  "fingerprint": "f1:37207e11ba5d0cb0"
   },
   {
   "rule": "sql_identifier_dynamic",
@@ -228,7 +243,8 @@
   "location": {
   "file": "eval/drizzle-app/src/security/identifier-dynamic.ts",
   "line": 8
-  }
+  },
+  "fingerprint": "f1:5d7c76500b2be46f"
   },
   {
   "rule": "like_unescaped_input",
@@ -241,7 +257,8 @@
   "location": {
   "file": "eval/drizzle-app/src/security/like-unescaped.ts",
   "line": 12
-  }
+  },
+  "fingerprint": "f1:718091c3b617aea9"
   },
   {
   "rule": "limit_from_input",
@@ -254,7 +271,8 @@
   "location": {
   "file": "eval/drizzle-app/src/security/limit-from-input.ts",
   "line": 12
-  }
+  },
+  "fingerprint": "f1:198c4de9cf9f0d16"
   },
   {
   "rule": "external_access_extension",
@@ -267,7 +285,8 @@
   "location": {
   "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
   "line": 10
-  }
+  },
+  "fingerprint": "f1:c3290c69c9c5715b"
   }
   ],
   "notChecked": [

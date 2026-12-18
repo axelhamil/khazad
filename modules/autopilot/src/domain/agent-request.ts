@@ -5,6 +5,7 @@ export interface AnalysisFiles {
 	query: string;
 	dossier: string;
 	advice: string;
+	refused?: string;
 }
 
 export interface VerdictFiles {
@@ -32,6 +33,8 @@ const WRITE_RULES = [
 	"",
 ];
 
+const FENCED_BLOCK = /```[^\S\n]*\w*\s*([\s\S]*?)```/g;
+
 function writeRules(query: string): string[] {
 	return changesOrLocks(query) ? WRITE_RULES : [];
 }
@@ -43,6 +46,9 @@ export function analysisPrompt(files: AnalysisFiles): string {
 		`Query: ${files.query}`,
 		`Dossier (khazad investigate --json): ${files.dossier}`,
 		`Measured index candidates (khazad advise-index --json): ${files.advice}`,
+		...(files.refused
+			? [`Your last proposal, which khazad verify could not run, and its error: ${files.refused}`]
+			: []),
 		"",
 		...writeRules(files.query),
 		...SHARED_RULES,
@@ -72,9 +78,10 @@ export function verdictPrompt(files: VerdictFiles): string {
 }
 
 export function answerJson(text: string): string {
-	const fenced = [...text.matchAll(/```(?:json)?\s*\n([\s\S]*?)```/g)].at(-1)?.[1];
+	const blocks = [...text.matchAll(FENCED_BLOCK)].map(([, block = ""]) => block.trim());
+	const fenced = blocks.findLast((block) => block.startsWith("{"));
 
-	if (fenced) return fenced.trim();
+	if (fenced) return fenced;
 
 	const start = text.lastIndexOf("\n{");
 

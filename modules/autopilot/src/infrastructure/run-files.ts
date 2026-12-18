@@ -5,6 +5,7 @@ import {
 	AUTOPILOT_DIR,
 	AUTOPILOT_FILES,
 	parseAgentCall,
+	parseAnalysis,
 	parseRunManifest,
 	type RunManifest,
 	type StageFailure,
@@ -12,15 +13,16 @@ import {
 import { type Envelope, parseEnvelope } from "@packages/contract/envelope";
 import { UsageError } from "@packages/kit/errors";
 import { writeJson } from "@packages/kit/files";
+import type { PickRule } from "../domain/statement-pick.ts";
 
 export interface RunDir {
 	dir: string;
 	manifest: RunManifest;
 }
 
-export function createRun(stateDir: string, pick: Pick<RunManifest, "top" | "readsOnly">, now: Date): RunDir {
+export function createRun(stateDir: string, { top, readsOnly }: PickRule, now: Date): RunDir {
 	const startedAt = now.toISOString();
-	const manifest: RunManifest = { id: startedAt.replace(/[:.]/g, "-"), startedAt, ...pick };
+	const manifest: RunManifest = { id: startedAt.replace(/[:.]/g, "-"), startedAt, top, readsOnly };
 	const dir = join(stateDir, AUTOPILOT_DIR, manifest.id);
 
 	writeJson(join(dir, AUTOPILOT_FILES.manifest), manifest);
@@ -59,6 +61,14 @@ export function readEnvelopeFile(path: string): Envelope | undefined {
 
 export function writeFailure(dir: string, failure: StageFailure): void {
 	writeJson(join(dir, AUTOPILOT_FILES.failure), failure);
+}
+
+export function setAsideAnalysis(dir: string, error: string): void {
+	const path = join(dir, AUTOPILOT_FILES.analysis);
+	const parsed = parseAnalysis(readFileSync(path, "utf8"));
+
+	writeJson(join(dir, AUTOPILOT_FILES.refusedAnalysis), { error, analysis: parsed.ok ? parsed.value : null });
+	rmSync(path);
 }
 
 export function clearFailure(dir: string): void {

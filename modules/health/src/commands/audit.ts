@@ -10,6 +10,7 @@ import {
 	stringOption,
 } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
+import { withFingerprints } from "@packages/kit/fingerprint";
 import { planlessFinding } from "@packages/kit/planless-finding";
 import type { Session } from "@packages/pg/connection";
 import type { DdlRenderer } from "../application/ports/ddl-renderer.port.ts";
@@ -19,6 +20,8 @@ import { readAuditFindings } from "../infrastructure/audit-findings.ts";
 import { readSecurityAudit, type SecurityInput } from "../infrastructure/security-findings.ts";
 import { type DrizzleTarget, type FixedFinding, withFixes } from "../services/audit-fixes.ts";
 import { auditText } from "./audit-report.ts";
+
+const NO_FILE = { root: ".", cwd: "." };
 
 export function createAuditCommand(renderer: DdlRenderer): Command<Session> {
 	return {
@@ -64,12 +67,16 @@ export function createAuditCommand(renderer: DdlRenderer): Command<Session> {
 				...(security ? { security: await readSecurityAudit(tx, security) } : {}),
 			}));
 			const findings = await withFixes(auditFindings(rows), renderer, target);
-			const json = outputSchemas.audit.parse({ ...rows, findings: findings.map(toJson) });
+			const placed = withFingerprints(findings.map(toJson), NO_FILE);
+			const posture = rows.security && {
+				security: { ...rows.security, findings: withFingerprints(rows.security.findings, NO_FILE) },
+			};
+			const json = outputSchemas.audit.parse({ ...rows, ...posture, findings: placed });
 
 			return {
 				text: auditText(rows, context.ui),
 				json,
-				findings: [...findings.map(({ rule, hint }) => ({ rule, hint })), ...(json.security?.findings ?? [])],
+				findings: [...placed, ...(json.security?.findings ?? [])],
 			};
 		},
 	};

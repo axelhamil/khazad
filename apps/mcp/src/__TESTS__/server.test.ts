@@ -3,8 +3,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { estimateTokens } from "@packages/agents/token-budget";
 import { failureEnvelope, successEnvelope } from "@packages/contract/envelope";
-import type { KhazadRequest, KhazadRun } from "../khazad-process.ts";
+import { type KhazadRequest, type KhazadRun, RUN_TIMEOUT_MINUTES } from "../khazad-process.ts";
 import { openProject } from "../project.ts";
 import { createServer } from "../server.ts";
 
@@ -261,8 +262,20 @@ describe("what a result says", () => {
 		const { isError, texts } = await call("investigate", { sql: READ });
 
 		expect(isError).toBe(true);
+		expect(texts.join()).toContain(`stopped after ${RUN_TIMEOUT_MINUTES} minutes`);
 		expect(texts.join()).toContain("runs");
 	});
+
+	test.each(["timeout", "cancelled"] as const)(
+		"a run stopped by %s: its statement can still be running",
+		async (stopped) => {
+			const { call } = await connect({ answer: () => ({ stdout: "", stderr: "", exitCode: 143, stopped }) });
+			const { texts } = await call("explain", { sql: READ });
+
+			expect(texts.join()).toContain("until its statement timeout");
+			expect(texts.join()).not.toContain("was rolled back");
+		},
+	);
 
 	test("a result too large for a client is cut, stays valid JSON and says what is missing", async () => {
 		const rows = Array.from({ length: 400 }, (_, index) => ({ index, query: "x".repeat(500) }));
@@ -276,4 +289,33 @@ describe("what a result says", () => {
 		expect(texts[1]).toContain("result.rows");
 		expect(texts[1]).toContain("400");
 	});
+
+	test("a list and a text cut together are both named", async () => {
+		const rows = Array.from({ length: 60 }, () => ({ definition: "x".repeat(2600) }));
+		const { call } = await connect({ answer: () => ok({ rows }) });
+		const { texts } = await call("statements", {});
+
+		expect(texts[0]).not.toContain("x".repeat(2600));
+		expect(texts[1]).toContain("of 60 items");
+		expect(texts[1]).toContain("texts over");
+	});
+
+	const uncuttable: [string, unknown][] = [
+		["nested lists", nested(6, 5)],
+		["a wide object", Object.fromEntries(Array.from({ length: 4000 }, (_, index) => [`column_${index}`, "value"]))],
+	];
+
+	test.each(uncuttable)("%s no cut makes fit: a failure that says so, never over the ceiling", async (_, result) => {
+		const { call } = await connect({ answer: () => ok(result) });
+		const { isError, texts } = await call("investigate", { sql: READ });
+
+		expect(estimateTokens(texts.join())).toBeLessThan(10_000);
+		expect(isError).toBe(true);
+		expect(texts.join()).toContain("too large");
+		expect(texts.join()).toContain("khazad investigate");
+	});
 });
+
+function nested(depth: number, width: number): unknown {
+	return depth === 0 ? "leaf value" : Array.from({ length: width }, () => nested(depth - 1, width));
+}

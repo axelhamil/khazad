@@ -6,8 +6,10 @@ import {
 	type RuleId,
 } from "@packages/contract/rule-ids";
 import { SECURITY_RULE_META } from "@packages/contract/sarif";
+import { withFingerprints } from "@packages/kit/fingerprint";
 import { compareText } from "@packages/kit/values";
 import type { Session } from "@packages/pg/connection";
+import { findGitRoot } from "@packages/pg/url";
 import type { CatalogSecurity, CatalogSecurityInput } from "../application/ports/catalog-security.port.ts";
 import type { MigrationSecurity } from "../application/ports/migration-security.port.ts";
 import { type SecurityReport, type SecurityScanInput, scanSecurity } from "./security-scan.ts";
@@ -50,12 +52,13 @@ export async function checkSecurity(deps: SecurityCheckDeps, input: SecurityChec
 	const code = await scanSecurity(input);
 	const migrations = migrationsPart(deps.migrations, input);
 	const catalog = input.catalog ? await catalogPart(deps.catalog, input.catalog) : OFFLINE;
+	const findings = bySeverity([...code.findings, ...migrations.findings, ...catalog.findings]);
 
 	return {
 		...code,
 		...migrations.summary,
 		...catalog.summary,
-		findings: bySeverity([...code.findings, ...migrations.findings, ...catalog.findings]),
+		findings: withFingerprints(findings, { root: findGitRoot(input.cwd) ?? input.cwd, cwd: input.cwd }),
 		notChecked: [...code.notChecked, ...migrations.notChecked, ...catalog.notChecked],
 	};
 }

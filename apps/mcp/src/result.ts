@@ -1,6 +1,6 @@
 import { estimateTokens } from "@packages/agents/token-budget";
 import { type Envelope, EnvelopeSchema, failureEnvelope } from "@packages/contract/envelope";
-import type { KhazadRun } from "./khazad-process.ts";
+import { type KhazadRun, RUN_TIMEOUT_MINUTES } from "./khazad-process.ts";
 
 /** Ceiling of one result, in estimated tokens: under the 25,000 tokens and 50,000 characters of Claude Code. */
 const RESULT_TOKEN_BUDGET = 10_000;
@@ -32,15 +32,18 @@ const ADVICE: Record<ErrorCode, string> = {
 	runtime: "This is a failure of khazad itself: report the message to the user instead of retrying.",
 };
 
+const STILL_RUNNING =
+	"Nothing is committed, but the statement it was running goes on in the database, its locks held, until its statement timeout (30s unless --timeout says otherwise).";
+
 const STOPPED: Record<NonNullable<KhazadRun["stopped"]>, string> = {
-	timeout: "khazad was stopped after 3 minutes. Call again with fewer runs (runs: 1) or a narrower query.",
-	cancelled: "The call was cancelled before khazad finished; everything it ran was rolled back.",
+	timeout: `khazad was stopped after ${RUN_TIMEOUT_MINUTES} minutes. ${STILL_RUNNING} Then call again with fewer runs (runs: 1) or a narrower query.`,
+	cancelled: `The call was cancelled before khazad finished. ${STILL_RUNNING}`,
 };
 
 /**
  * The tool result of a run. Contract: `isError` follows the envelope, not the exit code (1 only means a finding
  * matched the `--fail-on` of the project config); a success too large for a client is cut, stays valid JSON and
- * names what is missing.
+ * names what is missing, or is a failure that says so when no cut makes it fit.
  */
 export function toToolResult(command: string, { stdout, stderr, stopped }: KhazadRun): ToolResult {
 	if (stopped) return failure(command, "runtime", STOPPED[stopped], undefined);
@@ -51,8 +54,13 @@ export function toToolResult(command: string, { stdout, stderr, stopped }: Khaza
 
 	if (envelope.error) return failure(command, envelope.error.code, envelope.error.message);
 
-	const { text, missing } = fitted(envelope);
-	const note = `Cut to fit: ${missing.join("; ")}. Ask for less, or have the user run the khazad ${command} command in a terminal for all of it.`;
+	const fitting = fitted(envelope);
+	const advice = `Ask for less, or have the user run the khazad ${command} command in a terminal for all of it.`;
+
+	if (!fitting) return failure(command, "runtime", "khazad ran, but its result is too large for a tool.", advice);
+
+	const { text, missing } = fitting;
+	const note = `Cut to fit: ${missing.join("; ")}. ${advice}`;
 
 	return { content: texts(missing.length > 0 ? [text, note] : [text]), isError: false };
 }
@@ -86,15 +94,18 @@ interface Fitted {
 	missing: string[];
 }
 
-function fitted(envelope: Envelope): Fitted {
+function fitted(envelope: Envelope): Fitted | undefined {
 	const whole = JSON.stringify(envelope);
 
 	if (fits(whole)) return { text: whole, missing: [] };
 
-	const attempts = CUTS.map((cut) => cutTo(envelope, cut));
-	const [smallest = { text: whole, missing: [] }] = attempts.slice(-1);
+	for (const cut of CUTS) {
+		const attempt = cutTo(envelope, cut);
 
-	return attempts.find(({ text }) => fits(text)) ?? smallest;
+		if (fits(attempt.text)) return attempt;
+	}
+
+	return undefined;
 }
 
 function fits(text: string): boolean {
@@ -102,13 +113,20 @@ function fits(text: string): boolean {
 }
 
 function cutTo(envelope: Envelope, { items, characters }: (typeof CUTS)[number]): Fitted {
-	const missing: string[] = [];
+	const lists: string[] = [];
+	let textsCut = false;
 
 	const shrink = (value: unknown, path: string): unknown => {
-		if (typeof value === "string") return value.length > characters ? `${value.slice(0, characters)}...` : value;
+		if (typeof value === "string") {
+			if (value.length <= characters) return value;
+
+			textsCut = true;
+
+			return `${value.slice(0, characters)}...`;
+		}
 
 		if (Array.isArray(value)) {
-			if (value.length > items) missing.push(`${path} holds ${items} of ${value.length} items`);
+			if (value.length > items) lists.push(`${path} holds ${items} of ${value.length} items`);
 
 			return value.slice(0, items).map((item, index) => shrink(item, `${path}[${index}]`));
 		}
@@ -122,5 +140,5 @@ function cutTo(envelope: Envelope, { items, characters }: (typeof CUTS)[number])
 
 	const text = JSON.stringify(shrink(envelope, ""));
 
-	return { text, missing: missing.length > 0 ? missing.slice(0, 5) : [`texts over ${characters} characters`] };
+	return { text, missing: [...lists.slice(0, 5), ...(textsCut ? [`texts over ${characters} characters`] : [])] };
 }

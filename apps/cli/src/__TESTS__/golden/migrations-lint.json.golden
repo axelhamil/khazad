@@ -309,7 +309,8 @@
         "location": {
           "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
           "line": 1
-        }
+        },
+        "fingerprint": "f1:796a559909280bb6"
       },
       {
         "rule": "policy_dropped",
@@ -322,7 +323,8 @@
         "location": {
           "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
           "line": 2
-        }
+        },
+        "fingerprint": "f1:a9dd48344c63756f"
       },
       {
         "rule": "public_table_grant",
@@ -335,7 +337,8 @@
         "location": {
           "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
           "line": 3
-        }
+        },
+        "fingerprint": "f1:38b61b83b5631b87"
       },
       {
         "rule": "schema_create_to_public",
@@ -348,7 +351,8 @@
         "location": {
           "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
           "line": 4
-        }
+        },
+        "fingerprint": "f1:82638476279feb23"
       },
       {
         "rule": "public_default_privileges",
@@ -361,7 +365,8 @@
         "location": {
           "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
           "line": 5
-        }
+        },
+        "fingerprint": "f1:37207e11ba5d0cb0"
       },
       {
         "rule": "security_definer_search_path",
@@ -374,7 +379,8 @@
         "location": {
           "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
           "line": 6
-        }
+        },
+        "fingerprint": "f1:48b094186a170709"
       },
       {
         "rule": "external_access_extension",
@@ -387,7 +393,8 @@
         "location": {
           "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
           "line": 10
-        }
+        },
+        "fingerprint": "f1:c3290c69c9c5715b"
       },
       {
         "rule": "app_role_bypass_rls",
@@ -400,7 +407,8 @@
         "location": {
           "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
           "line": 11
-        }
+        },
+        "fingerprint": "f1:dab76b0b9e664284"
       },
       {
         "rule": "app_role_superuser",
@@ -413,7 +421,8 @@
         "location": {
           "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
           "line": 12
-        }
+        },
+        "fingerprint": "f1:0a01d9c098c438e3"
       }
     ]
   }

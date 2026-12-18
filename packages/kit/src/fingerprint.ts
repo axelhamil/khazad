@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { relative, resolve } from "node:path";
 import { type Token, tokenize } from "./sql-text.ts";
 
 /**
@@ -29,6 +30,40 @@ export function statementFingerprint(sql: string): string {
  */
 export function findingFingerprint(rule: string, statement: string, target: string): string {
 	return `f${FINGERPRINT_VERSION}:${hash([rule, statement, target].join("\0"))}`;
+}
+
+/** What `withFingerprints` reads of a finding: its rule, the object or code it names, and its source line if any. */
+export interface PlacedFinding {
+	rule: string;
+	node: string;
+	location?: { file: string; line: number };
+}
+
+/**
+ * Adds the fingerprint of findings measured on no statement: a catalog object, a line of code, a migration. Hashed
+ * like `findingFingerprint`, the file in the place of the statement: its path from `root` (the git root), empty for a
+ * catalog fact, so any working directory (`cwd`, what a relative file starts from) gives the same id. The line is left
+ * out, it moves with every edit above; the same text a second time in a file is counted instead (`#2`), so a new copy
+ * of an accepted finding is new. Contract: pass every finding of a run, those of one file in line order.
+ */
+export function withFingerprints<T extends PlacedFinding>(
+	findings: readonly T[],
+	{ root, cwd }: { root: string; cwd: string },
+): (T & { fingerprint: string })[] {
+	const copies = new Map<string, number>();
+
+	return findings.map((finding) => {
+		const file = finding.location ? relative(root, resolve(cwd, finding.location.file)) : "";
+		const first = findingFingerprint(finding.rule, file, finding.node);
+		const copy = (copies.get(first) ?? 0) + 1;
+
+		copies.set(first, copy);
+
+		return {
+			...finding,
+			fingerprint: copy === 1 ? first : findingFingerprint(finding.rule, file, `${finding.node}#${copy}`),
+		};
+	});
 }
 
 function normalize(tokens: Token[]): string {

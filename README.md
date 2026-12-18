@@ -120,7 +120,7 @@ echo "b13baf9e19b7b89281061565ed44a3b7cec0ba1cdc87d6688fcff9bb4ea1cf53  install.
 
 </details>
 
-Each section below starts from a real defect planted in `fixtures/eval` (the ones the bench checks, each next to its control), runs khazad on it from a clone of this repo and ends on the measured fix. Numbers come from a throwaway database with `fixtures/eval/schema.sql` and `seed.sql` applied; yours will vary, the verdicts should not.
+Each section below starts from a real defect planted in `fixtures/eval` (the ones the bench checks, each next to its control), runs khazad on it from a clone of this repo and ends on the measured fix. Numbers come from a throwaway database with `fixtures/eval/schema.sql` and `seed.sql` applied; yours will vary, the verdicts should not. A command with `--setup` creates its own tables: run it on an empty database.
 
 ## Install in your agent
 
@@ -395,7 +395,7 @@ CREATE INDEX CONCURRENTLY "users_email_idx" ON "users" USING btree ("email");
 
 <!-- x-release-please-end -->
 
-**Fix.** Old debt does not block new work: `baseline accept` keeps known findings in a committed `.khazad/baseline.json`, and `--fail-on new` fails only on what it does not hold. `--record`, `diff` and `report` cover the same outside the Action. Exit codes are in the [commands](#commands) reference.
+**Fix.** Old debt does not block new work: `baseline accept` keeps the known findings of a recorded run, security ones included, in a committed `.khazad/baseline.json`, and `--fail-on new` fails only on what it does not hold. `--record`, `diff` and `report` cover the same outside the Action. Exit codes are in the [commands](#commands) reference.
 
 ## AI agents
 
@@ -436,7 +436,7 @@ report: .khazad/autopilot/2026-12-18T20-54-51-759Z/report.md
 
 https://github.com/user-attachments/assets/cb7cfa1d-13e9-4574-94bb-3405a478447c
 
-<sub>Video not playing? The <a href="docs/assets/autopilot-cli.png">final frame</a> or the <a href="https://axelhamil.github.io/khazad/demos.html#autopilot-in-the-terminal">demos page</a>.</sub>
+<sub>The video shows the `--agent none` flow: khazad stops at each hook, the answer is written by hand, `--resume` goes on. Not playing? The <a href="docs/assets/autopilot-cli.png">final frame</a> or the <a href="https://axelhamil.github.io/khazad/demos.html#autopilot-in-the-terminal">demos page</a>.</sub>
 
 **In your agent.** With the plugin or `khazad install --harness claude`, `/khazad-autopilot 5` runs `khazad autopilot --agent none`, hands each dossier to `sql-optimizer`, writes its proposal, resumes, hands each `verify.json` to `sql-verifier`, writes its verdict unchanged and resumes to the report. The agent eval runs exactly that on saas-starter (`pnpm eval:agent --model claude-sonnet-5-5 --top 5`); last run, Claude Code with Sonnet:
 
@@ -541,7 +541,7 @@ The one false alarm left is `tenant_predicate_missing` on the sign up invitation
 | [MCP server](docs/mcp.md) | setup for each MCP client, the tools, how the database is chosen, writes |
 | [GitHub Action](docs/github-action.md) | inputs, SARIF, the PR comment, fork limits |
 | [real app eval](docs/eval/real-app.md) | misses, false alarms and agent precision on a real open source Drizzle app |
-| [roadmap](docs/roadmap/ROADMAP.md) | every ticket is done, the last one KZD-38 (writes); the gaps the real app eval found are in the known limitations or closed by KZD-34 |
+| [roadmap](docs/roadmap/ROADMAP.md) | every ticket is done, the last one KZD-41 (the MCP server from npm), and what is left for later is listed; the gaps the real app eval found are in the known limitations or closed by KZD-34 |
 | [research](docs/research/report.md) | why khazad exists and how it compares with other tools |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | setup, the checks, adding a rule or a planted defect |
 

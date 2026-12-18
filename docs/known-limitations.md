@@ -4,7 +4,7 @@ Gaps khazad knows about and does not close today, each with the reason. A fix th
 
 ## Thresholds have no CLI control
 
-The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_stats` shares, the audit ratios) are constants listed in `--help`. No flag overrides them: thresholds belong in the project config file (KZD-01), not in one more flag per rule.
+The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_stats` shares, the audit ratios) are constants listed in `--help`. No flag and no config key overrides them, on purpose: a threshold that moves between machines would make a baseline unreproducible ([thresholds](thresholds.md)).
 
 ## Verdict
 
@@ -63,7 +63,7 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 
 ## Health commands
 
-- `audit --security` findings name catalog objects, not source lines: `--sarif` lists the security rules with their `security-severity` and CWE tag but no result for them (a result needs a file and a line); `--json` and `--fail-on` carry them. Locating them in the migrations is KZD-29 and KZD-30.
+- `audit --security` findings name catalog objects, not source lines: `--sarif` lists the security rules with their `security-severity` and CWE tag but no result for them (a result needs a file and a line); `--json` and `--fail-on` carry them. `khazad migrations lint` and `khazad security` give the file and line of the ones a migration plants.
 - `audit --security` checks only the database it connects to and its local roles: the prod roles and settings (`environment` findings) are checked by hand, and column-level grants to `PUBLIC` are not read.
 - `rls_policy_tenant_drift` reads the columns a policy depends on (`pg_depend`): a policy that reaches the tenant only through a function (`USING (my_tenant_check(id))`) is reported; a tenant column of another table counts once the policy also reads a column of its own (correlation is not proved), and the roles a policy applies to are not read, so a `USING (true)` meant for an admin role is reported.
 - `probe` and `audit` read catalogs under `--lock-timeout` (2 s by default). Concurrent DDL holding a lock on a table they read makes them fail with SQLSTATE 55P03 (exit 4) instead of waiting; rerun once the DDL ends.

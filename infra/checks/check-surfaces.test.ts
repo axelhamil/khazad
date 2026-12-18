@@ -4,9 +4,10 @@ import { type CliCommand, htmlAsMarkdown, type Surfaces, surfaceProblems, type T
 const explain: CliCommand = {
 	name: "explain",
 	usage: "explain [query_id] [--params JSON]",
+	help: "",
 	options: { params: {}, file: {}, write: {} },
 };
-const init: CliCommand = { name: "init", usage: "init [--force]", options: { force: {} } };
+const init: CliCommand = { name: "init", usage: "init [--force]", help: "", options: { force: {} } };
 const tool: ToolSurface = {
 	name: "explain",
 	command: "explain",
@@ -26,8 +27,9 @@ function surfaces(change: Partial<Surfaces> = {}): Surfaces {
 		},
 		docs: [
 			{ path: "README.md", text: "| `explain` | Measure |\n| `init` | Scaffold |\n" },
-			{ path: "docs/mcp.md", text: "| `explain` | Measure |\n" },
+			{ path: "docs/mcp.md", text: "| `explain` | Measure |\n\nRuns stop after 3 minutes.\n" },
 		],
+		runMinutes: 3,
 		...change,
 	};
 }
@@ -65,12 +67,23 @@ describe("surfaceProblems", () => {
 		]);
 	});
 
+	test("a time limit quoted by the MCP page or khazad mcp --help that the server does not apply", () => {
+		const mcp: CliCommand = { name: "mcp", usage: "mcp", help: "stopped after 5 minutes", options: {} };
+		const base = surfaces({ commands: [explain, init, mcp], runMinutes: 4 });
+		const problems = surfaceProblems(base).filter((problem) => problem.includes("minutes"));
+
+		expect(problems).toEqual([
+			"khazad mcp --help: must say that a run stops after 4 minutes, the limit of the MCP server",
+			"docs/mcp.md: must say that a run stops after 4 minutes, the limit of the MCP server",
+		]);
+	});
+
 	test("a tool whose command or option is gone from the CLI", () => {
 		const gone = { name: "old", command: "old", options: [], positionals: [] };
 		const stale = { ...tool, options: [...tool.options, "depth"], positionals: ["plan_id"] };
 		const docs = [
 			{ path: "README.md", text: "| `explain` | x |\n| `init` | x |\n" },
-			{ path: "docs/mcp.md", text: "| `explain` | x |\n| `old` | x |\n" },
+			{ path: "docs/mcp.md", text: "| `explain` | x |\n| `old` | x |\n\nRuns stop after 3 minutes.\n" },
 		];
 
 		expect(surfaceProblems(surfaces({ tools: [stale, gone], docs }))).toEqual([
@@ -103,7 +116,7 @@ describe("surfaceProblems", () => {
 	test("a command missing from the README table, a tool missing from or stale in the MCP page", () => {
 		const docs = [
 			{ path: "README.md", text: "| `explain` | x |\n" },
-			{ path: "docs/mcp.md", text: "| `audit` | x |\n" },
+			{ path: "docs/mcp.md", text: "| `audit` | x |\n\nRuns stop after 3 minutes.\n" },
 		];
 
 		expect(surfaceProblems(surfaces({ docs }))).toEqual([

@@ -6,6 +6,7 @@ import { UsageError } from "@packages/kit/errors";
 import type {
 	ReportFinding,
 	ReportModel,
+	ReportPlan,
 	ReportProposal,
 	ReportStatement,
 	ReportVerification,
@@ -14,8 +15,6 @@ import type {
 type ContractFinding = CommandResult<"explain">["custom"]["findings"][number];
 type Measurement = CommandResult<"explain">["custom"];
 type Compare = CommandResult<"compare">;
-
-const PLAN_LINES = 60;
 
 export function modelOf(envelope: Envelope): ReportModel {
 	if (!envelope.ok)
@@ -61,8 +60,8 @@ function finding(source: ContractFinding, subject: string): ReportFinding {
 	};
 }
 
-function planExcerpt(plan: string): string {
-	return plan.split("\n").slice(0, PLAN_LINES).join("\n");
+function planOf({ textPlan, hiddenPlanLines = 0 }: { textPlan: string; hiddenPlanLines?: number }): ReportPlan {
+	return { text: textPlan, hiddenLines: hiddenPlanLines };
 }
 
 function investigateModel(result: CommandResult<"investigate">): ReportModel {
@@ -75,7 +74,7 @@ function investigateModel(result: CommandResult<"investigate">): ReportModel {
 		model.statements.push({
 			label,
 			query: statement.query,
-			planExcerpt: statement.measurements[0] ? planExcerpt(statement.measurements[0].textPlan) : undefined,
+			plan: statement.measurements[0] ? planOf(statement.measurements[0]) : undefined,
 		});
 	}
 
@@ -83,7 +82,7 @@ function investigateModel(result: CommandResult<"investigate">): ReportModel {
 }
 
 function measuredStatement(label: string, query: string, measurement: Measurement): ReportStatement {
-	return { label, query, planExcerpt: planExcerpt(measurement.textPlan) };
+	return { label, query, plan: planOf(measurement) };
 }
 
 function explainModel(result: CommandResult<"explain">): ReportModel {

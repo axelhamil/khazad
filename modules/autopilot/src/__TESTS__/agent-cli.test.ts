@@ -3,7 +3,10 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AUTOPILOT_FILES } from "@packages/contract/autopilot";
+import { successEnvelope } from "@packages/contract/envelope";
 import { outputSchemas } from "@packages/contract/outputs";
+import { DatabaseError, UsageError } from "@packages/kit/errors";
+import { writeJson } from "@packages/kit/files";
 import type { Session } from "@packages/pg/connection";
 import { silentProgress } from "@packages/tui/progress";
 import { plainUi } from "@packages/tui/ui";
@@ -15,6 +18,7 @@ const FIXTURES = join(import.meta.dir, "..", "..", "..", "..", "packages", "cont
 const SLOW = "SELECT id FROM orders WHERE status = $1";
 const PROPOSAL = '{"decision":"propose","reason":"status has no index","indexes":["CREATE INDEX ON orders (status)"]}';
 const CONFIRMED = '{"decision":"confirmed","reason":"every attack held"}';
+const WRITE = "UPDATE orders SET status = $1 WHERE id = $2";
 
 let root = "";
 let bin = "";
@@ -22,8 +26,10 @@ let home = "";
 let repo = "";
 let stateDir = "";
 let log = "";
+let verifyError: Error | undefined;
 
 beforeEach(() => {
+	verifyError = undefined;
 	root = mkdtempSync(join(tmpdir(), "khazad-agent-cli-"));
 	bin = join(root, "bin");
 	home = join(root, "home");
@@ -38,22 +44,20 @@ function fixtureResult(name: string): unknown {
 	return JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8")).result;
 }
 
-const statementsOf = (query: string) => ({
+const statementsOf = (...queries: string[]) => ({
 	available: true,
 	message: "",
-	rows: [
-		{
-			calls: 10,
-			total_ms: 100,
-			mean_ms: 10,
-			max_ms: 20,
-			rows_per_call: 1,
-			shared_hit: 5,
-			shared_read: 5,
-			temp_blocks: 0,
-			query,
-		},
-	],
+	rows: queries.map((query) => ({
+		calls: 10,
+		total_ms: 100,
+		mean_ms: 10,
+		max_ms: 20,
+		rows_per_call: 1,
+		shared_hit: 5,
+		shared_read: 5,
+		temp_blocks: 0,
+		query,
+	})),
 });
 
 const RESULTS: Record<Exclude<StageCommand, "statements">, () => unknown> = {
@@ -75,12 +79,14 @@ function install(cli: "claude" | "opencode"): void {
 		);
 }
 
+const CALL = "=== call ";
+
 function fakeCli(name: string, script: string): void {
 	const path = join(bin, name);
 
 	writeFileSync(
 		path,
-		`#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\n/usr/bin/env | /usr/bin/grep -E '^(PATH|KHAZAD_AUTOPILOT_[A-Z]+)=' >> "${log}"\n${script}`,
+		`#!/bin/sh\nprintf '${CALL}%s\\n' "$*" >> "${log}"\n/usr/bin/env | /usr/bin/grep -E '^(PATH|KHAZAD_AUTOPILOT_[A-Z]+|OPENCODE_CONFIG_CONTENT)=' >> "${log}"\n${script}`,
 	);
 	chmodSync(path, 0o755);
 }
@@ -156,6 +162,8 @@ async function autopilot({ values = {}, env = {}, query = SLOW, khazad = ["/usr/
 			run: async (_context, name) => {
 				ran.push(name);
 
+				if (name === "verify" && verifyError) throw verifyError;
+
 				return name === "statements" ? statementsOf(query) : RESULTS[name]();
 			},
 		},
@@ -176,8 +184,22 @@ async function autopilot({ values = {}, env = {}, query = SLOW, khazad = ["/usr/
 	return { result: outputSchemas.autopilot.parse(output.json), text: output.text, ran };
 }
 
+function serverError(sqlstate: string): Error {
+	return Object.assign(new Error("refused by the server"), { errno: sqlstate });
+}
+
 function calls(): string {
 	return existsSync(log) ? readFileSync(log, "utf8") : "";
+}
+
+const LIMITS =
+	/ --agents .*$|^run --standalone .* --format json|^(?:PATH|KHAZAD_AUTOPILOT_\w+|OPENCODE_CONFIG_CONTENT)=.*$/gm;
+
+function limitsOfEachCall(): string[][] {
+	return calls()
+		.split(CALL)
+		.slice(1)
+		.map((call) => [...(call.match(LIMITS) ?? [])].sort());
 }
 
 describe("autopilot with an agent CLI", () => {
@@ -256,7 +278,7 @@ describe("autopilot with an agent CLI", () => {
 
 	test.each([
 		[SLOW, "0"],
-		["UPDATE orders SET status = $1 WHERE id = $2", "1"],
+		[WRITE, "1"],
 	])("the agent of %s may write: %s", async (query, writes) => {
 		install("claude");
 		claudeAnswering(PROPOSAL, CONFIRMED);
@@ -324,6 +346,100 @@ describe("autopilot with an agent CLI", () => {
 		expect(resumed.result.agent?.calls).toBe(3);
 	});
 
+	const refusals: [string, Error][] = [
+		["the guard refuses it", new UsageError("--index: CREATE INDEX CONCURRENTLY cannot run in a transaction")],
+		["the server refuses it", new DatabaseError("--index: no column", { cause: serverError("42703") })],
+	];
+
+	test.each(refusals)("a proposal verify cannot run (%s) is set aside, --resume asks for another", async (_, error) => {
+		install("claude");
+		claudeAnswering(PROPOSAL, CONFIRMED);
+		verifyError = error;
+
+		const failed = await autopilot({});
+		const dir = failed.result.queries[0]?.dir ?? "";
+		const refused = join(dir, AUTOPILOT_FILES.refusedAnalysis);
+
+		expect(failed.result.queries[0]?.failure).toMatchObject({ stage: "verify", message: error.message });
+		expect(existsSync(join(dir, AUTOPILOT_FILES.analysis))).toBe(false);
+		expect(JSON.parse(readFileSync(refused, "utf8"))).toEqual({
+			error: error.message,
+			analysis: JSON.parse(PROPOSAL),
+		});
+
+		verifyError = undefined;
+
+		const resumed = await autopilot({ values: { resume: true } });
+
+		expect(resumed.result.queries[0]).toMatchObject({ status: "verified", verdict: "confirmed" });
+		expect(resumed.result.agent?.calls).toBe(3);
+		expect(calls()).toContain(refused);
+	});
+
+	const unrelated: [string, Error][] = [
+		["the server is down", new DatabaseError("cannot connect")],
+		["a lock was not granted", new DatabaseError("--index: lock timeout", { cause: serverError("55P03") })],
+	];
+
+	test.each(unrelated)(
+		"a verify that fails because %s keeps the proposal, --resume pays no second answer",
+		async (_, error) => {
+			install("claude");
+			claudeAnswering(PROPOSAL, CONFIRMED);
+			verifyError = error;
+			await autopilot({});
+			verifyError = undefined;
+
+			const { result } = await autopilot({ values: { resume: true } });
+
+			expect(result.queries[0]).toMatchObject({ status: "verified" });
+			expect(result.agent?.calls).toBe(2);
+		},
+	);
+
+	test.each([
+		["claude", claudeAnswering],
+		["opencode", opencodeAnswering],
+	] as const)("%s asked again by --resume is held to the same limits", async (agent, answering) => {
+		install(agent);
+		answering(PROPOSAL, CONFIRMED);
+		verifyError = new UsageError("--index: refused");
+		await autopilot({ values: { agent } });
+		verifyError = undefined;
+		await autopilot({
+			values: { agent, resume: true },
+			env: { KHAZAD_AUTOPILOT_URL: "postgres://x/y", KHAZAD_AUTOPILOT_WRITE: "1" },
+		});
+
+		const [first, again] = limitsOfEachCall();
+
+		expect(first).toContain(FORCED);
+		expect(first).toContain("KHAZAD_AUTOPILOT_WRITE=0");
+		expect(first).toContainEqual(expect.stringContaining("khazad *"));
+		expect(again).toEqual(first);
+	});
+
+	test("--resume of a 0.1.1 run, which picked reads only, gives no agent the right to write", async () => {
+		const id = "2026-12-17T10-00-00-000Z";
+		const run = join(stateDir, "autopilot", id);
+
+		writeJson(join(run, AUTOPILOT_FILES.manifest), { id, startedAt: "2026-12-17T10:00:00.000Z", top: 2 });
+		writeJson(
+			join(run, AUTOPILOT_FILES.statements),
+			successEnvelope("statements", statementsOf(WRITE, SLOW), undefined),
+		);
+		install("claude");
+		claudeAnswering(PROPOSAL, CONFIRMED);
+
+		const { result } = await autopilot({ values: { resume: true }, env: { KHAZAD_AUTOPILOT_WRITE: "1" } });
+
+		expect(result.queries.map(({ query }) => query)).toEqual([SLOW]);
+		expect([...(calls().match(/^KHAZAD_AUTOPILOT_WRITE=.*$/gm) ?? [])]).toEqual([
+			"KHAZAD_AUTOPILOT_WRITE=0",
+			"KHAZAD_AUTOPILOT_WRITE=0",
+		]);
+	});
+
 	test("an agent CLI that exits non zero fails the query, the others go on", async () => {
 		install("claude");
 		fakeCli("claude", "echo 'rate limited' >&2\nexit 1");
@@ -354,6 +470,19 @@ describe("autopilot without an agent CLI", () => {
 
 		expect(result.pending).toHaveLength(1);
 		expect(calls()).toBe("");
+	});
+
+	test("a proposal written by hand stays in place when verify cannot run it", async () => {
+		const { result } = await autopilot({ values: { agent: "none" } });
+		const file = result.pending[0]?.file ?? "";
+
+		writeFileSync(file, PROPOSAL);
+		verifyError = new UsageError("--index: refused");
+
+		const resumed = await autopilot({ values: { agent: "none", resume: true } });
+
+		expect(resumed.result.queries[0]?.failure?.stage).toBe("verify");
+		expect(readFileSync(file, "utf8")).toBe(PROPOSAL);
 	});
 
 	test("auto inside a harness session spawns no nested agent", async () => {

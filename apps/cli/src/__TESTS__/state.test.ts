@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { containerUrl } from "@packages/test/helpers";
+import { containerUrl, FIXTURES } from "@packages/test/helpers";
 import { main } from "../main.ts";
 import { useContainers } from "./containers.ts";
 
@@ -82,6 +82,42 @@ describe("--record and khazad baseline", () => {
 		},
 		TIMEOUT,
 	);
+});
+
+describe("security findings and the baseline", () => {
+	const footgun = (id: string) =>
+		`export const ${id} = (db: Db, sort: string) => db.execute(sql\`SELECT 1 ORDER BY \${sql.raw(sort)}\`);\n`;
+	const source = () => join(dir, "orders.ts");
+	const security = (...extra: string[]) => main(["security", "--offline", "--repo", dir, ...extra], dir);
+
+	beforeEach(() => {
+		mkdirSync(join(dir, "node_modules"));
+		symlinkSync(join(FIXTURES, "..", "node_modules", "typescript"), join(dir, "node_modules", "typescript"));
+	});
+
+	test("an accepted one passes --fail-on new after an edit above it, a second copy fails", async () => {
+		writeFileSync(source(), `import { sql } from "drizzle-orm";\n${footgun("first")}`);
+
+		expect(await security("--fail-on", "new")).toBe(1);
+		expect(await security("--record")).toBe(0);
+		expect(await main(["baseline", "accept", "--all-current"], dir)).toBe(0);
+
+		writeFileSync(source(), `import { sql } from "drizzle-orm";\n\n// moved\n${footgun("first")}`);
+
+		expect(await security("--fail-on", "new")).toBe(0);
+
+		writeFileSync(source(), `import { sql } from "drizzle-orm";\n${footgun("first")}${footgun("second")}`);
+
+		expect(await security("--fail-on", "new")).toBe(1);
+	});
+
+	test("diff adds no line to the ledger it reads", async () => {
+		writeFileSync(source(), `import { sql } from "drizzle-orm";\n${footgun("first")}`);
+
+		expect(await security("--record")).toBe(0);
+		expect(await main(["diff", "baseline", "last", "--record"], dir)).toBe(0);
+		expect(ledger().map((run) => run.command)).toEqual(["security"]);
+	});
 });
 
 const SECOND_QUERY = "SELECT id FROM state_rows WHERE id = 42";

@@ -57,6 +57,7 @@
   "counters_age_seconds": T
   },
   "hint": "events_tenant_copy_idx was never scanned in T (since server start (never reset)): drop candidate if the counters cover a full business cycle; a replica may use it",
+  "fingerprint": "f1:ff69de97da2245e2",
   "fix": "remove index(\"events_tenant_copy_idx\") from the Drizzle table of events, then run drizzle-kit generate"
   },
   {
@@ -70,6 +71,7 @@
   "counters_age_seconds": T
   },
   "hint": "events_tenant_idx was never scanned in T (since server start (never reset)): drop candidate if the counters cover a full business cycle; a replica may use it",
+  "fingerprint": "f1:b4b3b36e208f7bc4",
   "fix": "remove index(\"events_tenant_idx\") from the Drizzle table of events, then run drizzle-kit generate"
   },
   {
@@ -82,6 +84,7 @@
   "size": 221184
   },
   "hint": "events_tenant_copy_idx duplicates events_tenant_idx (same columns, operator classes and predicate): drop it, keep the other",
+  "fingerprint": "f1:681436a1e2b4322a",
   "fix": "remove index(\"events_tenant_copy_idx\") from the Drizzle table of events, then run drizzle-kit generate"
   }
   ]

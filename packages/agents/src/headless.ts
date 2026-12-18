@@ -1,7 +1,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { isObject, type JsonObject } from "@packages/kit/values";
-import { type Harness, MARKDOWN_MARKER } from "./generate.ts";
+import { parseAdapterFile } from "./adapter-file.ts";
+import type { Harness } from "./generate.ts";
+import { defaultAgentsDir } from "./install.ts";
 
 /**
  * The agent CLIs khazad drives headless, in the order `--agent auto` looks for them on `PATH`. Codex is left
@@ -94,9 +96,9 @@ function opencodePermissions(readDirs: readonly string[]): OpencodeRule[] {
 	];
 }
 
-const AGENT_FILES: Record<HeadlessCli, { dir: string[]; userDir: string[] }> = {
-	claude: { dir: [".claude", "agents"], userDir: [".claude", "agents"] },
-	opencode: { dir: [".opencode", "agents"], userDir: [".config", "opencode", "agents"] },
+const PROJECT_AGENT_DIRS: Record<HeadlessCli, string> = {
+	claude: join(".claude", "agents"),
+	opencode: join(".opencode", "agents"),
 };
 
 const SESSION_MARKERS: { harness: Harness; names: string[] }[] = [
@@ -270,17 +272,17 @@ export function harnessSession(env: Record<string, string | undefined>): Harness
 
 /**
  * Path of the installed adapter of `agent` for `cli` (`khazad install --harness <cli>`): the project's
- * (`<cwd>/.claude/agents`, `<cwd>/.opencode/agents`) first, then the user's; `undefined` when neither exists.
+ * (`<cwd>/.claude/agents`, `<cwd>/.opencode/agents`) first, then the user's, where the installer writes
+ * (`defaultAgentsDir`); `undefined` when neither exists.
  */
 export function installedAgentFile(
 	cli: HeadlessCli,
 	agent: HeadlessAgent,
 	where: { cwd: string; home: string },
 ): string | undefined {
-	const { dir, userDir } = AGENT_FILES[cli];
-	const candidates = [join(where.cwd, ...dir, `${agent}.md`), join(where.home, ...userDir, `${agent}.md`)];
+	const dirs = [join(where.cwd, PROJECT_AGENT_DIRS[cli]), defaultAgentsDir(cli, where.home)];
 
-	return candidates.find((path) => existsSync(path));
+	return dirs.map((dir) => join(dir, `${agent}.md`)).find((path) => existsSync(path));
 }
 
 /**
@@ -290,30 +292,30 @@ export function installedAgentFile(
  */
 export function claudeAgentDefinitions(agents: readonly { name: string; text: string }[], model?: string): string {
 	return JSON.stringify(
-		Object.fromEntries(agents.map(({ name, text }) => [name, claudeDefinition(text, model)])),
+		Object.fromEntries(agents.map(({ name, text }) => [name, claudeDefinition(name, text, model)])),
 		null,
 		"\t",
 	);
 }
 
-function claudeDefinition(text: string, model: string | undefined): JsonObject {
-	const [, header = "", body = text] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text) ?? [];
-	const fields = new Map(
-		header.split("\n").flatMap((line) => {
-			const at = line.indexOf(": ");
-
-			return at > 0 ? [[line.slice(0, at), line.slice(at + 2)] as const] : [];
-		}),
-	);
-	const description = parseJson(fields.get("description") ?? "");
-	const disallowed = fields.get("disallowedTools");
+function claudeDefinition(name: string, text: string, given: string | undefined): JsonObject {
+	const { header, prompt } = parseAdapterFile(name, text);
+	const model = given ?? header.model;
+	const disallowedTools = toolNames(header.disallowedTools);
 
 	return {
-		description: typeof description === "string" ? description : (fields.get("description") ?? ""),
-		prompt: body.replace(`${MARKDOWN_MARKER}\n\n`, ""),
-		...((model ?? fields.get("model")) ? { model: model ?? fields.get("model") } : {}),
-		...(disallowed ? { disallowedTools: disallowed.split(", ") } : {}),
+		description: header.description ?? "",
+		prompt,
+		...(model ? { model } : {}),
+		...(disallowedTools.length > 0 ? { disallowedTools } : {}),
 	};
+}
+
+/** Claude Code takes a tool list as `A, B` or as a YAML list. */
+function toolNames(value: unknown): string[] {
+	const names = typeof value === "string" ? value.split(",") : Array.isArray(value) ? value.map(String) : [];
+
+	return names.map((name) => name.trim()).filter((name) => name !== "");
 }
 
 function parseJson(text: string): unknown {

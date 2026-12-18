@@ -610,6 +610,7 @@ const InvestigatedStatementSchema = z.strictObject({
 			planShape: z.string(),
 			indexesUsed: z.array(z.string()),
 			textPlan: z.string(),
+			hiddenPlanLines: z.number().optional().describe("plan lines cut from textPlan"),
 		}),
 	),
 	findings: z.array(FindingSchema.extend({ scenario: z.string() })),

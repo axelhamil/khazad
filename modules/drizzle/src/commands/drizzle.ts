@@ -14,7 +14,7 @@ export function createDrizzleCommand(measurer: QueryMeasurer): Command<Session> 
 	return {
 		name: "drizzle",
 		usage:
-			"drizzle <snippet.ts> --repo <package dir> [--schema mod.ts]... [--run] [--driver D] [--index DDL]... [--scale-setup SQL]... <explain options>",
+			"drizzle <snippet.ts> --repo <package dir> [--schema mod.ts]... [--run] [--driver D] [--index DDL]... [--check-results] [--scale-setup SQL]... <explain options>",
 		summary: "get the SQL Drizzle really emits (toSQL or a logger), then explain or compare it",
 		options: {
 			...measurer.options,
@@ -43,6 +43,7 @@ export function createDrizzleCommand(measurer: QueryMeasurer): Command<Session> 
 			"                  script (each rolled back, after --setup), no explain, and flags n_plus_one_scaling on every statement",
 			"                  whose call count grows with the data, at the call site of its loop; a constant count is a bounded loop",
 			"  --index DDL     compare the query with this candidate index instead of a plain explain",
+			"  --check-results with { before, after } or --index: also compare the rows, not only the row count",
 			"  --sql-only      print the emitted SQL and params, no measurement (build mode needs no database)",
 		].join("\n"),
 		run: async (context) => {

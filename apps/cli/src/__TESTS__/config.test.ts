@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { KhazadConfig } from "@packages/contract/config";
 import type { OptionValues } from "@packages/kit/command";
 import { applyConfig, ignoreFindings, resolveUrl } from "../config/apply-config.ts";
@@ -300,5 +300,41 @@ describe("scaffoldConfig", () => {
 
 		expect(drizzleConfig).toBe("drizzle.config.json");
 		expect(config.drizzle).toEqual({ repo: ".", schema: ["src/users.ts", "src/orders.ts"] });
+	});
+
+	test("a glob becomes the files it matches, the config never holds one", () => {
+		const app = join(dir, "apps", "api");
+
+		for (const file of [
+			"src/schema/users.ts",
+			"src/schema/orders.ts",
+			"src/schema/orders.d.ts",
+			"src/schema/notes.md",
+		]) {
+			mkdirSync(dirname(join(app, file)), { recursive: true });
+			writeFileSync(join(app, file), "");
+		}
+
+		writeFileSync(join(app, "drizzle.config.ts"), 'export default { schema: ["./src/schema/*", "./src/auth.ts"] };');
+
+		expect(scaffoldConfig(app).config.drizzle).toEqual({
+			repo: "apps/api",
+			schema: ["apps/api/src/schema/orders.ts", "apps/api/src/schema/users.ts", "apps/api/src/auth.ts"],
+		});
+	});
+
+	test("a glob above the drizzle config is followed, one that matches nothing leaves the schema out", () => {
+		const app = join(dir, "app");
+
+		mkdirSync(join(dir, "db"), { recursive: true });
+		mkdirSync(app, { recursive: true });
+		writeFileSync(join(dir, "db", "users.ts"), "");
+		writeFileSync(join(app, "drizzle.config.ts"), 'export default { schema: "../db/*.ts" };');
+
+		expect(scaffoldConfig(app).config.drizzle).toEqual({ repo: "app", schema: ["db/users.ts"] });
+
+		writeFileSync(join(app, "drizzle.config.ts"), 'export default { schema: "./missing/*.ts" };');
+
+		expect(scaffoldConfig(app).config.drizzle).toEqual({ repo: "app" });
 	});
 });

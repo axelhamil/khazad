@@ -13,6 +13,7 @@ import type { AgentHooks } from "../application/ports/agent-hooks.port.ts";
 import type { StageCommand } from "../application/ports/khazad-commands.port.ts";
 import type { ProjectState } from "../application/ports/project-state.port.ts";
 import { type AgentSummary, agentSummary, renderAutopilotReport } from "../domain/autopilot-report.ts";
+import { blamesProposal } from "../domain/refused-proposal.ts";
 import { changesOrLocks, pickStatements } from "../domain/statement-pick.ts";
 import {
 	clearFailure,
@@ -22,6 +23,7 @@ import {
 	type RunDir,
 	readAgentCalls,
 	readEnvelopeFile,
+	setAsideAnalysis,
 	writeFailure,
 } from "../infrastructure/run-files.ts";
 import { analysisOf, type HookContext, verdictOf } from "./agent-answers.ts";
@@ -76,7 +78,7 @@ interface Pipeline {
 const STATEMENT_ROWS = "100";
 
 export async function runAutopilot(ports: AutopilotPorts, input: AutopilotInput): Promise<AutopilotResult> {
-	const run = input.resume ? latestRun(input.stateDir) : createRun(input.stateDir, pickOf(input), input.now);
+	const run = input.resume ? latestRun(input.stateDir) : createRun(input.stateDir, input, input.now);
 	const pipeline: Pipeline = { ports, input, run, tally: stageTally() };
 	const statements = await statementsStage(pipeline);
 	const queries: QueryOutcome[] = [];
@@ -106,10 +108,6 @@ export async function runAutopilot(ports: AutopilotPorts, input: AutopilotInput)
 		...(report ? { report } : {}),
 		agent,
 	};
-}
-
-function pickOf({ top, readsOnly }: AutopilotInput): { top: number; readsOnly?: boolean } {
-	return readsOnly ? { top, readsOnly } : { top };
 }
 
 function workOf(run: RunDir, query: string, progress: Progress): QueryWork {
@@ -153,7 +151,7 @@ async function statementsStage(pipeline: Pipeline): Promise<string[]> {
 
 	return pickStatements(
 		result.rows.map((row) => row.query),
-		{ top: run.manifest.top, readsOnly: run.manifest.readsOnly ?? false },
+		{ top: run.manifest.top, readsOnly: run.manifest.readsOnly ?? true },
 	);
 }
 
@@ -170,6 +168,9 @@ async function advanceQuery(pipeline: Pipeline, work: QueryWork): Promise<QueryO
 		const failure = { stage: current.stage, code: errorKind(error), message: describeError(error) };
 
 		writeFailure(work.dir, failure);
+
+		if (pipeline.ports.cli && failure.stage === "verify" && blamesProposal(error))
+			setAsideAnalysis(work.dir, failure.message);
 
 		return { ...base(work), status: "failed", failure };
 	}
