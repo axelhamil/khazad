@@ -16,5 +16,5 @@ explain, compare, investigate, verify. Exposes `query-measurer` (the statements 
   - Deletes after a same session seed: hidden by its inflated `n_live_tup`, missed.
   - A same session seed then VACUUM: fires until the next ANALYZE or autoanalyze.
   - After a run with `--analyze`, or a setup with ANALYZE or CREATE INDEX, on the table: those refresh the counters in place (root `AGENTS.md`), so later runs miss it. The run itself still reports it: `services/investigation.ts` reads committed table facts before the setups.
-- Statistical params: `domain/param-matching.ts` reads the SQL and picks the values (pure), `infrastructure/param-mapping.ts` resolves columns and `pg_stats` on a `Tx`.
+- Statistical params: `domain/param-matching.ts` reads the SQL and picks the values (pure), `infrastructure/param-mapping.ts` resolves columns and `pg_stats` on a `Tx`. A `$n` with no column (`pg_stat_statements` turned `LIMIT 1`, `on true`, `'[]'::json` into `$n`) is typed by a throwaway `PREPARE khazad_param_types` and given `literalValue`.
 - A finding's `location` is stamped by the commands (`fileLocation`, `located` in `services/query-input.ts`): the `--file` path as given and `MeasuredQuery.line`, for compare the `--after-file` one on the candidate side. `-e`, stdin and ORM queries without a call site get none.

@@ -228,7 +228,7 @@ A Prisma repo (6.16 or later, with the `@prisma/adapter-pg` driver adapter) gets
 
 ## Autopilot
 
-`khazad autopilot` runs the whole loop in a fixed order and writes every step under `.khazad/autopilot/<run>/`, so a long audit survives an interruption: the top read statements of `pg_stat_statements`, then for each one the `investigate` dossier and the `advise-index` candidates. There it waits for the agent: the proposing agent writes `analysis.json` (indexes, a rewrite, or `no_fix`), `--resume` runs `khazad verify` on it, the read-only `sql-verifier` writes `verdict.json`, and the next `--resume` stores that verdict (one `runs.jsonl` line) and writes `report.md`. A stage already done is skipped, a failing query gets a typed `failure.json` and the others go on. khazad never applies a fix; `/khazad-autopilot` drives the agents for you.
+`khazad autopilot` runs the whole loop in a fixed order and writes every step under `.khazad/autopilot/<run>/`, so a long audit survives an interruption: the top read statements of `pg_stat_statements`, then for each one the `investigate` dossier and the `advise-index` candidates. There it waits for the agent: the proposing agent writes `analysis.json` (indexes, a rewrite, or `no_fix`), `--resume` runs `khazad verify` on it, the read-only `sql-verifier` writes `verdict.json`, and the next `--resume` stores that verdict (one `runs.jsonl` line) and writes `report.md`. A stage already done is skipped, a failing query gets a typed `failure.json` and the others go on. `pg_stat_statements` hides the literals of a statement behind `$n`: investigate gives a `LIMIT` 10, an `OFFSET` 0 and Drizzle's hidden `on true` and `'[]'::json` back (typed by the server), so Drizzle's relational queries reach the agent; any other hidden literal fails that query with its type. khazad never applies a fix; `/khazad-autopilot` drives the agents for you.
 
 ```text
 $ khazad autopilot --top 2
@@ -398,7 +398,7 @@ score: detected 16/18, falseAlarms 6 (known 6, new 0), precision 0.73
 
 The 6 false alarms are 5 `tenant_predicate_missing` on membership lookups (the queries that find the tenant) and 1 `estimate_off` on a scan a `LIMIT` cut short. CI (`eval-real.yml`, on `main` and nightly, no secret) fails on any finding the labels do not explain and on any lost detection.
 
-The agent eval (`pnpm eval:agent`, on demand, it costs money) runs `/khazad-autopilot` in Claude Code with a pinned model on the same app and writes [precision, tokens and cost per query](docs/eval/agent-eval.md). Its first finding is a khazad gap: the autopilot investigate stage fails on every Drizzle read, whose `LIMIT $n` and normalized literals have no column to draw a value from ([known limitations](docs/known-limitations.md)), so the agent had nothing to propose. Method, labels and how to reproduce: [docs/eval/real-app.md](docs/eval/real-app.md).
+The agent eval (`pnpm eval:agent`, on demand, it costs money) runs `/khazad-autopilot` in Claude Code with a pinned model on the same app and writes [precision, tokens and cost per query](docs/eval/agent-eval.md). Its first finding was a khazad gap, now closed: the autopilot investigate stage failed on every Drizzle read, whose `LIMIT $n` and normalized literals had no column to draw a value from; replayed without the agent, the 5 statements now reach the agent's proposal, 4 of them with the labeled index as the advise-index winner. Method, labels and how to reproduce: [docs/eval/real-app.md](docs/eval/real-app.md).
 
 To reproduce: `pnpm install`, Docker running, then `pnpm eval:real` (clones into the system temp dir, or `--dir`; `--url` for your own local server).
 
@@ -416,7 +416,7 @@ khazad guards against accidents in good-faith SQL and ORM code, not against adve
 | [known limitations](docs/known-limitations.md) | the gaps khazad knows about, each with its reason |
 | [GitHub Action](docs/github-action.md) | run khazad on pull requests: inputs, SARIF, comment, fork limits |
 | [real app eval](docs/eval/real-app.md) | how khazad scores on a real open-source Drizzle app: labeled set, method, misses and false alarms, agent precision and cost |
-| [roadmap](docs/roadmap/ROADMAP.md) | every ticket of the roadmap is done; the gaps the real app eval found are in the known limitations |
+| [roadmap](docs/roadmap/ROADMAP.md) | every ticket of the roadmap is done; the gaps the real app eval found are in the known limitations or closed by KZD-34 |
 | [research](docs/research/report.md) | why khazad exists and how it compares with existing tools |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | setup, the checks, adding a rule or a planted defect |
 

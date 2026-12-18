@@ -80,7 +80,7 @@ function scenariosText(scenarios: Scenario[]): string {
 			const head = `${scenario.name}: ${JSON.stringify(scenario.params)}`;
 			const rules = scenario.values.map(
 				(value) =>
-					`  $${value.param} ${value.column} (${value.type}) ${value.operator}: ${JSON.stringify(value.value)} from ${value.rule}`,
+					`  ${[`$${value.param}`, value.column].filter(Boolean).join(" ")} (${value.type}) ${value.operator}: ${JSON.stringify(value.value)} from ${value.rule}`,
 			);
 
 			return [head, ...rules].join("\n");

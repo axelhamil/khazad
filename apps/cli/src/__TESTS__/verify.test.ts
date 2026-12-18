@@ -24,6 +24,7 @@ beforeAll(async () => {
 	scratch = mkdtempSync(join(tmpdir(), "khazad-verify-"));
 	await commitSql(server.url, "CREATE DATABASE verify");
 	await commitSql(url, await Bun.file(join(FIXTURES, "seed-events.sql")).text());
+	await commitSql(url, await Bun.file(join(FIXTURES, "seed-teams.sql")).text());
 }, CONTAINER_TIMEOUT);
 
 afterAll(() => {
@@ -72,6 +73,20 @@ describe("verify on PostgreSQL 18", () => {
 			expect(second.scenarios).toEqual(first.scenarios);
 			expect(stableChecks(second)).toEqual(stableChecks(first));
 			expect(first.verdict.decision).toBe("keep");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a statement normalized by pg_stat_statements is verified on its hot and cold scenarios",
+		async () => {
+			const file = join(FIXTURES, "normalized-team-for-user.sql");
+			const index = "CREATE INDEX ON team_members (user_id)";
+			const result = await verify(["--file", file, "--index", index]);
+
+			expect(result.scenarios.map((scenario) => scenario.name)).toEqual(["hot", "cold"]);
+			expect(result.scenarios[1]?.params.slice(4)).toEqual(["[]", "true", "true", "true"]);
+			expect(result.verdict.decision).toBe("keep");
 		},
 		TIMEOUT,
 	);

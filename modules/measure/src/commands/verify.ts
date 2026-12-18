@@ -111,7 +111,8 @@ function scenariosText(scenarios: VerifyScenario[], ui: Ui): string {
 	const rows = scenarios.map((scenario) => [
 		scenario.name,
 		JSON.stringify(scenario.params),
-		scenario.values.map((value) => `$${value.param} ${value.column}: ${value.rule}`).join("; ") || "--params",
+		scenario.values.map((value) => `$${value.param} ${value.column || value.operator}: ${value.rule}`).join("; ") ||
+			"--params",
 	]);
 
 	return ui.table(["scenario", "params", "picked by"], rows);

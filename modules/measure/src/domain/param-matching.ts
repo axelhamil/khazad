@@ -29,6 +29,8 @@ const NOT_ALIASES = new Set([
 	"FETCH",
 ]);
 const TABLE_KEYWORDS = new Set(["FROM", "JOIN", "UPDATE", "INTO"]);
+const PAGE_SIZE = "10";
+const FIRST_PAGE = "0";
 
 export interface TableRef {
 	schema?: string;
@@ -54,7 +56,13 @@ export interface PickedValue {
 	rule: string;
 }
 
-export function matchParams(sql: string): { matches: ParamMatch[]; tables: Map<string, TableRef> } {
+export type RowClause = "LIMIT" | "OFFSET";
+
+export function matchParams(sql: string): {
+	matches: ParamMatch[];
+	tables: Map<string, TableRef>;
+	clauses: Map<number, RowClause>;
+} {
 	const tokens = tokenize(sql);
 	const matches = tokens.flatMap((token, index) => (token.kind === "param" ? matchAt(tokens, index) : []));
 	const unique = new Map<number, ParamMatch>();
@@ -64,7 +72,23 @@ export function matchParams(sql: string): { matches: ParamMatch[]; tables: Map<s
 	return {
 		matches: [...unique.values()].sort((a, b) => a.param - b.param),
 		tables: tableAliases(tokens),
+		clauses: rowClauses(tokens),
 	};
+}
+
+export function literalValue(clause: RowClause | undefined, type: string): PickedValue | undefined {
+	if (clause === "LIMIT")
+		return { text: PAGE_SIZE, rule: `LIMIT hidden by pg_stat_statements: a page of ${PAGE_SIZE}` };
+
+	if (clause === "OFFSET") return { text: FIRST_PAGE, rule: "OFFSET hidden by pg_stat_statements: the first page" };
+
+	if (type === "boolean")
+		return { text: "true", rule: "boolean literal hidden by pg_stat_statements: Drizzle's on true" };
+
+	if (type === "json" || type === "jsonb")
+		return { text: "[]", rule: `${type} literal hidden by pg_stat_statements: Drizzle's empty '[]'` };
+
+	return undefined;
 }
 
 export function qualifiedName(table: TableRef): string {
@@ -98,6 +122,29 @@ export function pickStatisticValues(
 		hot: { text: medianBound, rule: `histogram_bounds[${median + 1}] (median bound)` },
 		cold: { text: firstBound, rule: "histogram_bounds[1]" },
 	};
+}
+
+function rowClauses(tokens: Token[]): Map<number, RowClause> {
+	const clauses = new Map<number, RowClause>();
+
+	for (const [index, token] of tokens.entries()) {
+		const clause = token.kind === "param" ? clauseBefore(tokens, index) : undefined;
+
+		if (clause) clauses.set(Number(token.text.slice(1)), clause);
+	}
+
+	return clauses;
+}
+
+function clauseBefore(tokens: Token[], index: number): RowClause | undefined {
+	const last = tokens[index - 1]?.text.toUpperCase();
+	const fetch = tokens[index - 2]?.text.toUpperCase();
+
+	if (last === "LIMIT") return "LIMIT";
+
+	if (last === "OFFSET") return "OFFSET";
+
+	return fetch === "FETCH" && (last === "FIRST" || last === "NEXT") ? "LIMIT" : undefined;
 }
 
 function matchAt(tokens: Token[], index: number): ParamMatch[] {
