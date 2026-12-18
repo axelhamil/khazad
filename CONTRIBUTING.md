@@ -17,7 +17,7 @@ docker compose build pg18
 
 ## Checks
 
-The `pre-push` hook runs lint, types and `check:rules`; the `checks` job of CI (`.github/workflows/ci.yml`) runs the full chain below, so run it locally before opening a pull request.
+The `pre-push` hook runs lint, types, `check:rules` and `check:surfaces`; the `checks` job of CI (`.github/workflows/ci.yml`) runs the full chain below, so run it locally before opening a pull request.
 
 | Command | What it checks |
 | --- | --- |
@@ -31,14 +31,19 @@ The `pre-push` hook runs lint, types and `check:rules`; the `checks` job of CI (
 | `pnpm check:docs-count` | counts quoted in docs match the code |
 | `pnpm check:leaks` | no personal path, private name, secret or `.env` in tracked files |
 | `pnpm check:rules` | one fiche per rule id in `docs/rules/`, same headings, no stray fiche |
+| `pnpm check:surfaces` | the CLI, the MCP tools, the README, `docs/mcp.md` and every quoted `khazad` command agree |
 | `pnpm docs:build` | docs site builds, one page per rule id, no broken internal link or anchor |
 | `pnpm check:package` | `npm pack --dry-run` of the staged package lists the assets, no test or fixture; `release.yml` has OIDC and no npm token; README pins `scripts/install.sh`; the Action examples pin the released tag |
 
-The `install-smoke` job of CI installs the packed tarball outside the checkout and runs it. The `eval` job adds `pnpm bench:run` (planted defects, see `bench/AGENTS.md`). A failing check is fixed at its cause, never silenced.
+The `install-smoke` job of CI installs the packed tarball outside the checkout, runs it and drives its MCP server with a client. The `eval` job adds `pnpm bench:run` (planted defects, see `bench/AGENTS.md`). A failing check is fixed at its cause, never silenced.
 
 ### Docs site
 
 `pnpm docs:build` renders `README.md`, the root docs, `docs/` and the rule fiches into `infra/site/dist` (open it with any static server). A finding's fiche lives at `rules/<rule_id>.html`. Write links between docs as relative markdown links (`docs/rules/n_plus_one.md`): the build rewrites them and fails on one that goes nowhere.
+
+### Changing a command or an option
+
+A change to a CLI command or option covers every surface in the same pull request: the CLI and its `--help`, the MCP tool (`apps/mcp/src/tools.ts`), the agent prompts and slash commands (`tools/agents`), the plugins, `README.md` and the docs. `pnpm check:surfaces` finds a missing tool, input, table row or a quoted option that no longer exists. What the MCP server leaves out on purpose goes in `infra/checks/surface-exclusions.ts` with its reason. The wording, the examples and the demo videos are yours to check.
 
 ### Counts in docs
 

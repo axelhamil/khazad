@@ -55,7 +55,7 @@ const QUOTED_COUNT = new RegExp(
 );
 
 /** Docs that quote another time or source: research notes, historical plans, future tickets, the generated changelog. */
-const UNCHECKED_DOCS = /^(?:docs\/research\/|docs\/plans\/|docs\/roadmap\/tickets\/|CHANGELOG\.md$)/;
+export const UNCHECKED_DOCS = /^(?:docs\/research\/|docs\/plans\/|docs\/roadmap\/tickets\/|CHANGELOG\.md$)/;
 
 const AGENT_SOURCES_DIR = join("tools", "agents");
 const TICKETS_DIR = join("docs", "roadmap", "tickets");

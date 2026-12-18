@@ -780,6 +780,10 @@ const InstallOutputSchema = z.strictObject({
 	commands: z.strictObject({ dir: z.string(), ...InstalledFilesSchema.shape }),
 });
 
+const McpOutputSchema = z
+	.strictObject({})
+	.describe("always empty: khazad mcp speaks the MCP protocol on stdout and refuses --json");
+
 const InitOutputSchema = z.strictObject({
 	path: z.string(),
 	config: ConfigSchema,
@@ -868,6 +872,7 @@ export const outputSchemas = {
 	agents: InstallOutputSchema,
 	install: InstallOutputSchema,
 	init: InitOutputSchema,
+	mcp: McpOutputSchema,
 	baseline: BaselineOutputSchema,
 	diff: DiffOutputSchema,
 	migrations: MigrationsOutputSchema,

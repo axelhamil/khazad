@@ -7,6 +7,11 @@
 			"name": "khazad",
 			"source": "./",
 			"description": "The sql-optimizer agent and the /khazad-audit, /khazad-pr, /khazad-security, /khazad-slow and /khazad-autopilot commands"
+		},
+		{
+			"name": "khazad-mcp",
+			"source": "./plugins/khazad-mcp",
+			"description": "Optional: khazad as MCP tools for the session itself, for use without the agents of the khazad plugin"
 		}
 	]
 }

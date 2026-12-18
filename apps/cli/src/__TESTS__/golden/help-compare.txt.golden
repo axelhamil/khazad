@@ -1,7 +1,8 @@
-khazad compare <explain inputs> [--after-file q2.sql] [--index "CREATE INDEX ..."]... [--after-setup f.sql]... [--check-results]
+khazad compare <explain inputs> [--after-file q2.sql] [--index "CREATE INDEX ..."]... [--index-file i.sql]... [--after-setup f.sql]... [--check-results]
   baseline vs candidate (rewrite, index, setup) with a keep/reject verdict
   --after-file q2.sql  candidate rewrite of the query (same params)
   --index "DDL"        repeatable: candidate index, hypothetical pass with hypopg when installed, then a real one
+  --index-file i.sql   repeatable: candidate index read from a file, as --index
   --after-setup f.sql  repeatable: extra setup for the candidate only (statistics, SET LOCAL work_mem...)
   --check-results      also compare the rows (md5 of an ordered aggregate), not only the row count
   verdict (buffers decide, they are reproducible): keep when results match, the plan uses the index

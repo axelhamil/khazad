@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 import { KHAZAD_AGENT_ENV } from "@packages/agents/headless";
 import { spawnSync } from "bun";
-import type { CommandDefinition, EditableAgent, OpencodeContext, ShellEvent } from "../opencode.ts";
+import type { CommandDefinition, EditableAgent, LocalServer, OpencodeContext, ShellEvent } from "../opencode.ts";
 import plugin from "../plugin.ts";
 
 const ROOT = resolve(import.meta.dir, "..", "..", "..", "..");
@@ -11,6 +11,7 @@ const USER_RULE = { action: "bash", resource: "*", effect: "ask" } as const;
 async function load(env: ShellEvent["env"] = { PATH: "/usr/bin" }, options: OpencodeContext["options"] = {}) {
 	const agents = new Map<string, EditableAgent>();
 	const commands = new Map<string, CommandDefinition>();
+	const servers = new Map<string, LocalServer>();
 	const prompts: unknown[] = [];
 	const shell: ShellEvent = { env };
 
@@ -30,13 +31,14 @@ async function load(env: ShellEvent["env"] = { PATH: "/usr/bin" }, options: Open
 		command: {
 			transform: async (callback) => callback({ add: (command) => void commands.set(command.name, command) }),
 		},
+		mcp: { transform: async (callback) => callback({ set: (name, server) => void servers.set(name, server) }) },
 		session: { prompt: async (input) => prompts.push(input) },
 		shell: { hook: async (_name, callback) => callback(shell) },
 	};
 
 	await plugin.setup(context);
 
-	return { agents, commands, prompts, shell };
+	return { agents, commands, servers, prompts, shell };
 }
 
 describe("the OpenCode plugin", () => {
@@ -70,6 +72,25 @@ describe("the OpenCode plugin", () => {
 
 	test.each(["opus", 5])("refuses the model option %p with the expected form", async (model) => {
 		expect(load(undefined, { model })).rejects.toThrow("provider/model");
+	});
+
+	test("declares no MCP server by default: the agents already measure with the khazad command", async () => {
+		const { servers } = await load();
+
+		expect([...servers]).toEqual([]);
+	});
+
+	test.each([
+		[true, ["mcp"]],
+		["allow-writes", ["mcp", "--allow-writes"]],
+	])("the mcp option %p declares the server of the plugin's own khazad", async (mcp, args) => {
+		const { servers } = await load(undefined, { mcp });
+
+		expect([...servers]).toEqual([["khazad", { type: "local", command: [resolve(ROOT, "bin", "khazad"), ...args] }]]);
+	});
+
+	test.each(["yes", false, 1])("refuses the mcp option %p with the expected values", async (mcp) => {
+		expect(load(undefined, { mcp })).rejects.toThrow("allow-writes");
 	});
 
 	test("a command prompts the session it was typed in, with its arguments", async () => {

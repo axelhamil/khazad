@@ -36,6 +36,7 @@ const FILES: readonly { path: string; group: Page["group"]; title?: string }[] =
 	{ path: "SECURITY.md", group: "Start" },
 	{ path: "docs/demos.md", group: "Start", title: "Demos" },
 	{ path: "docs/plugins.md", group: "Start", title: "Plugins" },
+	{ path: "docs/mcp.md", group: "Start", title: "MCP server" },
 	{ path: "docs/eval/real-app.md", group: "Proof", title: "Real app eval" },
 	{ path: "docs/eval/agent-eval.md", group: "Proof", title: "Agent eval" },
 	{ path: "docs/known-limitations.md", group: "Proof" },

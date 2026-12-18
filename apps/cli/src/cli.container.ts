@@ -26,6 +26,7 @@ import { readIndexKeys, readPartitionRoots } from "@packages/pg/catalog";
 import type { Session } from "@packages/pg/connection";
 import { initCommand } from "./commands/init.ts";
 import { agentsInstallCommand, installCommand } from "./commands/install.ts";
+import { mcpCommand } from "./commands/mcp.ts";
 import { rulesCommand } from "./commands/rules.ts";
 import { KHAZAD_ARGV } from "./package-root.ts";
 import { runSubcommand } from "./subcommand.ts";
@@ -54,6 +55,7 @@ const HELP_ORDER = [
 	"seed",
 	"install",
 	"agents",
+	"mcp",
 	"rules",
 	"init",
 ];
@@ -132,6 +134,7 @@ export const COMMANDS: Command<Session>[] = orderForHelp(
 		...createSeedCommands(),
 		installCommand,
 		agentsInstallCommand,
+		mcpCommand,
 		rulesCommand,
 		initCommand,
 	],

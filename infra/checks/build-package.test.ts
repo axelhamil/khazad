@@ -71,6 +71,22 @@ describe("buildPackage", () => {
 		expect(readdirSync(join(out, "docs", "rules")).length).toBe(readdirSync(join(ROOT, "docs", "rules")).length);
 	});
 
+	test("keeps the MCP SDK out of the CLI: it sits in its own mcp.js, run by khazad mcp", () => {
+		const sdkError = "StdioServerTransport already started";
+
+		expect(readFileSync(join(out, "khazad.js"), "utf8")).not.toContain(sdkError);
+		expect(readFileSync(join(out, "mcp.js"), "utf8")).toContain(sdkError);
+	});
+
+	test("ships the licence of every package it bundles", () => {
+		const licences = readdirSync(join(out, "licenses"));
+
+		expect(licences).toEqual(
+			expect.arrayContaining(["@modelcontextprotocol-server.txt", "@modelcontextprotocol-core.txt", "zod.txt"]),
+		);
+		expect(readFileSync(join(out, "licenses", "zod.txt"), "utf8")).toContain("Permission is hereby granted");
+	});
+
 	test("runs from outside any checkout: help, a rule fiche and a copy mode install", () => {
 		const help = runBundle("--help");
 		const rule = runBundle("rules");

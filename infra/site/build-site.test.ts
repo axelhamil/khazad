@@ -62,6 +62,7 @@ function baseFiles(readme: string): Record<string, string | Uint8Array> {
 		"docs/known-limitations.md": "# Known limitations\n\ntext\n",
 		"docs/state.md": "# State\n\ntext\n",
 		"docs/plugins.md": "# Plugins\n\ntext\n",
+		"docs/mcp.md": "# MCP server\n\ntext\n",
 		"docs/github-action.md": "# GitHub Action\n\ntext\n",
 		"docs/demos.md": "# Demos\n\ntext\n",
 		"docs/eval/real-app.md": "# Eval on a real app\n\n## Results\n\n[agent](agent-eval.md)\n",

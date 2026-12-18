@@ -4,9 +4,11 @@ import { installScriptProblems, packedFileProblems, publishWorkflowProblems } fr
 const GOOD_FILES = [
 	"package.json",
 	"khazad.js",
+	"mcp.js",
 	"opencode-plugin.js",
 	"bin/khazad",
 	"README.md",
+	"licenses/zod.txt",
 	"LICENSE",
 	"tools/agents/generated/claude/sql-optimizer.md",
 	"docs/rules/seq_scan.md",
@@ -17,10 +19,12 @@ describe("packedFileProblems", () => {
 		expect(packedFileProblems(GOOD_FILES)).toEqual([]);
 	});
 
-	test("reports the missing adapters, fiches and OpenCode plugin", () => {
+	test("reports the missing adapters, fiches, licences, MCP server and OpenCode plugin", () => {
 		expect(packedFileProblems(["package.json", "khazad.js"])).toEqual([
 			"tools/agents/generated is missing from the tarball",
 			"docs/rules is missing from the tarball",
+			"licenses is missing from the tarball",
+			"mcp.js is missing from the tarball",
 			"opencode-plugin.js is missing from the tarball",
 			"bin/khazad is missing from the tarball",
 		]);

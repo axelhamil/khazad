@@ -26,10 +26,11 @@ khazad explain (--file q.sql | -e "SQL" | stdin) [--params JSON] [--runs N] [--s
                       counters stay refreshed after the rollback: they are updated in place)
   --full              keep the whole text plan (and raw JSON plan with --json)
 
-khazad compare <explain inputs> [--after-file q2.sql] [--index "CREATE INDEX ..."]... [--after-setup f.sql]... [--check-results]
+khazad compare <explain inputs> [--after-file q2.sql] [--index "CREATE INDEX ..."]... [--index-file i.sql]... [--after-setup f.sql]... [--check-results]
   baseline vs candidate (rewrite, index, setup) with a keep/reject verdict
   --after-file q2.sql  candidate rewrite of the query (same params)
   --index "DDL"        repeatable: candidate index, hypothetical pass with hypopg when installed, then a real one
+  --index-file i.sql   repeatable: candidate index read from a file, as --index
   --after-setup f.sql  repeatable: extra setup for the candidate only (statistics, SET LOCAL work_mem...)
   --check-results      also compare the rows (md5 of an ordered aggregate), not only the row count
   verdict (buffers decide, they are reproducible): keep when results match, the plan uses the index
@@ -220,9 +221,9 @@ khazad advise-index <explain inputs> [--also-params JSON]... [--drizzle|--prisma
                   to the table (field names, not @map columns) and the SQL of the repo's prisma migrate diff;
                   --schema then is the schema.prisma when it is not found from prisma.config.ts or prisma/
 
-khazad verify (--file q.sql | -e "SQL" | stdin) [--params JSON] [--after-file q2.sql] [--index "DDL"]... [--after-setup f.sql]... [--tenant-column c]... [--runs N] [--setup f.sql]... [--analyze t]
+khazad verify (--file q.sql | -e "SQL" | stdin) [--params JSON] [--after-file q2.sql] [--index "DDL"]... [--index-file i.sql]... [--after-setup f.sql]... [--tenant-column c]... [--runs N] [--setup f.sql]... [--analyze t]
   deterministic checks of a proposed fix on hot, cold and largest tenant values, generic plan and write cost
-  proposal        the query (read only), a candidate as in compare (--after-file, --index, --after-setup)
+  proposal        the query (read only), a candidate as in compare (--after-file, --index, --index-file, --after-setup)
   scenarios       given (--params), then from pg_stats as investigate: hot = most_common_vals[1] (else median
                   histogram bound), cold = last most_common_vals (else histogram_bounds[1]); largest_tenant when a
                   $n compares a --tenant-column (config tenantColumns): its value with the most rows (count(*),
@@ -332,6 +333,19 @@ khazad agents install --harness claude|codex|opencode [--dir D] [--commands-dir 
   --uninstall       remove the files khazad installed there (links and generated copies, never yours), to switch
                     to the Claude Code or OpenCode plugin
   no database: nothing is measured or opened
+
+khazad mcp [--allow-writes] [--project DIR]
+  MCP server over stdio: khazad as tools of any MCP client (Claude Code, Codex, Cursor, VS Code...)
+  --allow-writes  let explain, investigate, compare and advise-index run a statement that writes (still rolled back);
+                  without it a write is refused and no tool input can allow one
+  --project DIR   project khazad works on (default: working directory): where the config and .env are read, and the
+                  only tree a tool may name a directory of; set it for a client with no project folder
+  database        as every command: config, env DATABASE_URL, .env; --url, --config, --timeout and --lock-timeout given
+                  here apply to every call. A tool input never names a database, a file, a setup or a snippet
+  tools           probe, statements, investigate, explain, advise-index, compare, verify, audit, security,
+                  migrations-lint, rules; each runs the command of that name and returns its --json result, cut to
+                  about 10,000 tokens, one at a time, stopped after 3 minutes
+  stdout is the MCP protocol: --json and --sarif are refused
 
 khazad rules [rule_id]
   explain the finding rules: the list, or the fiche of one rule id

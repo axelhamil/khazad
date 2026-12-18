@@ -23,7 +23,7 @@ interface Marketplace {
  * `agents` and `commands` paths of `plugin.json` exist and are exactly the generated Claude Code
  * adapters of `tools/agents/generated/`, its `version` and the npm release `bin/khazad` runs are the
  * version of the root `package.json` (so the plugin never calls another khazad), and the `marketplace.json` entry points at this plugin at
- * the repository root. `check:agents` fails on any entry.
+ * the repository root, every other entry at a folder holding a plugin of its name. `check:agents` fails on any entry.
  */
 export function pluginProblems(root: string): string[] {
 	const plugin = readManifest(join(root, PLUGIN_DIR, "plugin.json"), isPlugin);
@@ -37,6 +37,7 @@ export function pluginProblems(root: string): string[] {
 		...pathProblems(root, plugin.agents, `${GENERATED}/claude`),
 		...pathProblems(root, plugin.commands, `${GENERATED}/commands/claude`),
 		...entryProblems(plugin.name, marketplace),
+		...sourceProblems(root, marketplace),
 		...versionProblems(root, plugin.version),
 	];
 }
@@ -49,6 +50,19 @@ function entryProblems(name: string, marketplace: Marketplace): string[] {
 	if (entry.source !== "./") return [`${PLUGIN_DIR}/marketplace.json: source of "${name}" must be "./"`];
 
 	return [];
+}
+
+function sourceProblems(root: string, marketplace: Marketplace): string[] {
+	return marketplace.plugins.flatMap(({ name, source }) => {
+		const manifest = readManifest(join(root, source, PLUGIN_DIR, "plugin.json"), isNamed);
+
+		if (typeof manifest === "string") return [`${PLUGIN_DIR}/marketplace.json: "${name}": ${manifest}`];
+
+		if (manifest.name !== name)
+			return [`${PLUGIN_DIR}/marketplace.json: "${name}" points at the plugin "${manifest.name}" (${source})`];
+
+		return [];
+	});
 }
 
 function versionProblems(root: string, pluginVersion: string): string[] {
@@ -113,10 +127,12 @@ function isVersioned(value: unknown): value is Record<string, unknown> & { versi
 	return isRecord(value) && typeof value.version === "string";
 }
 
+function isNamed(value: unknown): value is Record<string, unknown> & { name: string } {
+	return isRecord(value) && typeof value.name === "string";
+}
+
 function isPlugin(value: unknown): value is Plugin {
-	return (
-		isVersioned(value) && typeof value.name === "string" && isStringArray(value.agents) && isStringArray(value.commands)
-	);
+	return isVersioned(value) && isNamed(value) && isStringArray(value.agents) && isStringArray(value.commands);
 }
 
 function isMarketplace(value: unknown): value is Marketplace {

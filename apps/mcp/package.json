@@ -2,19 +2,19 @@
 	"name": "@apps/mcp",
 	"version": "0.0.0",
 	"private": true,
-	"description": "Read-only MCP server over the khazad CLI: probe, investigate, advise-index, audit, rules",
+	"description": "MCP server over the khazad CLI, shipped in the npm package and started by `khazad mcp`",
 	"license": "MIT",
 	"type": "module",
-	"bin": {
-		"khazad-mcp": "./src/main.ts"
-	},
 	"scripts": {
 		"type-check": "tsc --noEmit",
 		"test": "bun test --isolate"
 	},
 	"dependencies": {
 		"@modelcontextprotocol/server": "^2.6.0",
+		"@packages/agents": "workspace:*",
 		"@packages/contract": "workspace:*",
+		"@packages/kit": "workspace:*",
+		"@packages/pg": "workspace:*",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {

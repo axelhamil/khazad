@@ -12,6 +12,7 @@ import type { MeasureInput } from "../infrastructure/measure.ts";
 import { type CandidateChange, compareCandidate, type HypotheticalResult } from "../services/comparison.ts";
 import {
 	assertCandidate,
+	CANDIDATE_INDEX_OPTIONS,
 	fileLocation,
 	located,
 	MEASURE_OPTIONS,
@@ -27,19 +28,20 @@ import { measurementJson, measurementText } from "./report.ts";
 export const compareCommand: Command<Session> = {
 	name: "compare",
 	usage:
-		'compare <explain inputs> [--after-file q2.sql] [--index "CREATE INDEX ..."]... [--after-setup f.sql]... [--check-results]',
+		'compare <explain inputs> [--after-file q2.sql] [--index "CREATE INDEX ..."]... [--index-file i.sql]... [--after-setup f.sql]... [--check-results]',
 	summary: "baseline vs candidate (rewrite, index, setup) with a keep/reject verdict",
 	options: {
 		...QUERY_SOURCE_OPTIONS,
 		...MEASURE_OPTIONS,
 		"after-file": { type: "string" },
-		index: { type: "string", multiple: true },
+		...CANDIDATE_INDEX_OPTIONS,
 		"after-setup": { type: "string", multiple: true },
 		"check-results": { type: "boolean" },
 	},
 	help: [
 		"  --after-file q2.sql  candidate rewrite of the query (same params)",
 		'  --index "DDL"        repeatable: candidate index, hypothetical pass with hypopg when installed, then a real one',
+		"  --index-file i.sql   repeatable: candidate index read from a file, as --index",
 		"  --after-setup f.sql  repeatable: extra setup for the candidate only (statistics, SET LOCAL work_mem...)",
 		"  --check-results      also compare the rows (md5 of an ordered aggregate), not only the row count",
 		"  verdict (buffers decide, they are reproducible): keep when results match, the plan uses the index",
