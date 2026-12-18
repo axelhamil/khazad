@@ -1,6 +1,7 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { describeError, KhazadError } from "@packages/kit/errors";
+import { migrationFolders } from "@packages/kit/migrations-dir";
 import {
 	clientGenerator,
 	clientModule,
@@ -78,11 +79,7 @@ function readMigrations(schema: LocatedSchema): PrismaEnv["migrations"] {
 		: undefined;
 	const schemaDir = statSync(schema.path).isDirectory() ? schema.path : dirname(schema.path);
 	const dir = configured && schema.config ? resolve(dirname(schema.config), configured) : join(schemaDir, "migrations");
-	const names = existsSync(dir)
-		? readdirSync(dir)
-				.filter((name) => existsSync(join(dir, name, "migration.sql")))
-				.sort()
-		: [];
+	const names = migrationFolders(dir);
 	const latest = names.at(-1);
 
 	return latest ? { dir, count: names.length, latest } : { dir, count: names.length };

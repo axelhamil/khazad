@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { UsageError } from "@packages/kit/errors";
-import { compareText, isObject } from "@packages/kit/values";
+import { journalTags, migrationFolders } from "@packages/kit/migrations-dir";
+import { compareText } from "@packages/kit/values";
 import type { MigrationSource } from "../domain/migration-review.ts";
 
 const JOURNAL = join("meta", "_journal.json");
@@ -22,43 +23,27 @@ export function readMigrations(dir: string, cwd: string): MigrationSource[] {
 	return files.map((file) => ({ file: join(dir, file), sql: readFileSync(join(root, file), "utf8") }));
 }
 
+function tagsOf(root: string): string[] {
+	const tags = journalTags(join(root, JOURNAL));
+
+	if (!tags) throw new UsageError(`${JOURNAL} has no entries array: not a drizzle-kit journal`);
+
+	return tags;
+}
+
 function journalFiles(root: string): string[] {
-	return journalTags(root).map((tag) => {
+	return tagsOf(root).map((tag) => {
 		const flat = `${tag}.sql`;
 
 		return existsSync(join(root, flat)) ? flat : join(tag, V1_FILE);
 	});
 }
 
-function journalTags(root: string): string[] {
-	const journal = parseJson(readFileSync(join(root, JOURNAL), "utf8"));
-	const entries = isObject(journal) && Array.isArray(journal.entries) ? journal.entries : undefined;
-
-	if (!entries) throw new UsageError(`${JOURNAL} has no entries array: not a drizzle-kit journal`);
-
-	return entries
-		.filter(isObject)
-		.map((entry) => ({ idx: Number(entry.idx), tag: String(entry.tag) }))
-		.sort((a, b) => a.idx - b.idx)
-		.map(({ tag }) => tag);
-}
-
-function parseJson(text: string): unknown {
-	try {
-		return JSON.parse(text);
-	} catch {
-		throw new UsageError(`${JOURNAL} is not valid JSON`);
-	}
-}
-
 function scannedFiles(root: string): string[] {
-	return readdirSync(root, { withFileTypes: true })
-		.flatMap((entry) => {
-			if (entry.isFile() && entry.name.endsWith(".sql")) return [entry.name];
+	const flat = readdirSync(root, { withFileTypes: true })
+		.filter((entry) => entry.isFile() && entry.name.endsWith(".sql"))
+		.map((entry) => entry.name);
+	const nested = migrationFolders(root).map((name) => join(name, V1_FILE));
 
-			const nested = join(entry.name, V1_FILE);
-
-			return entry.isDirectory() && existsSync(join(root, nested)) ? [nested] : [];
-		})
-		.sort(compareText);
+	return [...flat, ...nested].sort(compareText);
 }

@@ -52,7 +52,7 @@ export function locateSchema(packageDir: string, override?: string): LocatedSche
 
 	const files = schemaFiles(path);
 
-	return { path, config, files, parsed: parsePrismaSchema(files) };
+	return { path, config, files, parsed: parsePrismaSchema(files, process.env) };
 }
 
 function schemaPath(packageDir: string, config: string | undefined): string | undefined {

@@ -1,4 +1,5 @@
 import type { RuleId } from "@packages/contract/rule-ids";
+import { planChildren } from "@packages/kit/plan-columns";
 import { quoteIdentifier } from "@packages/kit/sql-text";
 import { compareText, isObject, type JsonObject, num, optNum, optStr, str } from "@packages/kit/values";
 
@@ -287,7 +288,7 @@ export function visitPlan(root: JsonObject): VisitedNode[] {
 			limitCut,
 		});
 
-		children(node).forEach((child, index) => {
+		planChildren(node).forEach((child, index) => {
 			walk(child, `${path}.${index}`, str(node, "Node Type"), passesLimitCut(node, child, limitCut));
 		});
 	};
@@ -308,12 +309,6 @@ function passesLimitCut(parent: JsonObject, child: JsonObject, parentCut: boolea
 	if (WHOLE_INNER_JOINS.has(type) && relationship === "Inner") return false;
 
 	return parentCut && STREAMING_NODES.has(type);
-}
-
-function children(node: JsonObject): JsonObject[] {
-	const plans = node.Plans;
-
-	return Array.isArray(plans) ? plans.filter(isObject) : [];
 }
 
 /** Every index name the plan reads, including bitmap index scans under a heap scan. */
@@ -558,7 +553,7 @@ const deepOffset: NodeRule = (visited) => {
 
 	if (str(node, "Node Type") !== "Limit") return undefined;
 
-	const fetched = children(node)
+	const fetched = planChildren(node)
 		.filter((child) => str(child, "Parent Relationship") === "Outer")
 		.reduce((total, child) => total + num(child, "Actual Rows") * num(child, "Actual Loops"), 0);
 	const returned = num(node, "Actual Rows") * num(node, "Actual Loops");

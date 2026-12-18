@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { KhazadError } from "@packages/kit/errors";
+import { journalTags, migrationFolders } from "@packages/kit/migrations-dir";
 import { importObject, type PackageRoot, packageRoot, tryResolve } from "@packages/kit/repo-modules";
-import { isObject, type JsonObject, str } from "@packages/kit/values";
+import type { JsonObject } from "@packages/kit/values";
 import { findGitRoot } from "@packages/pg/url";
 import { type DrizzleDriver, detectDriver } from "./drizzle-runtime.ts";
 
@@ -197,28 +198,15 @@ function readMigrations(packageDir: string, config: DrizzleConfigFacts | undefin
 
 	if (!existsSync(dir)) return { dir, format: "missing", count: 0 };
 
-	const journal = readJournal(join(dir, "meta", "_journal.json"));
+	const journal = journalTags(join(dir, "meta", "_journal.json"));
 
 	if (journal) return { dir, format: "journal", count: journal.length, latest: journal[journal.length - 1] };
 
-	const folders = readdirSync(dir)
-		.filter((name) => existsSync(join(dir, name, "migration.sql")))
-		.sort();
+	const folders = migrationFolders(dir);
 
 	if (folders.length > 0) return { dir, format: "folders", count: folders.length, latest: folders[folders.length - 1] };
 
 	return { dir, format: "none", count: 0 };
-}
-
-function readJournal(path: string): string[] | undefined {
-	if (!existsSync(path)) return undefined;
-
-	const journal: unknown = JSON.parse(readFileSync(path, "utf8"));
-	const entries = isObject(journal) ? journal.entries : undefined;
-
-	if (!Array.isArray(entries)) return undefined;
-
-	return entries.map((entry) => (isObject(entry) ? str(entry, "tag") : ""));
 }
 
 function countRelations(packageDir: string): DrizzleEnv["relations"] {

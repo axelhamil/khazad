@@ -36,7 +36,7 @@ A ledger line is one `O_APPEND` write: concurrent runs never interleave. `baseli
 - `khazad diff <from> <to>`: `from` and `to` are a run id of `runs.jsonl`, `last` or `baseline`. Findings match by fingerprint: `new` (only in `to`), `fixed` (only in `from`), `worsened`, `unchanged`; `--json` is the `diff` result of the contract.
 - Worsened: same fingerprint, buffers (shared hit + read, stored in the ledger and at `baseline accept`) up by more than `--tolerance` percent (default 25) and by at least 100 buffers. Identity decides first (fingerprint, rule), buffers second: a finding with no recorded buffers is never worsened. Verdicts: `worsened` when `to` holds more rejected `compare` verdicts than `from`; never read from `baseline`.
 - `diff` reports the new and worsened findings as its findings, so `khazad diff baseline last --fail-on any` gates on them.
-- `--fail-on new` (any command that reports findings): exit 1 only when a finding is absent from `baseline.json` (a finding with no fingerprint cannot be accepted, so it is new), or accepted but worsened by the default tolerance; stderr names each one. No baseline file means every finding is new. `audit` and `statements` report no findings, so they never fail.
+- `--fail-on new` (any command that reports findings): exit 1 only when a finding is absent from `baseline.json` (a finding with no fingerprint cannot be accepted, so it is new), or accepted but worsened by the default tolerance; stderr names each one. No baseline file means every finding is new. `statements` reports no findings, so it never fails.
 
 ## `khazad baseline`
 

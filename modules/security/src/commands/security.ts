@@ -104,13 +104,13 @@ async function connectOrOffline(context: CommandContext<Session>): Promise<Sessi
 	}
 }
 
-function reportText(report: SecurityReport, ui: Ui): string {
+export function reportText(report: SecurityReport, ui: Ui): string {
 	const orm = report.drizzleOrm ? `drizzle-orm ${report.drizzleOrm.version}` : "drizzle-orm not installed";
 	const ts = report.typescript ? `typescript ${report.typescript.version}` : "typescript not installed";
 	const migrations = report.migrations ? `, ${report.migrations.files} migrations in ${report.migrations.dir}` : "";
 	const catalog = report.catalog ? `, catalog read${roleOf(report.catalog.appRole)}` : "";
 	const sections = [
-		`${report.repo}: ${orm}, ${ts}, ${report.files} files scanned${migrations}${catalog}`,
+		ui.box(`${report.repo}: ${orm}, ${ts}, ${report.files} files scanned${migrations}${catalog}`),
 		ui.section("Findings", findingsText(report, ui)),
 	];
 

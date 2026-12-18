@@ -27,12 +27,16 @@ export interface ColumnReference extends PlanColumn {
 const COMPARISON_CHARS = new Set(["=", "<", ">", "!", "~"]);
 const TYPE_NAME_WORDS = new Set(["WITHOUT", "WITH", "TIME", "ZONE", "VARYING", "PRECISION"]);
 
+/** The direct children of a plan node: its `Plans` array without anything that is not a node. */
+export function planChildren(node: JsonObject): JsonObject[] {
+	const plans = node.Plans;
+
+	return Array.isArray(plans) ? plans.filter(isObject) : [];
+}
+
 /** Every node of a plan tree, depth first, the root first, following the `Plans` arrays. */
 export function planNodes(root: JsonObject): JsonObject[] {
-	const plans = root.Plans;
-	const children = Array.isArray(plans) ? plans.filter(isObject) : [];
-
-	return [root, ...children.flatMap(planNodes)];
+	return [root, ...planChildren(root).flatMap(planNodes)];
 }
 
 /**

@@ -3,6 +3,7 @@ import {
 	columnReferences,
 	type PlanColumn,
 	type PlanRelation,
+	planChildren,
 	planRelations,
 } from "@packages/kit/plan-columns";
 import { compareText, isObject, type JsonObject, optStr, strList } from "@packages/kit/values";
@@ -95,9 +96,8 @@ export function columnUses(plan: JsonObject): ColumnUse[] {
 function scannedNodes(node: JsonObject, inherited: PlanRelation | undefined): ScannedNode[] {
 	const scanned = scannedRelation(node) ?? inherited;
 	const passed = BITMAP_PARENTS.includes(optStr(node, "Node Type") ?? "") ? scanned : undefined;
-	const children = Array.isArray(node.Plans) ? node.Plans.filter(isObject) : [];
 
-	return [{ node, scanned }, ...children.flatMap((child) => scannedNodes(child, passed))];
+	return [{ node, scanned }, ...planChildren(node).flatMap((child) => scannedNodes(child, passed))];
 }
 
 function nodeUses(

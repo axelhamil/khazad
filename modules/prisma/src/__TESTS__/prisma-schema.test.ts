@@ -90,3 +90,64 @@ describe("prisma schema", () => {
 		expect(updated.replace('\n  @@index([userId], map: "i")', "")).toBe(SCHEMA);
 	});
 });
+
+describe("prisma schema, urls and strings", () => {
+	test("a // inside a string default is not a comment: @map after it still counts", () => {
+		const schema = parsePrismaSchema([
+			{
+				path: "/repo/schema.prisma",
+				text: `model User {
+  id     Int    @id
+  avatar String @default("https://cdn.example.com/a.png") @map("avatar_url") // trailing comment
+}
+`,
+			},
+		]);
+
+		expect(findModel(schema, "public.User").fields).toEqual([
+			{ name: "id", column: "id" },
+			{ name: "avatar", column: "avatar_url" },
+		]);
+	});
+
+	const MODEL = `model Order {
+  id Int @id
+}
+`;
+
+	test("a model without @@schema lives in the schema of the datasource url", () => {
+		const literal = parsePrismaSchema([
+			{
+				path: "/repo/schema.prisma",
+				text: `datasource db {
+  provider = "postgresql"
+  url      = "postgresql://u:p@localhost:5432/app?schema=app&connection_limit=5"
+}
+${MODEL}`,
+			},
+		]);
+
+		expect(findModel(literal, "app.Order").name).toBe("Order");
+	});
+
+	test("an env() url is read from the given environment, public when it names no schema", () => {
+		const files = [
+			{
+				path: "/repo/schema.prisma",
+				text: `datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+${MODEL}`,
+			},
+		];
+
+		expect(
+			findModel(parsePrismaSchema(files, { DATABASE_URL: "postgresql://h/db?schema=tenant" }), "tenant.Order").name,
+		).toBe("Order");
+		expect(findModel(parsePrismaSchema(files, { DATABASE_URL: "postgresql://h/db" }), "public.Order").name).toBe(
+			"Order",
+		);
+		expect(findModel(parsePrismaSchema(files, {}), "public.Order").name).toBe("Order");
+	});
+});

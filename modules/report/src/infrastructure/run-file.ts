@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { type Envelope, parseEnvelope } from "@packages/contract/envelope";
-import { UsageError } from "@packages/kit/errors";
+import { describeError, UsageError } from "@packages/kit/errors";
 
 /**
  * Reads a `khazad --json` run file and validates it against the contract.
@@ -15,8 +15,6 @@ export function readRunFile(path: string, cwd: string): Envelope {
 	try {
 		return parseEnvelope(JSON.parse(readFileSync(file, "utf8")));
 	} catch (error) {
-		throw new UsageError(
-			`${path} is not a khazad --json run: ${error instanceof Error ? error.message : String(error)}`,
-		);
+		throw new UsageError(`${path} is not a khazad --json run: ${describeError(error)}`);
 	}
 }

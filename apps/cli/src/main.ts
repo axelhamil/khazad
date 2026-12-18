@@ -63,10 +63,10 @@ const GLOBAL_HELP = [
 	"                       drops that rule's findings from --fail-on and --sarif)",
 	"                       new: only a finding absent from .khazad/baseline.json (or with no fingerprint), or accepted but",
 	"                       up by more than 25 % and 100 buffers since; no baseline file means every finding is new; the",
-	"                       findings that fail are named on stderr; commands that report none (audit, statements) never fail",
+	"                       findings that fail are named on stderr; commands that report none (statements) never fail",
 	"  --record             append one line to .khazad/runs.jsonl (config state.record, state.dir): command, rule ids,",
 	"                       finding and statement fingerprints, verdicts; never a query or a value; only for commands that",
-	"                       report findings, statements or verdicts (explain, compare, investigate, drizzle)",
+	"                       report findings, statements or verdicts (e.g. explain, audit, security, verify, drizzle)",
 	"  -h, --help           help",
 ].join("\n");
 

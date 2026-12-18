@@ -62,3 +62,7 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 ## Tenant predicate on lookups by a user supplied key
 
 `tenant_predicate_missing` accepts a read scoped to the signed-in user (`eq` on the table's `user_id` column) and a write on the row a query of the same table just read, but not other ways an app finds its tenant: a read by a key the user supplies (on the real app eval, the sign up invitation read by id and email from the form) has the shape of a read by email that leaks across tenants, so it stays reported. Mark such a lookup with `// khazad-ignore tenant_predicate_missing`. The rule reads predicates, never where a value comes from: `eq(T.userId, input.userId)` passes as `eq(T.tenantId, input.tenantId)` does. Owner columns are `user_id` only; a relational `where` callback (`(t, { eq }) => eq(t.userId, id)`) is not read as owner scoped.
+
+## Prisma schema
+
+- A model with no `@@schema` is placed in the `?schema=` of the datasource `url` of the schema files, a literal or `env("NAME")` read from the process environment (a `.env` file is not read). Prisma 7 keeps the url in `prisma.config.ts`, which khazad does not evaluate: with it, or with an unset variable, models default to `public`; use `@@schema` or export the variable.

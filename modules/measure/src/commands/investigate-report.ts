@@ -1,4 +1,4 @@
-import { age, bytes, int, ms, pct } from "@packages/kit/format";
+import { age, bytes, distinctCount, int, ms, pct } from "@packages/kit/format";
 import type { Ui } from "@packages/tui/ui";
 import type { DossierFinding } from "../domain/dossier-rules.ts";
 import type { IndexRow, TableRow, TableStatistics } from "../infrastructure/investigate-facts.ts";
@@ -151,7 +151,7 @@ function statisticsText(statistics: TableStatistics, ui: Ui): string {
 						column.table,
 						column.column,
 						fixed(column.nullFrac),
-						distinct(column.nDistinct),
+						distinctCount(column.nDistinct),
 						fixed(column.correlation),
 						column.mostCommon.map((item) => `${item.value} (${pct(item.freq)})`).join(", ") || "-",
 					]),
@@ -163,12 +163,6 @@ function statisticsText(statistics: TableStatistics, ui: Ui): string {
 
 function fixed(value: number | undefined): string {
 	return value === undefined ? "-" : value.toFixed(3);
-}
-
-function distinct(value: number | undefined): string {
-	if (value === undefined) return "-";
-
-	return value < 0 ? `${(-value * 100).toFixed(1)} % of rows` : int(value);
 }
 
 function measurementsText(measurements: ScenarioMeasurement[], ui: Ui): string {
