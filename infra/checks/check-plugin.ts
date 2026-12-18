@@ -4,8 +4,12 @@ import { join } from "node:path";
 const GENERATED = "tools/agents/generated";
 const PLUGIN_DIR = ".claude-plugin";
 
+const SHIM = "bin/khazad";
+const SHIM_RELEASE = /^release=(\S+) # x-release-please-version$/m;
+
 interface Plugin {
 	name: string;
+	version: string;
 	agents: string[];
 	commands: string[];
 }
@@ -17,7 +21,8 @@ interface Marketplace {
 /**
  * Problems of the Claude Code plugin manifests under `root/.claude-plugin/`: `[]` when the
  * `agents` and `commands` paths of `plugin.json` exist and are exactly the generated Claude Code
- * adapters of `tools/agents/generated/`, and the `marketplace.json` entry points at this plugin at
+ * adapters of `tools/agents/generated/`, its `version` and the npm release `bin/khazad` runs are the
+ * version of the root `package.json` (so the plugin never calls another khazad), and the `marketplace.json` entry points at this plugin at
  * the repository root. `check:agents` fails on any entry.
  */
 export function pluginProblems(root: string): string[] {
@@ -32,6 +37,7 @@ export function pluginProblems(root: string): string[] {
 		...pathProblems(root, plugin.agents, `${GENERATED}/claude`),
 		...pathProblems(root, plugin.commands, `${GENERATED}/commands/claude`),
 		...entryProblems(plugin.name, marketplace),
+		...versionProblems(root, plugin.version),
 	];
 }
 
@@ -43,6 +49,19 @@ function entryProblems(name: string, marketplace: Marketplace): string[] {
 	if (entry.source !== "./") return [`${PLUGIN_DIR}/marketplace.json: source of "${name}" must be "./"`];
 
 	return [];
+}
+
+function versionProblems(root: string, pluginVersion: string): string[] {
+	const expected = readManifest(join(root, "package.json"), isVersioned);
+
+	if (typeof expected === "string") return [expected];
+
+	const release = SHIM_RELEASE.exec(readFileSync(join(root, SHIM), "utf8"))?.[1];
+	const found = { [`${PLUGIN_DIR}/plugin.json`]: pluginVersion, [SHIM]: release };
+
+	return Object.entries(found)
+		.filter(([, version]) => version !== expected.version)
+		.map(([path, version]) => `${path}: version ${version ?? "not found"}, package.json has ${expected.version}`);
 }
 
 function pathProblems(root: string, listed: string[], generatedDir: string): string[] {
@@ -90,9 +109,13 @@ function isStringArray(value: unknown): value is string[] {
 	return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
+function isVersioned(value: unknown): value is Record<string, unknown> & { version: string } {
+	return isRecord(value) && typeof value.version === "string";
+}
+
 function isPlugin(value: unknown): value is Plugin {
 	return (
-		isRecord(value) && typeof value.name === "string" && isStringArray(value.agents) && isStringArray(value.commands)
+		isVersioned(value) && typeof value.name === "string" && isStringArray(value.agents) && isStringArray(value.commands)
 	);
 }
 

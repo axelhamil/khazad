@@ -129,6 +129,7 @@ export function collectPages(root: string, cliHelp: string, ruleIds: readonly st
 		...ROOT_DOCS.map(({ path, group }) => filePage(root, path, group, path)),
 		...DOCS.map((path) => filePage(root, path, "Project", path)),
 		filePage(root, "docs/state.md", "Project", "State", "Project state"),
+		filePage(root, "docs/plugins.md", "Start", "Plugins", "Plugins"),
 		filePage(root, "docs/github-action.md", "Project", "GitHub Action", "GitHub Action"),
 		filePage(root, "docs/demos.md", "Start", "Demos", "Demos"),
 		filePage(root, ROADMAP, "Project", "Roadmap", "Roadmap"),

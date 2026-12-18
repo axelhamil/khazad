@@ -3127,6 +3127,13 @@
 								"type": "string"
 							}
 						},
+						"removed": {
+							"description": "files removed, only with `--uninstall`",
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
 						"skipped": {
 							"type": "array",
 							"items": {
@@ -3150,6 +3157,13 @@
 									"type": "string"
 								},
 								"written": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"removed": {
+									"description": "files removed, only with `--uninstall`",
 									"type": "array",
 									"items": {
 										"type": "string"
@@ -3254,6 +3268,13 @@
 								"type": "string"
 							}
 						},
+						"removed": {
+							"description": "files removed, only with `--uninstall`",
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
 						"skipped": {
 							"type": "array",
 							"items": {
@@ -3277,6 +3298,13 @@
 									"type": "string"
 								},
 								"written": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"removed": {
+									"description": "files removed, only with `--uninstall`",
 									"type": "array",
 									"items": {
 										"type": "string"

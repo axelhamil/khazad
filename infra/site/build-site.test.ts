@@ -35,6 +35,7 @@ function baseFiles(readme: string): Record<string, string> {
 		LICENSE: "MIT",
 		"docs/known-limitations.md": "# Known limitations\n\ntext\n",
 		"docs/state.md": "# State\n\ntext\n",
+		"docs/plugins.md": "# Plugins\n\ntext\n",
 		"docs/github-action.md": "# GitHub Action\n\ntext\n",
 		"docs/demos.md": "# Demos\n\ntext\n",
 		"docs/assets/hero-dark.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>",

@@ -4,6 +4,8 @@ import { installScriptProblems, packedFileProblems, publishWorkflowProblems } fr
 const GOOD_FILES = [
 	"package.json",
 	"khazad.js",
+	"opencode-plugin.js",
+	"bin/khazad",
 	"README.md",
 	"LICENSE",
 	"tools/agents/generated/claude/sql-optimizer.md",
@@ -15,10 +17,12 @@ describe("packedFileProblems", () => {
 		expect(packedFileProblems(GOOD_FILES)).toEqual([]);
 	});
 
-	test("reports the missing adapters and fiches", () => {
+	test("reports the missing adapters, fiches and OpenCode plugin", () => {
 		expect(packedFileProblems(["package.json", "khazad.js"])).toEqual([
 			"tools/agents/generated is missing from the tarball",
 			"docs/rules is missing from the tarball",
+			"opencode-plugin.js is missing from the tarball",
+			"bin/khazad is missing from the tarball",
 		]);
 	});
 
