@@ -3,6 +3,7 @@ import { ConfigSchema } from "./config.ts";
 import { RULE_IDS } from "./rule-ids.ts";
 import { BaselineSchema } from "./state.ts";
 import { StatsSnapshotSchema } from "./stats-snapshot.ts";
+import { VerifierVerdictSchema } from "./verifier.ts";
 
 const nullableNumber = z.number().nullable();
 
@@ -558,7 +559,12 @@ const VerifyOutputSchema = z.strictObject({
 	indexes: z.array(z.string()),
 	scenarios: z.array(VerifyScenarioSchema),
 	checks: z.array(VerifyCheckSchema),
-	verdict: z.strictObject({ decision: z.enum(["keep", "reject"]), reason: z.string() }),
+	verdict: z
+		.strictObject({ decision: z.enum(["keep", "reject"]), reason: z.string() })
+		.describe("the proposed verdict: the deterministic checks only"),
+	verified: VerifierVerdictSchema.optional().describe(
+		"the sql-verifier agent's verdict, attached by the caller; the stored one, absent until a verifier ran",
+	),
 });
 
 const InstalledFilesSchema = z.strictObject({

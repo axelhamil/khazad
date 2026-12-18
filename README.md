@@ -144,7 +144,7 @@ Measure on data shaped like production without copying it. `khazad stats --snaps
 | `khazad compare` | Baseline vs candidate (rewrite, index, setup) with a keep or reject verdict |
 | `khazad advise-index` | Btree candidates from the plan, screened by HypoPG, measured for real, one winner |
 | `khazad investigate` | One deterministic dossier: environment, tables, indexes, statistics, scenarios, findings |
-| `khazad verify` | Checks a proposed fix on hot, cold and largest tenant values: same rows, no regression, generic plan, index write cost; keep or reject |
+| `khazad verify` | Checks a proposed fix on hot, cold and largest tenant values: same rows, no regression, generic plan, index write cost; keep or reject (the proposed verdict; the `sql-verifier` agent's verdict, stored and reported, goes in `verified`) |
 | `khazad audit [--repo DIR]` | Index and table health: unused, duplicate, redundant, invalid, unindexed foreign keys, bloat; each as a finding with a rule id and, with `--repo`, a Drizzle fix; `--security` adds the security posture from the catalog (app role attributes and ownership, `PUBLIC` grants, `SECURITY DEFINER` functions, extensions that reach outside, secrets in plain text), each finding marked schema or environment fact |
 | `khazad statements` | Top of `pg_stat_statements` with the age of its counters |
 | `khazad drizzle` | The SQL a Drizzle snippet emits, then explain or compare it |
@@ -155,7 +155,7 @@ Measure on data shaped like production without copying it. `khazad stats --snaps
 | `khazad rules [rule_id]` | Every finding rule id with one line, or the fiche of one: why it is slow (or a risk), how to read it, the fix, version notes, threshold |
 | `khazad diff <from> <to>` | new, fixed, worsened and unchanged findings between two recorded runs (id, `last`, `baseline`); `--fail-on new` fails only on what the baseline does not hold, no database |
 | `khazad baseline` | `accept <fingerprint>`, `accept --all-current`, `list`, `prune` the findings kept in `.khazad/baseline.json`, no database |
-| `khazad install` | Install the `sql-optimizer` agent and the `/khazad-*` commands for Claude Code, OpenCode or Codex (`agents install` is an alias) |
+| `khazad install` | Install the `sql-optimizer` and `sql-verifier` agents and the `/khazad-*` commands for Claude Code, OpenCode or Codex (`agents install` is an alias) |
 | `khazad init` | Write `khazad.config.ts` from the repo's drizzle config and compose file |
 
 `khazad --help` is the full contract: every option, every finding threshold, the verdict rules and the exit codes.
@@ -184,7 +184,7 @@ With `--run`, each statement carries its call site, the `file:line` where its `d
 khazad install --harness claude     # or codex, opencode
 ```
 
-This installs the `sql-optimizer` agent, which drives khazad: it measures before it claims, proposes a fix, proves it with `compare` and reports the numbers. It also installs three commands: `/khazad-audit` (index and table health plus the slowest statements), `/khazad-pr` (the Drizzle code the branch changes, measured against the local database) and `/khazad-slow` (the costliest statements, investigated one by one); on Codex they are skills, `$khazad-audit` and so on. Add `--dir` and `--commands-dir` to choose the folders, `--copy` to copy instead of link, `--force` to replace a file khazad did not write. The sources live in `tools/agents/`.
+This installs the `sql-optimizer` agent, which drives khazad: it measures before it claims, proposes a fix, proves it with `compare` and reports the numbers, and the read-only `sql-verifier` agent, which takes a proposal and its `khazad verify` output and tries to break it (another parameter, tenant or write pattern), then returns `confirmed`, `downgraded` or `rejected` with the measured counterexample. It also installs three commands: `/khazad-audit` (index and table health plus the slowest statements), `/khazad-pr` (the Drizzle code the branch changes, measured against the local database) and `/khazad-slow` (the costliest statements, investigated one by one); on Codex they are skills, `$khazad-audit` and so on. Add `--dir` and `--commands-dir` to choose the folders, `--copy` to copy instead of link, `--force` to replace a file khazad did not write. The sources live in `tools/agents/`.
 
 ### As an MCP server
 

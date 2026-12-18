@@ -2,9 +2,9 @@ import {
 	bySeverity,
 	countBySeverity,
 	findingLine,
+	proposalVerdictLines,
 	type ReportModel,
 	type ReportProposal,
-	verdictLine,
 } from "./report-model.ts";
 
 /** First line of every PR comment: what an upsert looks for to update the comment instead of adding one. */
@@ -107,5 +107,7 @@ function proposalsDetails(proposals: readonly ReportProposal[]): string {
 function proposalLine(proposal: ReportProposal): string {
 	const drizzle = proposal.drizzleLine ? `\n  Drizzle: \`${proposal.drizzleLine.replace(/`/g, "")}\`` : "";
 
-	return `- ${proposal.chosen ? "**winner** " : ""}\`${proposal.ddl.replace(/`/g, "")}\`\n  ${verdictLine(proposal.verdict)}${drizzle}`;
+	const verdict = proposalVerdictLines(proposal.verdict, false).join("\n  ");
+
+	return `- ${proposal.chosen ? "**winner** " : ""}\`${proposal.ddl.replace(/`/g, "")}\`\n  ${verdict}${drizzle}`;
 }

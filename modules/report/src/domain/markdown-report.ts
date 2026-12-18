@@ -4,6 +4,7 @@ import {
 	countBySeverity,
 	fenced,
 	findingLine,
+	proposalVerdictLines,
 	type ReportModel,
 	type ReportProposal,
 	type ReportStatement,
@@ -91,7 +92,7 @@ function proposalsSection(proposals: readonly ReportProposal[]): string {
 /** One proposal as markdown lines: its label, verdict, DDL and Drizzle fix line. */
 function proposalBlock(proposal: ReportProposal): string {
 	const title = `### ${proposal.label}${proposal.chosen ? " (winner)" : ""}`;
-	const parts = [title, verdictLine(proposal.verdict), fenced("sql", proposal.ddl)];
+	const parts = [title, ...proposalVerdictLines(proposal.verdict, true), fenced("sql", proposal.ddl)];
 
 	if (proposal.drizzleLine) parts.push(`Drizzle:\n\n${fenced("ts", proposal.drizzleLine)}`);
 

@@ -1,6 +1,7 @@
 import type { Envelope } from "@packages/contract/envelope";
 import { type CommandResult, outputSchemas } from "@packages/contract/outputs";
 import { SARIF_LEVEL } from "@packages/contract/sarif";
+import { storedVerdict } from "@packages/contract/verifier";
 import { UsageError } from "@packages/kit/errors";
 import { truncate } from "@packages/kit/format";
 import type {
@@ -9,6 +10,7 @@ import type {
 	ReportProposal,
 	ReportStatement,
 	ReportVerdict,
+	ReportVerification,
 } from "../domain/report-model.ts";
 
 type ContractFinding = CommandResult<"explain">["custom"]["findings"][number];
@@ -21,7 +23,8 @@ const PLAN_LINES = 60;
  * The report model of a `--json` run: findings with their severity (the SARIF level of the rule),
  * statements with their plan excerpt and verdict, index proposals with their Drizzle line.
  * Contract: a pure function of the envelope; throws `UsageError` for a failed run or a command with no template
- * (`explain`, `compare`, `investigate`, `advise-index` and `drizzle` have one).
+ * (`explain`, `compare`, `investigate`, `advise-index`, `drizzle` and `verify` have one). A verify run shows the
+ * proposed verdict and the sql-verifier's, or `unverified` when none is attached.
  */
 export function modelOf(envelope: Envelope): ReportModel {
 	if (!envelope.ok)
@@ -38,9 +41,11 @@ export function modelOf(envelope: Envelope): ReportModel {
 			return adviseModel(outputSchemas["advise-index"].parse(envelope.result));
 		case "drizzle":
 			return drizzleModel(outputSchemas.drizzle.parse(envelope.result));
+		case "verify":
+			return verifyModel(outputSchemas.verify.parse(envelope.result));
 		default:
 			throw new UsageError(
-				`no report template for ${envelope.command}: render an investigate, explain, compare, advise-index or drizzle run`,
+				`no report template for ${envelope.command}: render an investigate, explain, compare, advise-index, drizzle or verify run`,
 			);
 	}
 }
@@ -173,4 +178,33 @@ function drizzleModel(result: CommandResult<"drizzle">): ReportModel {
 
 function compareOrEmpty(result: CommandResult<"drizzle">): ReportModel {
 	return "before" in result ? { ...compareModel(result), command: "drizzle" } : emptyModel("drizzle");
+}
+
+function verifyModel(result: CommandResult<"verify">): ReportModel {
+	const rewrite: ReportStatement[] =
+		result.candidateQuery === result.query ? [] : [{ label: "Candidate query", query: result.candidateQuery }];
+
+	return {
+		...emptyModel("verify"),
+		statements: [{ label: "Query", query: result.query }, ...rewrite],
+		proposals: [
+			{
+				label: "Candidate",
+				ddl: result.indexes.length > 0 ? result.indexes.join("; ") : result.candidateQuery,
+				verdict: verification(result),
+				chosen: false,
+			},
+		],
+	};
+}
+
+function verification(result: CommandResult<"verify">): ReportVerification {
+	const proposed = { ...result.verdict };
+	const verified = storedVerdict(result.verified);
+
+	if (!result.verified) return { proposed, verified, reason: "no sql-verifier verdict attached to this run" };
+
+	if (result.verified.decision === "confirmed") return { proposed, verified, reason: result.verified.reason };
+
+	return { proposed, verified, reason: result.verified.reason, counterexample: { ...result.verified.counterexample } };
 }
