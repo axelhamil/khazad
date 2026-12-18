@@ -1,0 +1,202 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type CommandResult, outputSchemas } from "@packages/contract/outputs";
+import { LEDGER_FILE, parseLedgerLine } from "@packages/contract/state";
+import { commitSql, FIXTURES } from "@packages/test/helpers";
+import { startPgContainer } from "@packages/test/pg-server";
+import { SQL } from "bun";
+import { autopilotCommand } from "./commands.ts";
+import { runJson } from "./run-json.ts";
+
+const TIMEOUT = 180_000;
+const CONTAINER_TIMEOUT = 300_000;
+const DRIZZLE_APP = join(FIXTURES, "drizzle-app");
+const APP_QUERIES = [
+	"SELECT id, email FROM users WHERE city = 'lyon'",
+	"SELECT id, email FROM users WHERE city = 'paris' LIMIT 5",
+	"SELECT count(*) FROM users WHERE score = 42",
+];
+
+const DATABASE = "khazad";
+const EXIT_ATTEMPTS = 50;
+
+let server: ReturnType<typeof startPgContainer> | undefined;
+let url = "";
+
+beforeAll(async () => {
+	server = startPgContainer("khazad-autopilot", 18);
+	url = server.url;
+	await commitSql(url, readFileSync(join(FIXTURES, "seed-users.sql"), "utf8"));
+	await commitSql(url, "ALTER SYSTEM SET autovacuum = off");
+	await commitSql(url, "ALTER SYSTEM SET max_parallel_workers_per_gather = 0");
+	await commitSql(url, "ALTER SYSTEM SET max_parallel_maintenance_workers = 0");
+	await commitSql(url, "SELECT pg_reload_conf()");
+	await commitSql(observerUrl(), "CREATE EXTENSION pg_stat_statements");
+	await commitSql(url, "CREATE EXTENSION pg_stat_statements; SELECT pg_stat_statements_reset()");
+
+	for (const query of APP_QUERIES) for (let call = 0; call < 3; call++) await commitSql(url, query);
+}, CONTAINER_TIMEOUT);
+
+function observerUrl(): string {
+	return url.replace(`/${DATABASE}`, "/postgres");
+}
+
+afterAll(() => {
+	server?.stop();
+});
+
+interface Commits {
+	xactCommit: number;
+	sessions: number;
+	resets: number;
+	xid: bigint;
+}
+
+/**
+ * What pg_stat_database counted for the test database and which xid comes next, read from the `postgres`
+ * database so the observer's own transactions are not counted, once every backend of the test database has
+ * exited (a backend flushes its counters on exit). Outside its transactions khazad runs only `DEALLOCATE ALL`
+ * (a session reset, no xid, counted by pg_stat_statements) and the start of each session is one more
+ * transaction; autovacuum, parallel query and parallel index build workers, which PostgreSQL counts as commits
+ * too, are off.
+ */
+async function commits(observer: SQL): Promise<Commits> {
+	await waitForExit(observer);
+
+	const [row] = await observer.unsafe(
+		`SELECT d.xact_commit::text AS commits, d.sessions::text AS sessions, pg_current_xact_id()::text AS xid,
+			(SELECT coalesce(sum(calls), 0)::text FROM pg_stat_statements s WHERE s.dbid = d.datid AND s.query = 'DEALLOCATE ALL') AS resets
+		 FROM pg_stat_database d WHERE d.datname = $1`,
+		[DATABASE],
+	);
+
+	return {
+		xactCommit: Number(row.commits),
+		sessions: Number(row.sessions),
+		resets: Number(row.resets),
+		xid: BigInt(row.xid),
+	};
+}
+
+async function waitForExit(observer: SQL): Promise<void> {
+	for (let attempt = 0; attempt < EXIT_ATTEMPTS; attempt++) {
+		const [row] = await observer.unsafe(
+			"SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1 AND backend_type = 'client backend'",
+			[DATABASE],
+		);
+
+		if (row.n === 0) return;
+
+		await Bun.sleep(100);
+	}
+
+	throw new Error(`backends of ${DATABASE} still connected`);
+}
+
+async function committedXids(client: SQL, from: bigint, to: bigint): Promise<number> {
+	const [row] = await client.unsafe(
+		`SELECT count(*)::int AS n FROM generate_series(${from + 1n}, ${to - 1n}) x WHERE pg_xact_status(x::text::xid8) = 'committed'`,
+	);
+
+	return row.n;
+}
+
+async function autopilot(args: string[]): Promise<CommandResult<"autopilot">> {
+	return outputSchemas.autopilot.parse(await runJson(autopilotCommand, ["--url", url, ...args]));
+}
+
+function ledgerVerdicts(stateDir: string): string[][] {
+	return readFileSync(join(stateDir, LEDGER_FILE), "utf8")
+		.split("\n")
+		.filter((line) => line !== "")
+		.map((line) => {
+			const parsed = parseLedgerLine(line);
+
+			return parsed.ok ? parsed.value.verdicts : [];
+		});
+}
+
+function writeProposals(result: CommandResult<"autopilot">): void {
+	for (const { file, statement } of result.pending) {
+		const query = result.queries.find((candidate) => candidate.statement === statement);
+		const advice = outputSchemas["advise-index"].parse(
+			JSON.parse(readFileSync(join(query?.dir ?? "", "advise-index.json"), "utf8")).result,
+		);
+		const ddl = advice.winner?.ddl ?? advice.tried[0]?.ddl;
+		const analysis = ddl
+			? { decision: "propose", reason: "the advisor's best candidate", indexes: [ddl] }
+			: { decision: "no_fix", reason: advice.reason ?? "no candidate" };
+
+		writeFileSync(file, JSON.stringify(analysis));
+	}
+}
+
+function writeVerdicts(result: CommandResult<"autopilot">): void {
+	for (const { file, statement } of result.pending) {
+		const query = result.queries.find((candidate) => candidate.statement === statement);
+		const verify = outputSchemas.verify.parse(
+			JSON.parse(readFileSync(join(query?.dir ?? "", "verify.json"), "utf8")).result,
+		);
+		const failed = verify.checks.find((check) => check.status === "fail");
+		const verdict =
+			verify.verdict.decision === "keep"
+				? { decision: "confirmed", reason: "every attack held" }
+				: {
+						decision: "rejected",
+						reason: verify.verdict.reason,
+						counterexample: {
+							scenario: failed?.scenario ?? "given",
+							params: [],
+							check: failed?.check ?? "no_regression",
+							evidence: "khazad verify, the run of verify.json",
+						},
+					};
+
+		writeFileSync(file, JSON.stringify(verdict));
+	}
+}
+
+describe("autopilot on the drizzle-app database", () => {
+	test(
+		"three invocations reach the report, every verdict is the verifier's and nothing is committed",
+		async () => {
+			const stateDir = mkdtempSync(join(tmpdir(), "khazad-autopilot-e2e-"));
+			const observer = new SQL({ url: observerUrl(), max: 1 });
+			const before = await commits(observer);
+			const common = ["--state-dir", stateDir, "--repo", DRIZZLE_APP, "--runs", "1"];
+
+			const first = await autopilot(["--top", "2", ...common]);
+
+			expect(first.queries).toHaveLength(2);
+			expect(first.pending.every((hook) => hook.hook === "analysis")).toBe(true);
+			expect(first.report).toBeUndefined();
+			writeProposals(first);
+
+			const second = await autopilot(["--resume", ...common]);
+
+			expect(second.stages).toContainEqual({ stage: "statements", ran: 0, skipped: 1 });
+			expect(second.stages).toContainEqual({ stage: "investigate", ran: 0, skipped: 2 });
+			writeVerdicts(second);
+
+			const third = await autopilot(["--resume", ...common]);
+			const after = await commits(observer);
+
+			expect(third.pending).toEqual([]);
+			expect(third.queries.map((query) => query.status)).toEqual(["verified", "verified"]);
+			expect(third.report && existsSync(third.report)).toBe(true);
+			expect(readFileSync(third.report ?? "", "utf8")).toContain("# khazad report: investigate");
+			expect(ledgerVerdicts(stateDir)).toEqual(
+				third.queries.filter((query) => query.verdict).map((query) => [query.verdict ?? ""]),
+			);
+			expect(await committedXids(observer, before.xid, after.xid)).toBe(0);
+			expect(after.resets - before.resets).toBeGreaterThan(0);
+			expect(after.xactCommit - before.xactCommit).toBe(
+				after.sessions - before.sessions + after.resets - before.resets,
+			);
+			await observer.close();
+		},
+		TIMEOUT,
+	);
+});

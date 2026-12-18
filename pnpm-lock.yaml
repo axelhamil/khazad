@@ -202,6 +202,9 @@ importers:
 
   apps/cli:
     dependencies:
+      '@modules/autopilot':
+        specifier: workspace:*
+        version: link:../../modules/autopilot
       '@modules/drizzle':
         specifier: workspace:*
         version: link:../../modules/drizzle
@@ -326,6 +329,31 @@ importers:
       '@packages/typescript-config':
         specifier: workspace:*
         version: link:../packages/typescript-config
+      '@types/bun':
+        specifier: ^1.4.4
+        version: 1.4.5
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
+  modules/autopilot:
+    dependencies:
+      '@packages/contract':
+        specifier: workspace:*
+        version: link:../../packages/contract
+      '@packages/kit':
+        specifier: workspace:*
+        version: link:../../packages/kit
+      '@packages/pg':
+        specifier: workspace:*
+        version: link:../../packages/pg
+      '@packages/tui':
+        specifier: workspace:*
+        version: link:../../packages/tui
+    devDependencies:
+      '@packages/typescript-config':
+        specifier: workspace:*
+        version: link:../../packages/typescript-config
       '@types/bun':
         specifier: ^1.4.4
         version: 1.4.5

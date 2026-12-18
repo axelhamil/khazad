@@ -58,9 +58,9 @@ describe("khazad agents install (alias)", () => {
 });
 
 const COMMAND_FILES: Record<string, string[]> = {
-	claude: ["khazad-audit.md", "khazad-pr.md", "khazad-slow.md"],
-	opencode: ["khazad-audit.md", "khazad-pr.md", "khazad-slow.md"],
-	codex: ["khazad-audit/SKILL.md", "khazad-pr/SKILL.md", "khazad-slow/SKILL.md"],
+	claude: ["khazad-audit.md", "khazad-autopilot.md", "khazad-pr.md", "khazad-slow.md"],
+	opencode: ["khazad-audit.md", "khazad-autopilot.md", "khazad-pr.md", "khazad-slow.md"],
+	codex: ["khazad-audit/SKILL.md", "khazad-autopilot/SKILL.md", "khazad-pr/SKILL.md", "khazad-slow/SKILL.md"],
 };
 
 describe("khazad install", () => {
@@ -97,6 +97,7 @@ describe("khazad install", () => {
 		expect(await main(["install", "--harness", "claude", "--dir", dir, "--copy"])).toBe(0);
 		expect(readdirSync(dir).sort()).toEqual([
 			"khazad-audit.md",
+			"khazad-autopilot.md",
 			"khazad-pr.md",
 			"khazad-slow.md",
 			"sql-optimizer.md",

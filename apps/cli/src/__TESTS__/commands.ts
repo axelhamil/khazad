@@ -12,6 +12,7 @@ function commandNamed(name: string): Command<Session> {
 
 export const adviseIndexCommand = commandNamed("advise-index");
 export const agentsCommand = commandNamed("agents");
+export const autopilotCommand = commandNamed("autopilot");
 export const auditCommand = commandNamed("audit");
 export const compareCommand = commandNamed("compare");
 export const drizzleCommand = commandNamed("drizzle");

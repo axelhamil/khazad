@@ -1,0 +1,26 @@
+{
+	"name": "@modules/autopilot",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./autopilot.module": "./src/autopilot.module.ts",
+		"./application/ports/khazad-commands.port": "./src/application/ports/khazad-commands.port.ts",
+		"./application/ports/project-state.port": "./src/application/ports/project-state.port.ts"
+	},
+	"scripts": {
+		"type-check": "tsc --noEmit",
+		"test": "bun test --isolate"
+	},
+	"dependencies": {
+		"@packages/contract": "workspace:*",
+		"@packages/kit": "workspace:*",
+		"@packages/pg": "workspace:*",
+		"@packages/tui": "workspace:*"
+	},
+	"devDependencies": {
+		"@packages/typescript-config": "workspace:*",
+		"@types/bun": "^1.4.4",
+		"typescript": "^5"
+	}
+}
