@@ -68,6 +68,9 @@ CREATE TABLE clashes (
 CREATE INDEX clashes_k_idx ON clashes (k);
 CREATE FUNCTION to_jsonb(clashes) RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$ SELECT '{}'::jsonb $$;
 
+-- Every row updated at once: each run leaves 20,000 dead rows the next one reads.
+CREATE TABLE ledger (id int PRIMARY KEY, b int NOT NULL, pad text NOT NULL);
+
 -- Functions a SELECT calls to write: the statement itself reads as a read.
 CREATE FUNCTION mark_slow(wanted int, value int) RETURNS void LANGUAGE sql AS $$ UPDATE clashes SET v = value WHERE k + 0 = wanted $$;
 CREATE FUNCTION mark_fast(wanted int, value int) RETURNS void LANGUAGE sql AS $$ UPDATE clashes SET v = value WHERE k = wanted $$;
@@ -96,6 +99,7 @@ INSERT INTO readings SELECT g, CASE WHEN g % 2 = 0 THEN 'eu' ELSE 'us' END, g FR
 INSERT INTO documents SELECT g, 'body ' || g, 1 FROM generate_series(1, 1000) g;
 INSERT INTO animals SELECT g, 'cat ' || g FROM generate_series(1, 100) g;
 INSERT INTO dogs SELECT g, 'dog ' || g, 'breed ' || g % 5 FROM generate_series(101, 200) g;
+INSERT INTO ledger SELECT g, 0, repeat('x', 200) FROM generate_series(1, 20000) g;
 INSERT INTO clashes
 SELECT g, g % 1000, 0, '{"a": 1}', '{"a": 1}', 't', 'c', 'r', 1, 'j', 'a', 'x', 'y' FROM generate_series(1, 20000) g;
 ANALYZE;

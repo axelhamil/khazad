@@ -1,7 +1,8 @@
-import { ms, pct } from "@packages/kit/format";
-import { type CreatedIndex, type Measurement, runBuffers } from "./measurement.ts";
+import { int, ms, pct } from "@packages/kit/format";
+import type { CreatedIndex, Measurement } from "./measurement.ts";
 import {
-	buffersDrop,
+	type BufferChange,
+	bufferChange,
 	type ComparedRuns,
 	type RegressionKind,
 	regressionOf,
@@ -24,10 +25,6 @@ export interface Verdict {
 	vacuumFirst?: string;
 }
 
-export function buffersOf(measurement: Measurement): number {
-	return runBuffers(measurement.median);
-}
-
 function gain(before: number, after: number): number {
 	return before === 0 ? 0 : (before - after) / before;
 }
@@ -37,19 +34,25 @@ function unsetVisibilityMap(after: Measurement): CreatedIndex | undefined {
 }
 
 interface Gains {
+	change: BufferChange;
 	buffers: number;
 	time: number;
 	summary: string;
 	spread: string;
 }
 
-function gainsOf({ before, after }: ComparedRuns): Gains {
-	const buffers = gain(buffersOf(before), buffersOf(after));
+function gainsOf({ before, after, second }: ComparedRuns): Gains {
+	const change = bufferChange({ before, after, second });
+	const buffers = gain(change.before, change.after);
 	const time = gain(before.median.executionMs, after.median.executionMs);
 	const times = { before: warmTimes(before), after: warmTimes(after) };
-	const summary = `buffers ${pct(-buffers)}, time ${pct(-time)}`;
+	const rounds = change.overTwoRounds
+		? ` over two rounds (${int(change.before)} before, ${int(change.after)} after)`
+		: "";
+	const summary = `buffers ${pct(-buffers)}${rounds}, time ${pct(-time)}`;
 
 	return {
+		change,
 		buffers,
 		time,
 		summary,
@@ -97,6 +100,7 @@ export function decide(compared: ComparedRuns, context: VerdictContext): Verdict
 		unusable(compared, context) ??
 		worse(compared, gains, regression) ??
 		better(compared, gains) ??
+		unsettled(gains) ??
 		notBetter(compared, context, gains);
 
 	return { ...ruling, bufferChange: -gains.buffers, timeChange: -gains.time, regression };
@@ -140,9 +144,9 @@ function worse(
 }
 
 function better(compared: ComparedRuns, gains: Gains): Ruling | undefined {
-	const [before, after] = [buffersOf(compared.before), buffersOf(compared.after)];
+	const { before, after, shift } = gains.change;
 
-	if (buffersDrop(before, after))
+	if (shift === "drop")
 		return { decision: "keep", rule: "shared hit + read drop >= 10 % and 4 blocks", reason: gains.summary };
 
 	if (after <= before && timeShift(compared) === "faster")
@@ -153,6 +157,16 @@ function better(compared: ComparedRuns, gains: Gains): Ruling | undefined {
 		};
 
 	return undefined;
+}
+
+function unsettled({ change, summary }: Gains): Ruling | undefined {
+	if (change.shift !== "maybe a drop" && change.shift !== "maybe a growth") return undefined;
+
+	return {
+		decision: "reject",
+		rule: "two rounds of a write agree",
+		reason: `${summary}, not conclusive: each run leaves dead rows the next one reads, and the baseline differs by more than 10 % from one round of the candidate only. Run again with more runs (--runs 5), or on fewer rows`,
+	};
 }
 
 function notBetter({ after }: ComparedRuns, { withIndex }: VerdictContext, gains: Gains): Ruling {

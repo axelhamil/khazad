@@ -1,6 +1,13 @@
 import { genericWorse } from "./dossier-rules.ts";
 import { type Measurement, runBuffers } from "./measurement.ts";
-import { buffersGrow, type RegressionKind, tempBlocks } from "./regression.ts";
+import {
+	type BufferChange,
+	bufferChange,
+	buffersGrow,
+	type MeasuredRounds,
+	type RegressionKind,
+	tempBlocks,
+} from "./regression.ts";
 import { type RowProof, unprovedReason } from "./row-changes.ts";
 import type { Verdict } from "./verdict.ts";
 
@@ -22,10 +29,8 @@ export interface VerifyCheck {
 	numbers: Record<string, number>;
 }
 
-export interface ScenarioComparison {
+export interface ScenarioComparison extends MeasuredRounds {
 	scenario: string;
-	before: Measurement;
-	after: Measurement;
 	beforeGeneric: Measurement | undefined;
 	afterGeneric: Measurement | undefined;
 	verdict: Verdict;
@@ -87,22 +92,39 @@ function sameChanges(scenario: string, { changes }: RowProof): VerifyCheck {
 	return { check: "same_rows", scenario, status, reason, ...(excluded.length > 0 ? { excluded } : {}), numbers };
 }
 
-function noRegression({ scenario, before, after, verdict }: ScenarioComparison): VerifyCheck {
-	const { regression } = verdict;
+function noRegression({ scenario, before, after, second, verdict }: ScenarioComparison): VerifyCheck {
+	const buffers = bufferChange({ before, after, second });
 
 	return {
 		check: "no_regression",
 		scenario,
-		status: regression ? "fail" : "pass",
-		reason: regression
-			? REGRESSION_REASONS[regression]
-			: "shared hit + read do not grow by more than 10 % and 4 blocks, no new spill, not slower beyond the run spread",
+		...regressionStatus(verdict.regression, buffers.shift),
 		numbers: {
-			buffers_before: runBuffers(before.median),
-			buffers_after: runBuffers(after.median),
+			buffers_before: buffers.before,
+			buffers_after: buffers.after,
 			temp_before: tempBlocks(before),
 			temp_after: tempBlocks(after),
 		},
+	};
+}
+
+function regressionStatus(
+	regression: RegressionKind | undefined,
+	shift: BufferChange["shift"],
+): Pick<VerifyCheck, "status" | "reason"> {
+	if (regression) return { status: "fail", reason: REGRESSION_REASONS[regression] };
+
+	if (shift === "maybe a growth")
+		return {
+			status: "inconclusive",
+			reason:
+				"each run of this write leaves dead rows the next one reads, and only one of the two rounds shows a growth: run again with more runs (--runs 5), or on fewer rows",
+		};
+
+	return {
+		status: "pass",
+		reason:
+			"shared hit + read do not grow by more than 10 % and 4 blocks, no new spill, not slower beyond the run spread",
 	};
 }
 
@@ -265,6 +287,14 @@ export function verifyVerdict(checks: VerifyCheck[], comparisons: ScenarioCompar
 		return {
 			decision: "reject",
 			reason: `failed: ${failed.map((check) => `${check.check} (${check.scenario ?? check.index ?? "all"})`).join(", ")}`,
+		};
+
+	const unsettled = checks.find(({ check, status }) => check === "no_regression" && status === "inconclusive");
+
+	if (unsettled)
+		return {
+			decision: "reject",
+			reason: `not conclusive: ${unsettled.reason} (no_regression on ${unsettled.scenario})`,
 		};
 
 	const unproved = unprovedRewrite(comparisons);

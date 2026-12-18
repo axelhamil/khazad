@@ -4,7 +4,7 @@ import type { MeasuredQuery } from "@packages/pg/guard";
 import type { FindingItem, Ui } from "@packages/tui/ui";
 import type { Measurement, RunMetrics } from "../domain/measurement.ts";
 import type { Finding } from "../domain/plan-analysis.ts";
-import { buffersOf } from "../domain/verdict.ts";
+import { buffersOf } from "../domain/regression.ts";
 import type { TableChanges } from "../domain/write-effects.ts";
 
 interface MetricRow {

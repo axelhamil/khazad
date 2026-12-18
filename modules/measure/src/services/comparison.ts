@@ -1,9 +1,9 @@
 import { rowLocks, tokenize } from "@packages/kit/sql-text";
 import type { Session } from "@packages/pg/connection";
 import type { MeasuredQuery } from "@packages/pg/guard";
-import type { Measurement, TimedRound } from "../domain/measurement.ts";
+import type { Measurement } from "../domain/measurement.ts";
 import type { SourceLocation } from "../domain/plan-analysis.ts";
-import { needsSecondRound, warmTimes } from "../domain/regression.ts";
+import { type MeasuredPair, type MeasuredRounds, needsSecondRound } from "../domain/regression.ts";
 import { captureRefusal, notCompared, type RowChanges, type RowProof, unseenReason } from "../domain/row-changes.ts";
 import { decide, type Verdict } from "../domain/verdict.ts";
 import { hypotheticalPlans } from "../infrastructure/hypothetical.ts";
@@ -26,9 +26,7 @@ export interface HypotheticalResult {
 	note: string;
 }
 
-export interface MeasuredCandidate {
-	before: Measurement;
-	after: Measurement;
+export interface MeasuredCandidate extends MeasuredRounds {
 	proof?: RowProof;
 	verdict: Verdict;
 }
@@ -42,22 +40,26 @@ export async function measureCandidate(
 	baselineInput: MeasureInput,
 	candidateInput: MeasureInput,
 ): Promise<MeasuredCandidate> {
-	const before = await measure(session, scoped(baselineInput, "baseline"));
-	const after = await measure(session, scoped(candidateInput, "candidate"));
-	const proof = await rowProof(session, baselineInput, candidateInput, [before, after]);
-
-	const compared = { before, after, sameInput: isSameInput(baselineInput, candidateInput) };
-	const second = needsSecondRound(compared) ? await timeAgain(session, baselineInput, candidateInput) : undefined;
+	const first = await measuredPair(session, baselineInput, candidateInput);
+	const compared = { ...first, sameInput: isSameInput(baselineInput, candidateInput) };
+	const second = needsSecondRound(compared)
+		? await measuredPair(session, secondRound(baselineInput), secondRound(candidateInput))
+		: undefined;
+	const proof = await rowProof(session, baselineInput, candidateInput, [first.before, first.after]);
 	const verdict = decide({ ...compared, second }, { withIndex: candidateInput.indexes.length > 0, proof });
 
-	return { before, after, proof, verdict };
+	return { ...first, second, proof, verdict };
 }
 
-async function timeAgain(session: Session, baseline: MeasureInput, candidate: MeasureInput): Promise<TimedRound> {
-	const timed = async (input: MeasureInput, label: string) =>
-		warmTimes(await measure(session, scoped({ ...input, checkResults: false }, `${label}, timed again`)));
+async function measuredPair(session: Session, baseline: MeasureInput, candidate: MeasureInput): Promise<MeasuredPair> {
+	return {
+		before: await measure(session, scoped(baseline, "baseline")),
+		after: await measure(session, scoped(candidate, "candidate")),
+	};
+}
 
-	return { before: await timed(baseline, "baseline"), after: await timed(candidate, "candidate") };
+function secondRound(input: MeasureInput): MeasureInput {
+	return { ...input, checkResults: false, progress: input.progress.within("second round") };
 }
 
 async function rowProof(

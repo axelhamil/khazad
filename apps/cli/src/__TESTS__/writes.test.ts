@@ -267,6 +267,28 @@ describe("no name of the user's schema stands in for a captured row", () => {
 	);
 });
 
+describe("a bulk write does not pay for the dead rows of the runs before it", () => {
+	const plain = "UPDATE ledger SET b = 1";
+	const looked = (from: number) =>
+		`UPDATE ledger SET b = CASE WHEN id > ${from} THEN (SELECT 1 FROM ledger x WHERE x.id = ledger.id) ELSE 1 END`;
+
+	test(
+		"the same work is noise, a 17 % gain is kept, a loss is rejected",
+		async () => {
+			const same = await rewritten(plain, `${plain} WHERE true`);
+			const gain = await rewritten(looked(12_000), plain);
+			const loss = await rewritten(plain, looked(8000));
+			const statusOf = ({ checks }: CommandResult<"verify">) =>
+				checks.find(({ check }) => check === "no_regression")?.status;
+
+			expect([same.sameRows?.status, statusOf(same), same.decision]).toEqual(["pass", "pass", "reject"]);
+			expect([gain.sameRows?.status, statusOf(gain), gain.decision]).toEqual(["pass", "pass", "keep"]);
+			expect([loss.sameRows?.status, statusOf(loss), loss.decision]).toEqual(["pass", "fail", "reject"]);
+		},
+		TIMEOUT,
+	);
+});
+
 describe("a write is captured whoever runs it", () => {
 	test(
 		"a cascade and a SECURITY DEFINER trigger of another role are captured",

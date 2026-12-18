@@ -32,11 +32,6 @@ export function warmRuns<T>(runs: T[]): T[] {
 	return runs.length > 1 ? runs.slice(1) : runs;
 }
 
-export interface TimedRound {
-	before: number[];
-	after: number[];
-}
-
 export interface CreatedIndex {
 	name: string;
 	ddl: string;

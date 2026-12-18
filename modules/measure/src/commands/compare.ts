@@ -7,9 +7,9 @@ import type { MeasuredQuery } from "@packages/pg/guard";
 import type { Ui } from "@packages/tui/ui";
 import type { Measurement } from "../domain/measurement.ts";
 import type { SourceLocation } from "../domain/plan-analysis.ts";
-import { VERDICT_THRESHOLDS } from "../domain/regression.ts";
+import { type BufferChange, bufferChange, buffersOf, VERDICT_THRESHOLDS } from "../domain/regression.ts";
 import type { RowChanges } from "../domain/row-changes.ts";
-import { buffersOf, type Verdict } from "../domain/verdict.ts";
+import type { Verdict } from "../domain/verdict.ts";
 import { changedRows } from "../domain/write-effects.ts";
 import type { MeasureInput } from "../infrastructure/measure.ts";
 import { type CandidateChange, compareCandidate, type HypotheticalResult } from "../services/comparison.ts";
@@ -94,6 +94,7 @@ export async function runComparison(
 			verdict,
 			hypothetical,
 			rowChanges: proof?.changes,
+			buffers: bufferChange(compared),
 		}),
 		json: {
 			query: query.text,
@@ -135,6 +136,7 @@ interface ComparisonOutcome {
 	verdict: Verdict;
 	hypothetical: HypotheticalResult | undefined;
 	rowChanges: RowChanges | undefined;
+	buffers: BufferChange;
 }
 
 function comparisonText(
@@ -142,14 +144,14 @@ function comparisonText(
 	{ query, after, params }: ComparedQueries,
 	before: Measurement,
 	candidate: Measurement,
-	{ verdict, hypothetical, rowChanges }: ComparisonOutcome,
+	{ verdict, hypothetical, rowChanges, buffers }: ComparisonOutcome,
 ): string {
 	const rewrite = after === query ? [] : [ui.field("candidate query", truncate(after.text, 300))];
 	const parts = [
 		[ui.field("query", truncate(query.text, 300)), ...rewrite, ui.field("params", JSON.stringify(params))].join("\n"),
 		ui.section(
 			"Before / after",
-			`${ui.table(["metric", "before", "after", "delta"], deltaRows(before, candidate, ui))}${bufferBars(before, candidate, ui)}`,
+			`${ui.table(["metric", "before", "after", "delta"], deltaRows(before, candidate, buffers, ui))}${bufferBars(before, candidate, buffers, ui)}`,
 		),
 		ui.section("Verdict", ui.box(`${ui.verdict(verdict.decision, verdict.reason)}\n${ui.field("rule", verdict.rule)}`)),
 	];
@@ -223,21 +225,32 @@ function metricChange({ value, format, change }: ComparedMetric, baseline: Measu
 	return { before, after, beforeText: format(before), afterText: format(after), change: change(before, after) };
 }
 
-function bufferBars(before: Measurement, candidate: Measurement, ui: Ui): string {
+function settledChange({ before, after }: BufferChange) {
+	return { before, after, beforeText: int(before), afterText: int(after), change: delta(before, after) };
+}
+
+function bufferBars(before: Measurement, candidate: Measurement, buffers: BufferChange, ui: Ui): string {
 	return ui.deltaBars([
-		{ label: "buffers", ...metricChange(BUFFERS, before, candidate) },
+		{ label: "buffers", ...settledChange(buffers) },
 		{ label: "time", ...metricChange(EXECUTION, before, candidate) },
 	]);
 }
 
-function deltaRows(before: Measurement, candidate: Measurement, ui: Ui): string[][] {
+function deltaRows(before: Measurement, candidate: Measurement, buffers: BufferChange, ui: Ui): string[][] {
 	const metrics = before.changes || candidate.changes ? [...COMPARED_METRICS, ...WRITE_METRICS] : COMPARED_METRICS;
 
-	return metrics.map((metric) => {
+	return metrics.flatMap((metric) => {
 		const { beforeText, afterText, change } = metricChange(metric, before, candidate);
+		const row = [metric.label, beforeText, afterText, ui.change(change)];
 
-		return [metric.label, beforeText, afterText, ui.change(change)];
+		return metric === BUFFERS && buffers.overTwoRounds ? [row, settledRow(buffers, ui)] : [row];
 	});
+}
+
+function settledRow(buffers: BufferChange, ui: Ui): string[] {
+	const { beforeText, afterText, change } = settledChange(buffers);
+
+	return ["buffers over two rounds", beforeText, afterText, ui.change(change)];
 }
 
 function hypotheticalText(result: HypotheticalResult): string {

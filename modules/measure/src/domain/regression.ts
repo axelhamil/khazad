@@ -1,4 +1,4 @@
-import { type Measurement, runBuffers, type TimedRound, warmRuns } from "./measurement.ts";
+import { type Measurement, runBuffers, warmRuns } from "./measurement.ts";
 
 const MIN_CHANGE = 0.1;
 const MIN_BLOCKS = 4;
@@ -18,17 +18,69 @@ export const VERDICT_THRESHOLDS: readonly [string, number, string][] = [
 
 export type RegressionKind = "buffers" | "temp" | "time";
 
-export interface ComparedRuns {
+export interface MeasuredPair {
 	before: Measurement;
 	after: Measurement;
+}
+
+export interface MeasuredRounds extends MeasuredPair {
+	second?: MeasuredPair;
+}
+
+export interface ComparedRuns extends MeasuredRounds {
 	sameInput: boolean;
-	second?: TimedRound;
 }
 
 type TimeShift = "slower" | "faster";
 
+type SettledShift = "drop" | "grow" | "same";
+
+export interface BufferChange {
+	before: number;
+	after: number;
+	shift: SettledShift | "maybe a drop" | "maybe a growth";
+	overTwoRounds: boolean;
+}
+
 export function regressionOf(compared: ComparedRuns): RegressionKind | undefined {
 	return blocksRegression(compared) ?? (timeShift(compared) === "slower" ? "time" : undefined);
+}
+
+export function buffersOf({ median }: Measurement): number {
+	return runBuffers(median);
+}
+
+export function bufferChange({ before, after, second }: MeasuredRounds): BufferChange {
+	const first = { before: buffersOf(before), after: buffersOf(after) };
+	const shift = shiftOf(first.before, first.after);
+
+	if (!second || !driftsBetweenRuns({ before, after }) || shift === "drop")
+		return { ...first, shift, overTwoRounds: false };
+
+	return betweenCandidates(first.after, buffersOf(second.before), buffersOf(second.after));
+}
+
+function betweenCandidates(earlier: number, before: number, later: number): BufferChange {
+	const [shift, other] = [shiftOf(before, earlier), shiftOf(before, later)];
+	const settled = { before, after: (earlier + later) / 2, overTwoRounds: true };
+
+	if (shift === other) return { ...settled, shift };
+
+	return { ...settled, shift: [shift, other].includes("grow") ? "maybe a growth" : "maybe a drop" };
+}
+
+function shiftOf(before: number, after: number): SettledShift {
+	if (buffersDrop(before, after)) return "drop";
+
+	return buffersGrow(before, after) ? "grow" : "same";
+}
+
+function driftsBetweenRuns({ before, after }: MeasuredPair): boolean {
+	return [before, after].some(({ runs, changes = [] }) => {
+		const buffers = runs.map(runBuffers);
+
+		return changes.length > 0 && (runs.length === 1 || Math.max(...buffers) - Math.min(...buffers) >= MIN_BLOCKS);
+	});
 }
 
 export function buffersDrop(before: number, after: number): boolean {
@@ -40,27 +92,29 @@ export function buffersGrow(before: number, after: number): boolean {
 }
 
 export function timeShift({ second, ...compared }: ComparedRuns): TimeShift | undefined {
-	return second && !isSameWork(compared) ? separation([firstRound(compared), second]) : undefined;
+	return second && !isSameWork(compared) ? separation([timesOf(compared), timesOf(second)]) : undefined;
 }
 
 export function needsSecondRound(compared: ComparedRuns): boolean {
+	const { before, after, shift } = bufferChange(compared);
+
+	if (driftsBetweenRuns(compared) && shift !== "drop") return true;
+
 	if (isSameWork(compared)) return false;
 
-	const suspected = separation([firstRound(compared)]);
+	const suspected = separation([timesOf(compared)]);
 
 	if (suspected === "slower") return blocksRegression(compared) === undefined;
 
-	const [before, after] = [runBuffers(compared.before.median), runBuffers(compared.after.median)];
-
-	return suspected === "faster" && after <= before && !buffersDrop(before, after);
+	return suspected === "faster" && after <= before && shift !== "drop";
 }
 
 export function warmTimes({ runs }: Measurement): number[] {
 	return warmRuns(runs).map(({ executionMs }) => executionMs);
 }
 
-function blocksRegression({ before, after }: ComparedRuns): RegressionKind | undefined {
-	if (buffersGrow(runBuffers(before.median), runBuffers(after.median))) return "buffers";
+function blocksRegression({ before, after, second }: ComparedRuns): RegressionKind | undefined {
+	if (bufferChange({ before, after, second }).shift === "grow") return "buffers";
 
 	return tempBlocks(after) > tempBlocks(before) * (1 + SPILL_GROWTH) ? "temp" : undefined;
 }
@@ -73,7 +127,12 @@ function isSameWork({ before, after, sameInput }: ComparedRuns): boolean {
 	return sameInput && before.planShape === after.planShape;
 }
 
-function firstRound({ before, after }: ComparedRuns): TimedRound {
+interface TimedRound {
+	before: number[];
+	after: number[];
+}
+
+function timesOf({ before, after }: MeasuredPair): TimedRound {
 	return { before: warmTimes(before), after: warmTimes(after) };
 }
 

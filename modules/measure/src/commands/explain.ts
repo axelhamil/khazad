@@ -7,7 +7,7 @@ import type { MeasuredQuery } from "@packages/pg/guard";
 import type { Ui } from "@packages/tui/ui";
 import type { Measurement, PlanMode } from "../domain/measurement.ts";
 import type { SourceLocation } from "../domain/plan-analysis.ts";
-import { buffersOf } from "../domain/verdict.ts";
+import { buffersOf } from "../domain/regression.ts";
 import { measure } from "../infrastructure/measure.ts";
 import {
 	fileLocation,

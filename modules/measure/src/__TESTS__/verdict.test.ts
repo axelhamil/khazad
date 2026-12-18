@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { Measurement, RunMetrics, TimedRound } from "../domain/measurement.ts";
-import { needsSecondRound } from "../domain/regression.ts";
+import type { Measurement, RunMetrics } from "../domain/measurement.ts";
+import { type MeasuredPair, needsSecondRound } from "../domain/regression.ts";
 import { decide } from "../domain/verdict.ts";
 
 describe("compare verdict", () => {
@@ -43,12 +43,15 @@ describe("compare verdict", () => {
 		};
 	};
 
-	const rewrite = (before: Measurement, after: Measurement, second?: TimedRound) =>
+	const rewrite = (before: Measurement, after: Measurement, second?: MeasuredPair) =>
 		decide({ before, after, sameInput: false, second }, { withIndex: false });
 	const index = (before: Measurement, after: Measurement) =>
 		decide({ before, after, sameInput: true }, { withIndex: true });
 	const steady = (ms: number) => [ms * 2, ms, ms, ms, ms];
-	const warm = (ms: number) => [ms, ms, ms, ms];
+	const round = (before: number[], after: number[]): MeasuredPair => ({
+		before: measurement(before, 1000),
+		after: measurement(after, 100),
+	});
 
 	test("buffers decide, by 10 % and at least 4 blocks: a block or two is the depth of an index, not a change", () => {
 		expect(rewrite(measurement(steady(10), 1000), measurement(steady(10), 900)).decision).toBe("keep");
@@ -82,12 +85,12 @@ describe("compare verdict", () => {
 		const [before, after] = [measurement(steady(10), 1000), measurement(steady(13.1), 100)];
 
 		expect(needsSecondRound({ before, after, sameInput: false })).toBe(true);
-		expect(rewrite(before, after, { before: warm(10), after: warm(13.1) })).toMatchObject({
+		expect(rewrite(before, after, round(steady(10), steady(13.1)))).toMatchObject({
 			decision: "reject",
 			regression: "time",
 		});
-		expect(rewrite(before, after, { before: warm(10), after: warm(10) }).decision).toBe("keep");
-		expect(rewrite(before, after, { before: [10, 10, 10, 13], after: warm(13.1) }).decision).toBe("keep");
+		expect(rewrite(before, after, round(steady(10), steady(10))).decision).toBe("keep");
+		expect(rewrite(before, after, round([20, 10, 10, 10, 13], steady(13.1))).decision).toBe("keep");
 		expect(rewrite(before, after).decision).toBe("keep");
 	});
 
@@ -104,7 +107,7 @@ describe("compare verdict", () => {
 
 	test("the same statement, settings and plan are the same work: no time, however far apart, decides", () => {
 		const [before, after] = [measurement(steady(10), 1000), measurement(steady(50), 1000)];
-		const second = { before: warm(10), after: warm(50) };
+		const second = round(steady(10), steady(50));
 
 		expect(needsSecondRound({ before, after, sameInput: true })).toBe(false);
 		expect(needsSecondRound({ before: after, after: before, sameInput: true })).toBe(false);
@@ -117,12 +120,97 @@ describe("compare verdict", () => {
 
 	test("a gain on time only needs the same two rounds, and buffers that do not grow", () => {
 		const before = measurement(steady(10), 1000);
-		const faster = { before: warm(10), after: warm(6.9) };
+		const faster = round(steady(10), steady(6.9));
 
 		expect(rewrite(before, measurement(steady(6.9), 1000), faster).decision).toBe("keep (time only)");
 		expect(rewrite(before, measurement(steady(6.9), 1000)).decision).toBe("reject (noise)");
 		expect(rewrite(before, measurement(steady(7.1), 1000), faster).decision).toBe("reject (noise)");
 		expect(rewrite(before, measurement(steady(5), 1050), faster).decision).toBe("reject");
+	});
+
+	describe("a write whose runs leave dead rows behind", () => {
+		const write = (...buffers: number[]): Measurement => {
+			const runs = buffers.map((blocks) => run(10, blocks));
+			const warm = buffers.slice(1).sort((a, b) => a - b);
+
+			return {
+				...measurement(steady(10), warm[Math.floor(warm.length / 2)] ?? buffers[0] ?? 0),
+				runs,
+				changes: [{ table: "public.f", inserted: 0, updated: 20_000, deleted: 0, hotUpdated: 0 }],
+			};
+		};
+		const judged = (before: Measurement, after: Measurement, second?: MeasuredPair) => ({
+			again: needsSecondRound({ before, after, sameInput: false }),
+			...rewrite(before, after, second),
+		});
+
+		test("the same work is noise, though the first round charges the candidate 12 % more", () => {
+			const second = { before: write(1676, 1687, 1702), after: write(1708, 1726, 1734) };
+			const verdict = judged(write(1227, 1468, 1571), write(1639, 1652, 1660), second);
+
+			expect(verdict).toMatchObject({ again: true, decision: "reject (noise)", regression: undefined });
+			expect(verdict.reason).toContain("two rounds");
+		});
+
+		test("a real gain the first round hides is kept, a real loss is rejected", () => {
+			const gain = judged(write(1500, 1768, 1800), write(1639, 1652, 1660), {
+				before: write(1990, 1999, 2010),
+				after: write(1708, 1726, 1734),
+			});
+			const loss = judged(write(1227, 1468, 1571), write(1900, 1950, 1980), {
+				before: write(1676, 1687, 1702),
+				after: write(1990, 2026, 2040),
+			});
+
+			expect(gain).toMatchObject({ again: true, decision: "keep" });
+			expect(loss).toMatchObject({ again: true, decision: "reject", regression: "buffers" });
+		});
+
+		test("a gain of the first round stands: what drifts there only costs the candidate", () => {
+			expect(judged(write(2000, 2200, 2300), write(1639, 1652, 1660))).toMatchObject({
+				again: false,
+				decision: "keep",
+			});
+		});
+
+		test("two rounds that disagree are not conclusive, and never a keep", () => {
+			const gainOrNot = judged(write(1300, 1500, 1600), write(1480, 1500, 1520), {
+				before: write(1690, 1700, 1710),
+				after: write(1640, 1650, 1660),
+			});
+			const lossOrNot = judged(write(1300, 1500, 1600), write(1740, 1750, 1760), {
+				before: write(1690, 1700, 1710),
+				after: write(1890, 1900, 1910),
+			});
+
+			expect(gainOrNot).toMatchObject({ decision: "reject", regression: undefined });
+			expect(gainOrNot.reason).toContain("not conclusive");
+			expect(lossOrNot.reason).toContain("not conclusive");
+		});
+
+		test("a small write that reads the same blocks on each run needs no second round", () => {
+			expect(judged(write(177, 176, 176), write(176, 175, 176)).again).toBe(false);
+			expect(judged(write(177), write(176)).again).toBe(true);
+		});
+	});
+
+	test("a candidate index no plan uses is rejected whatever the buffers", () => {
+		const unused = { name: "i", ddl: "", sizeBytes: 0, used: false, table: "t", visibleShare: 1, indexOnly: false };
+		const before = measurement(steady(10), 1000);
+		const after = { ...measurement(steady(10), 100), indexes: [unused] };
+
+		expect(index(before, after)).toMatchObject({ decision: "reject", rule: "candidate index used" });
+		expect(index(before, { ...after, indexes: [{ ...unused, used: true }] }).decision).toBe("keep");
+	});
+
+	test("a read that returns other rows is rejected whatever the buffers", () => {
+		const hashed = (buffers: number, resultHash: string) => ({ ...measurement(steady(10), buffers), resultHash });
+
+		expect(rewrite(hashed(1000, "10 rows, md5 a"), hashed(100, "10 rows, md5 b"))).toMatchObject({
+			decision: "reject",
+			rule: "same results",
+		});
+		expect(rewrite(hashed(1000, "10 rows, md5 a"), hashed(100, "10 rows, md5 a")).decision).toBe("keep");
 	});
 
 	test("an index able to answer alone, on a table whose visibility map is not set, says to VACUUM first", () => {
