@@ -1,0 +1,54 @@
+{
+	"schemaVersion": 1,
+	"command": "advise-index",
+	"ok": true,
+	"connection": {
+		"url": "postgres://khazad@localhost:5432/app",
+		"source": "--url"
+	},
+	"server": {
+		"version": "18.1",
+		"versionNum": 180001
+	},
+	"result": {
+		"query": "select id, total from orders where customer_id = $1 order by created_at desc limit 20",
+		"params": ["42"],
+		"method": "hypopg",
+		"winner": {
+			"candidate": {
+				"table": "public.orders",
+				"columns": [
+					{
+						"name": "customer_id",
+						"order": "asc"
+					},
+					{
+						"name": "created_at",
+						"order": "desc"
+					}
+				]
+			},
+			"ddl": "CREATE INDEX orders_customer_id_created_at_idx ON public.orders (customer_id, created_at DESC)",
+			"drizzleLine": "index().on(t.customerId, t.createdAt.desc())",
+			"verdict": {
+				"decision": "keep",
+				"rule": "buffers_drop",
+				"reason": "shared hit + read dropped 98 % (2500 to 40)",
+				"bufferChange": -0.98,
+				"timeChange": -0.95
+			}
+		},
+		"tried": [
+			{
+				"ddl": "CREATE INDEX khazad_adv_orders_customer_id ON public.orders (customer_id)",
+				"verdict": {
+					"decision": "keep (time only)",
+					"rule": "time_only",
+					"reason": "time dropped 60 %, buffers unchanged",
+					"bufferChange": 0,
+					"timeChange": -0.6
+				}
+			}
+		]
+	}
+}

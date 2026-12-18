@@ -1,0 +1,127 @@
+{
+	"schemaVersion": 1,
+	"command": "compare",
+	"ok": true,
+	"connection": {
+		"url": "postgres://khazad@localhost:5432/app",
+		"source": "--url"
+	},
+	"server": {
+		"version": "18.1",
+		"versionNum": 180001
+	},
+	"result": {
+		"query": "select id, total from orders where customer_id = $1 order by created_at desc limit 20",
+		"candidateQuery": "select id, total from orders where customer_id = $1 order by created_at desc limit 20",
+		"params": ["42"],
+		"before": {
+			"mode": "custom",
+			"explainOptions": ["ANALYZE", "BUFFERS"],
+			"cold": {
+				"executionMs": 41.2,
+				"planningMs": 0.3,
+				"sharedHit": 120,
+				"sharedRead": 2380,
+				"sharedDirtied": 0,
+				"sharedWritten": 0,
+				"tempRead": 0,
+				"tempWritten": 0,
+				"rows": 20
+			},
+			"median": {
+				"executionMs": 41.2,
+				"planningMs": 0.3,
+				"sharedHit": 120,
+				"sharedRead": 2380,
+				"sharedDirtied": 0,
+				"sharedWritten": 0,
+				"tempRead": 0,
+				"tempWritten": 0,
+				"rows": 20
+			},
+			"runs": [
+				{
+					"executionMs": 41.2,
+					"planningMs": 0.3,
+					"sharedHit": 120,
+					"sharedRead": 2380,
+					"sharedDirtied": 0,
+					"sharedWritten": 0,
+					"tempRead": 0,
+					"tempWritten": 0,
+					"rows": 20
+				}
+			],
+			"findings": [
+				{
+					"rule": "seq_scan_selective_filter",
+					"node": "Seq Scan on orders",
+					"path": "",
+					"costMs": 41.2,
+					"buffers": 2500,
+					"numbers": {},
+					"hint": "the filter keeps 20 of 100000 rows"
+				}
+			],
+			"planShape": "Seq Scan on orders",
+			"textPlan": "Seq Scan on orders\n  Filter: (customer_id = $1)\n  Rows Removed by Filter: 99980\n  Buffers: shared hit=120 read=2380",
+			"hiddenPlanLines": 0,
+			"rowCount": 20,
+			"indexes": [],
+			"indexesUsed": []
+		},
+		"after": {
+			"mode": "custom",
+			"explainOptions": ["ANALYZE", "BUFFERS"],
+			"cold": {
+				"executionMs": 0.4,
+				"planningMs": 0.3,
+				"sharedHit": 40,
+				"sharedRead": 0,
+				"sharedDirtied": 0,
+				"sharedWritten": 0,
+				"tempRead": 0,
+				"tempWritten": 0,
+				"rows": 20
+			},
+			"median": {
+				"executionMs": 0.4,
+				"planningMs": 0.3,
+				"sharedHit": 40,
+				"sharedRead": 0,
+				"sharedDirtied": 0,
+				"sharedWritten": 0,
+				"tempRead": 0,
+				"tempWritten": 0,
+				"rows": 20
+			},
+			"runs": [
+				{
+					"executionMs": 0.4,
+					"planningMs": 0.3,
+					"sharedHit": 40,
+					"sharedRead": 0,
+					"sharedDirtied": 0,
+					"sharedWritten": 0,
+					"tempRead": 0,
+					"tempWritten": 0,
+					"rows": 20
+				}
+			],
+			"findings": [],
+			"planShape": "Index Scan using khazad_idx on orders",
+			"textPlan": "Index Scan using khazad_idx on orders\n  Filter: (customer_id = $1)\n  Rows Removed by Filter: 99980\n  Buffers: shared hit=120 read=2380",
+			"hiddenPlanLines": 0,
+			"rowCount": 20,
+			"indexes": [],
+			"indexesUsed": []
+		},
+		"verdict": {
+			"decision": "keep",
+			"rule": "buffers_drop",
+			"reason": "shared hit + read dropped 98 % (2500 to 40)",
+			"bufferChange": -0.98,
+			"timeChange": -0.95
+		}
+	}
+}

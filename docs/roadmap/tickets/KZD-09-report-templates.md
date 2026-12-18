@@ -19,11 +19,11 @@ BugHunter ships report templates per platform (gap 1). khazad's JSON contract is
 
 ## Acceptance criteria
 
-- [ ] Golden-file tests for report and PR comment from a fixture contract.
-- [ ] Test: output is byte-identical across two renders of the same input.
-- [ ] Test: a 1000-finding input stays under the size cap with a stated truncation notice.
-- [ ] Contract fixtures validate against the schema.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] Golden-file tests for report and PR comment from a fixture contract.
+- [x] Test: output is byte-identical across two renders of the same input.
+- [x] Test: a 1000-finding input stays under the size cap with a stated truncation notice.
+- [x] Contract fixtures validate against the schema.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

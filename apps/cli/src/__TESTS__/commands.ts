@@ -18,6 +18,7 @@ export const drizzleDdlCommand = commandNamed("drizzle-ddl");
 export const drizzleEnvCommand = commandNamed("drizzle-env");
 export const explainCommand = commandNamed("explain");
 export const investigateCommand = commandNamed("investigate");
+export const reportCommand = commandNamed("report");
 export const probeCommand = commandNamed("probe");
 export const statementsCommand = commandNamed("statements");
 export const statsCommand = commandNamed("stats");

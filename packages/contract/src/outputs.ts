@@ -495,6 +495,14 @@ const AgentsInstallOutputSchema = z.strictObject({
 	skipped: z.array(z.strictObject({ path: z.string(), reason: z.string() })),
 });
 
+const ReportOutputSchema = z.strictObject({
+	format: z.enum(["report", "pr-comment"]),
+	command: z.string().describe("the command whose --json run was rendered"),
+	findings: z.number().int().describe("findings of the run"),
+	omitted: z.number().int().describe("findings left out of the markdown by the size cap (0 for the full report)"),
+	markdown: z.string(),
+});
+
 /**
  * The `result` schema of each command, keyed by the command name the envelope carries (`agents`
  * is `agents install`, its only subcommand). Contract: a command missing here has no `--json` contract.
@@ -512,6 +520,7 @@ export const outputSchemas = {
 	investigate: InvestigateOutputSchema,
 	"advise-index": AdviseIndexOutputSchema,
 	agents: AgentsInstallOutputSchema,
+	report: ReportOutputSchema,
 } as const;
 
 /** Name of a command with a `--json` contract. */
