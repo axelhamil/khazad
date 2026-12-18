@@ -12,6 +12,7 @@ import type { Command } from "@packages/kit/command";
 import { readIndexKeys, readPartitionRoots } from "@packages/pg/catalog";
 import type { Session } from "@packages/pg/connection";
 import { agentsInstallCommand } from "./commands/agents-install.ts";
+import { rulesCommand } from "./commands/rules.ts";
 
 const HELP_ORDER = [
 	"probe",
@@ -27,6 +28,7 @@ const HELP_ORDER = [
 	"advise-index",
 	"report",
 	"agents",
+	"rules",
 ];
 
 const emittedQueries: EmittedQuerySource = {
@@ -70,6 +72,7 @@ export const COMMANDS: Command<Session>[] = orderForHelp(
 		...createIndexAdvisorCommands(indexAdvisor),
 		...createReportCommands(),
 		agentsInstallCommand,
+		rulesCommand,
 	],
 	HELP_ORDER,
 );

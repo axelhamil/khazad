@@ -9,3 +9,4 @@ fi
 
 pnpm ci:check
 pnpm turbo run type-check --output-logs=errors-only
+pnpm check:rules

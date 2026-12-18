@@ -17,6 +17,7 @@
 		"check:agents": "bun infra/checks/check-agents.ts",
 		"check:docs-count": "bun infra/checks/check-docs-count.ts",
 		"check:leaks": "bun infra/checks/check-leaks.ts",
+		"check:rules": "bun infra/checks/check-rules.ts",
 		"bench:run": "bun bench/run.ts",
 		"prepare": "husky"
 	},

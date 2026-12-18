@@ -7,6 +7,7 @@
 		"./envelope": "./src/envelope.ts",
 		"./exit-codes": "./src/exit-codes.ts",
 		"./outputs": "./src/outputs.ts",
+		"./rule-fiches": "./src/rule-fiches.ts",
 		"./rule-ids": "./src/rule-ids.ts",
 		"./sarif": "./src/sarif.ts"
 	},

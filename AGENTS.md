@@ -8,7 +8,7 @@ CLI that measures and optimizes PostgreSQL queries on a local database, used by 
 - `modules/<name>` (`@modules/<name>`): one feature each (`measure`, `drizzle`, `health`, `index-advisor`, `report`); common rules in `modules/AGENTS.md`.
 - `packages/<name>` (`@packages/<name>`): technical kit (`kit`, `pg`, `contract`, `agents`, `test`, `typescript-config`); no command and no module import, but `pg` holds the catalog readers several modules share (see `packages/pg/AGENTS.md`).
 - `fixtures/`: SQL seeds, Drizzle snippets, the Drizzle fixture app and the planted defects of `eval/` (not workspaces: `bun install` in `fixtures/drizzle-app` and `fixtures/eval/drizzle-app`).
-- `bench/`: planted defects harness. `docs/`: `research/` (source report and notes), `plans/`, `known-limitations.md` (gaps not closed, each with its reason).
+- `bench/`: planted defects harness. `docs/`: `research/` (source report and notes), `plans/`, `known-limitations.md` (gaps not closed, each with its reason), `rules/<rule_id>.md` (one fiche per `RULE_IDS` entry, served by `khazad rules`, checked by `check:rules`).
 - `infra/`: `checks/` (repo check scripts and their tests, workspace `@infra/checks`), `docker/postgres-hypopg/` (the `pg18` compose image: PostgreSQL 18 + HypoPG). `tools/agents/`: harness neutral agent sources and their committed generated adapters (see its `AGENTS.md`), installed by `khazad agents install`.
 
 Packages and modules ship TS source (`exports` point at `src/`), nothing builds; a module reaches another module only through a port bound in `apps/cli`.
@@ -17,9 +17,9 @@ Boundaries are enforced by `.dependency-cruiser.cjs` (`check:boundaries`), each 
 
 ## Scripts
 
-`pnpm test` (turbo, `bun test --isolate` per workspace), `pnpm type-check`, `pnpm check` (biome), `pnpm fix`, `pnpm check:boundaries`, `check:duplication` (jscpd), `check:unused` (knip), `check:kit-jsdoc` (JSDoc on every export reachable from a `packages/*` or `modules/*` `exports`), `check:agents` (generated adapters match `tools/agents` sources; `--write` regenerates), `check:docs-count` (counts quoted in docs match the code), `check:leaks` (no personal path, hashed private name, secret or `.env` in tracked files), `bench:run` (planted defects eval, see `bench/AGENTS.md`). Tests need Docker.
+`pnpm test` (turbo, `bun test --isolate` per workspace), `pnpm type-check`, `pnpm check` (biome), `pnpm fix`, `pnpm check:boundaries`, `check:duplication` (jscpd), `check:unused` (knip), `check:kit-jsdoc` (JSDoc on every export reachable from a `packages/*` or `modules/*` `exports`), `check:agents` (generated adapters match `tools/agents` sources; `--write` regenerates), `check:docs-count` (counts quoted in docs match the code), `check:leaks` (no personal path, hashed private name, secret or `.env` in tracked files), `check:rules` (every rule id has one fiche in `docs/rules/` with the shared headings, no stray fiche), `bench:run` (planted defects eval, see `bench/AGENTS.md`). Tests need Docker.
 
-Hooks (husky): `pre-commit` lint-staged (Biome), `commit-msg` commitlint, `pre-push` lint and types only (`ci:check`, `type-check`). CI (`.github/workflows/ci.yml`) runs the full chain on pull requests and pushes to `main` and `dev`, its `eval` job adds `pnpm bench:run`: run the chain yourself before asking for a merge. `release.yml` runs release-please with the GitHub App token (`vars.BOT_CLIENT_ID`, `secrets.BOT_PRIVATE_KEY`). `CHANGELOG.md` is release-please's only (`RELEASING.md`); `CONTRIBUTING.md` holds setup and how to add a rule or a planted defect.
+Hooks (husky): `pre-commit` lint-staged (Biome), `commit-msg` commitlint, `pre-push` lint, types and `check:rules` (no Docker, instant). CI (`.github/workflows/ci.yml`) runs the full chain on pull requests and pushes to `main` and `dev`, its `eval` job adds `pnpm bench:run`: run the chain yourself before asking for a merge. `release.yml` runs release-please with the GitHub App token (`vars.BOT_CLIENT_ID`, `secrets.BOT_PRIVATE_KEY`). `CHANGELOG.md` is release-please's only (`RELEASING.md`); `CONTRIBUTING.md` holds setup and how to add a rule or a planted defect.
 
 ## Safety invariants
 

@@ -15,7 +15,7 @@ docker compose build pg18
 
 ## Checks
 
-The `pre-push` hook runs lint and types only; the `checks` job of CI (`.github/workflows/ci.yml`) runs the full chain below, so run it locally before opening a pull request.
+The `pre-push` hook runs lint, types and `check:rules`; the `checks` job of CI (`.github/workflows/ci.yml`) runs the full chain below, so run it locally before opening a pull request.
 
 | Command | What it checks |
 | --- | --- |
@@ -28,6 +28,7 @@ The `pre-push` hook runs lint and types only; the `checks` job of CI (`.github/w
 | `pnpm check:agents` | generated agent adapters match `tools/agents` sources |
 | `pnpm check:docs-count` | counts quoted in docs match the code |
 | `pnpm check:leaks` | no personal path, private name, secret or `.env` in tracked files |
+| `pnpm check:rules` | one fiche per rule id in `docs/rules/`, same headings, no stray fiche |
 
 The `eval` job of CI adds `pnpm bench:run` (planted defects, see `bench/AGENTS.md`). A failing check is fixed at its cause, never silenced.
 
@@ -44,7 +45,8 @@ The `eval` job of CI adds `pnpm bench:run` (planted defects, see `bench/AGENTS.m
 1. Append its id to `RULE_IDS` in `packages/contract/src/rule-ids.ts` (never rename or remove one within a `schemaVersion`), then regenerate the JSON schema: `pnpm --filter @packages/contract schema`.
 2. Give it its SARIF level in `packages/contract/src/sarif.ts`.
 3. Implement it in the module that owns the analysis (plan rules: `modules/measure/src/domain/plan-analysis.ts`), test first, one scenario per behavior in that module's `src/__TESTS__/`.
-4. Plant a defect that triggers it (next section), or say in the pull request why the bench cannot hold one (timing or cache dependent rules go to `NOISY_RULES`).
+4. Write its fiche `docs/rules/<rule_id>.md` (copy a neighbor: the title, a one line summary, the six headings in order, a source URL per version claim checked against the PostgreSQL docs); `pnpm check:rules` fails without it.
+5. Plant a defect that triggers it (next section), or say in the pull request why the bench cannot hold one (timing or cache dependent rules go to `NOISY_RULES`).
 
 ## Adding a planted defect
 

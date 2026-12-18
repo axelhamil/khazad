@@ -53,6 +53,7 @@ jobs:
       - run: pnpm check:agents
       - run: pnpm check:docs-count
       - run: pnpm check:leaks
+      - run: pnpm check:rules
 
   eval:
     name: Eval (planted defects, PostgreSQL 18)
