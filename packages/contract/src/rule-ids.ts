@@ -1,8 +1,5 @@
-/**
- * The security rule ids of `audit --security`, read from the catalog: plain data, a subset of
- * `RULE_IDS` appended after the plan rules. Their fiches use `SECURITY_FICHE_HEADINGS`.
- */
-export const SECURITY_RULE_IDS = [
+/** The security rule ids of `audit --security`, read from the catalog. */
+export const CATALOG_SECURITY_RULE_IDS = [
 	"app_role_superuser",
 	"app_role_bypass_rls",
 	"app_role_create_privileges",
@@ -15,6 +12,24 @@ export const SECURITY_RULE_IDS = [
 	"external_access_extension",
 	"sensitive_column_plain_text",
 ] as const;
+
+/** The security rule ids of `security`, read from the code and the installed drizzle-orm. */
+export const CODE_SECURITY_RULE_IDS = [
+	"sql_raw_dynamic",
+	"sql_identifier_dynamic",
+	"execute_dynamic_string",
+	"sql_string_concatenation",
+	"drizzle_orm_vulnerable_version",
+] as const;
+
+/**
+ * Every security rule id: plain data, a subset of `RULE_IDS` appended after the plan rules. Their
+ * fiches use `SECURITY_FICHE_HEADINGS`.
+ */
+export const SECURITY_RULE_IDS = [...CATALOG_SECURITY_RULE_IDS, ...CODE_SECURITY_RULE_IDS] as const;
+
+/** One catalog security rule id from `CATALOG_SECURITY_RULE_IDS`. */
+export type CatalogSecurityRuleId = (typeof CATALOG_SECURITY_RULE_IDS)[number];
 
 /** One security rule id from `SECURITY_RULE_IDS`. */
 export type SecurityRuleId = (typeof SECURITY_RULE_IDS)[number];

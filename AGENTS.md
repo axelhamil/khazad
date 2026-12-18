@@ -5,9 +5,9 @@ CLI that measures and optimizes PostgreSQL queries on a local database, used by 
 ## Layout
 
 - `apps/cli`: the `khazad` binary, composition root. `apps/mcp`: the read-only MCP server (stdio), see its `AGENTS.md`.
-- `modules/<name>` (`@modules/<name>`): one feature each (`measure`, `drizzle`, `health`, `index-advisor`, `migration-lint`, `report`, `seed`, `state`); common rules in `modules/AGENTS.md`.
+- `modules/<name>` (`@modules/<name>`): one feature each (`measure`, `drizzle`, `health`, `index-advisor`, `migration-lint`, `report`, `security`, `seed`, `state`); common rules in `modules/AGENTS.md`.
 - `packages/<name>` (`@packages/<name>`): technical kit (`kit`, `pg`, `contract`, `agents`, `tui`, `test`, `typescript-config`); no command and no module import, but `pg` holds the catalog readers several modules share (see `packages/pg/AGENTS.md`).
-- `fixtures/`: SQL seeds, Drizzle snippets, the Drizzle fixture app and the planted defects of `eval/` (not workspaces: `bun install` in `fixtures/drizzle-app` and `fixtures/eval/drizzle-app`).
+- `fixtures/`: SQL seeds, Drizzle snippets, the Drizzle fixture app and the planted defects of `eval/` (not workspaces: `bun install` in `fixtures/drizzle-app`, `fixtures/eval/drizzle-app` and `fixtures/eval/vulnerable-drizzle-app`).
 - `bench/`: planted defects harness. `docs/`: `research/` (source report and notes), `plans/`, `known-limitations.md` (gaps not closed, each with its reason), `rules/<rule_id>.md` (one fiche per `RULE_IDS` entry, served by `khazad rules`, checked by `check:rules`).
 - `infra/`: `checks/` (repo check scripts and their tests, workspace `@infra/checks`), `docker/postgres-hypopg/` (the `pg18` compose image: PostgreSQL 18 + HypoPG). `scripts/`: `install.sh` (the one line installer, its sha256 pinned in `README.md`) and `install-smoke.sh`. `tools/agents/`: harness neutral agent sources and their committed generated adapters (see its `AGENTS.md`), installed by `khazad install` (`agents install` kept as alias).
 

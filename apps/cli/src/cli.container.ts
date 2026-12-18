@@ -1,4 +1,5 @@
 import { createDrizzleCommands } from "@modules/drizzle/drizzle.module";
+import { installedPackage } from "@modules/drizzle/installed-packages";
 import { renderIndexDdl } from "@modules/drizzle/services/drizzle-ddl";
 import { captureStatements, drizzleSummary } from "@modules/drizzle/services/emitted-statements";
 import { createHealthCommands } from "@modules/health/health.module";
@@ -9,6 +10,7 @@ import { createMeasureCommands } from "@modules/measure/measure.module";
 import { queryMeasurer } from "@modules/measure/query-measurer";
 import { createMigrationLintCommands } from "@modules/migration-lint/migration-lint.module";
 import { createReportCommands } from "@modules/report/report.module";
+import { createSecurityCommands } from "@modules/security/security.module";
 import { createSeedCommands } from "@modules/seed/seed.module";
 import { createStateCommands } from "@modules/state/state.module";
 import type { Command } from "@packages/kit/command";
@@ -28,6 +30,7 @@ const HELP_ORDER = [
 	"drizzle",
 	"drizzle-env",
 	"drizzle-ddl",
+	"security",
 	"investigate",
 	"advise-index",
 	"verify",
@@ -80,6 +83,7 @@ export const COMMANDS: Command<Session>[] = orderForHelp(
 		...createHealthCommands({ renderer: { render: renderIndexDdl } }),
 		...createMeasureCommands({ emittedQueries }),
 		...createDrizzleCommands({ measurer: queryMeasurer }),
+		...createSecurityCommands({ packages: { resolve: installedPackage } }),
 		...createIndexAdvisorCommands(indexAdvisor),
 		...createMigrationLintCommands(),
 		...createReportCommands(),

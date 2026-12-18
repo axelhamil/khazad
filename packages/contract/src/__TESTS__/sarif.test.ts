@@ -121,6 +121,10 @@ describe("toSarif", () => {
 			"app_role_bypass_rls",
 			"app_role_owns_rls_table",
 			"security_definer_search_path",
+			"sql_raw_dynamic",
+			"execute_dynamic_string",
+			"sql_string_concatenation",
+			"drizzle_orm_vulnerable_version",
 			"index_not_concurrent",
 			"add_column_rewrite",
 			"column_type_rewrite",
@@ -133,11 +137,27 @@ describe("toSarif", () => {
 		const rules = toSarif([], TOOL, PATHS).runs[0]?.tool.driver.rules ?? [];
 		const definer = rules.find((rule) => rule.id === "security_definer_search_path");
 		const hint = rules.find((rule) => rule.id === "sensitive_column_plain_text");
+		const raw = rules.find((rule) => rule.id === "sql_raw_dynamic");
 
 		expect(definer?.properties).toEqual({ "security-severity": "8.0", tags: ["security", "external/cwe/cwe-426"] });
+		expect(raw?.properties).toEqual({ "security-severity": "9.0", tags: ["security", "external/cwe/cwe-89"] });
 		expect(hint?.defaultConfiguration.level).toBe("note");
 		expect(rules.find((rule) => rule.id === "stale_stats")?.properties).toBeUndefined();
 		expect(rules.filter((rule) => rule.properties).map((rule) => rule.id)).toEqual([...SECURITY_RULE_IDS]);
+	});
+
+	test("a located security finding validates against the vendored SARIF 2.1.0 JSON schema", () => {
+		const raw: ContractFinding = {
+			rule: "sql_raw_dynamic",
+			hint: "sql.raw() inserts its argument unescaped",
+			location: { file: "src/orders.ts", line: 12 },
+		};
+		const log = toSarif([raw], TOOL, PATHS);
+		const valid = validate(log);
+
+		expect(validate.errors ?? []).toEqual([]);
+		expect(valid).toBe(true);
+		expect(log.runs[0].results[0]?.locations[0].physicalLocation.artifactLocation.uri).toBe("src/orders.ts");
 	});
 
 	test("output validates against the vendored SARIF 2.1.0 JSON schema", () => {

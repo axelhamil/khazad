@@ -10,6 +10,7 @@ Bun and pnpm are pinned in `mise.toml` (`mise install`). Tests and the bench nee
 pnpm install
 cd fixtures/drizzle-app && bun install
 cd ../eval/drizzle-app && bun install
+cd ../vulnerable-drizzle-app && bun install
 docker compose build pg18
 ```
 

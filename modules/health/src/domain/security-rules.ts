@@ -1,9 +1,9 @@
-import type { SecurityRuleId } from "@packages/contract/rule-ids";
+import type { CatalogSecurityRuleId } from "@packages/contract/rule-ids";
 
 type SecurityScope = "schema" | "environment";
 
 export interface SecurityFinding {
-	rule: SecurityRuleId;
+	rule: CatalogSecurityRuleId;
 	node: string;
 	path: "";
 	costMs: 0;
@@ -23,7 +23,7 @@ const ENVIRONMENT_NOTE = "a fact of this server: check the prod role and setting
 
 const SCHEMA_NOTE = "follows the migrations to prod";
 
-const SCOPES: Record<SecurityRuleId, SecurityScope> = {
+const SCOPES: Record<CatalogSecurityRuleId, SecurityScope> = {
 	app_role_superuser: "environment",
 	app_role_bypass_rls: "environment",
 	app_role_create_privileges: "environment",
@@ -37,7 +37,7 @@ const SCOPES: Record<SecurityRuleId, SecurityScope> = {
 	sensitive_column_plain_text: "schema",
 };
 
-const ADVICE: Record<SecurityRuleId, string> = {
+const ADVICE: Record<CatalogSecurityRuleId, string> = {
 	app_role_superuser: "superuser skips every privilege and RLS policy: connect the app with a NOSUPERUSER role",
 	app_role_bypass_rls: "BYPASSRLS makes every policy moot for the app: ALTER ROLE ... NOBYPASSRLS",
 	app_role_create_privileges: "the app can create roles or databases: ALTER ROLE ... NOCREATEROLE NOCREATEDB",
@@ -57,7 +57,7 @@ const ADVICE: Record<SecurityRuleId, string> = {
 	sensitive_column_plain_text: "a secret stored as plain text: store a hash or encrypt it (pgcrypto, app side)",
 };
 
-export function securityFinding(rule: SecurityRuleId, object: string, detail?: string): SecurityFinding {
+export function securityFinding(rule: CatalogSecurityRuleId, object: string, detail?: string): SecurityFinding {
 	const scope = SCOPES[rule];
 	const facts = detail ? `${object} (${detail})` : object;
 

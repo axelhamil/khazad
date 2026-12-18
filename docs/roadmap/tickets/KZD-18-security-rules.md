@@ -20,11 +20,11 @@ Research P2 (security notes): `sql.raw`, dynamic identifiers and `db.execute` wi
 
 ## Acceptance criteria
 
-- [ ] A planted vulnerable file and a safe control per rule in `fixtures/eval/drizzle-app`; `pnpm bench:run` 0 false alarm, 0 false keep.
-- [ ] Test: the CVE table rejects an entry without a source URL or with an inverted range.
-- [ ] SARIF for these findings has real locations validating against the schema.
-- [ ] `pnpm check:rules` passes.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] A planted vulnerable file and a safe control per rule in `fixtures/eval/drizzle-app`; `pnpm bench:run` 0 false alarm, 0 false keep.
+- [x] Test: the CVE table rejects an entry without a source URL or with an inverted range.
+- [x] SARIF for these findings has real locations validating against the schema.
+- [x] `pnpm check:rules` passes.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

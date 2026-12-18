@@ -1,0 +1,74 @@
+import { resolve } from "node:path";
+import { type Command, listOption, stringOption } from "@packages/kit/command";
+import { UsageError } from "@packages/kit/errors";
+import { section, table } from "@packages/kit/format";
+import type { RepoPackages } from "../application/ports/repo-packages.port.ts";
+import { type SecurityReport, scanSecurity } from "../services/security-scan.ts";
+
+const USAGE = "security --repo <package dir> [--path <file or dir>]...";
+
+export function createSecurityCommand(packages: RepoPackages): Command<unknown> {
+	return {
+		name: "security",
+		usage: USAGE,
+		summary: "Drizzle injection routes in the code and drizzle-orm CVEs, read from files (no database)",
+		options: {
+			repo: { type: "string" },
+			path: { type: "string", multiple: true },
+		},
+		help: [
+			"  --repo DIR      package that depends on drizzle-orm: its own typescript parses the code, its installed",
+			"                  drizzle-orm is checked against the committed CVE table",
+			"  --path P        file or directory to scan, repeatable (default: --repo); node_modules, dist, build and",
+			"                  dot directories are skipped",
+			"  rules           sql_raw_dynamic, sql_identifier_dynamic (sql.raw/sql.identifier of a non constant),",
+			"                  execute_dynamic_string (execute of a built string), sql_string_concatenation,",
+			"                  drizzle_orm_vulnerable_version; each finding carries file:line (--sarif); a rule that",
+			"                  cannot run is listed under Not checked, never a silent pass",
+		].join("\n"),
+		run: async (context) => {
+			const repoDir = stringOption(context.values, "repo");
+
+			if (!repoDir) throw new UsageError(`usage: khazad ${USAGE}`);
+
+			const repo = resolve(context.cwd, repoDir);
+			const paths = listOption(context.values, "path").map((path) => resolve(context.cwd, path));
+			const report = await scanSecurity(packages, {
+				repo,
+				paths: paths.length > 0 ? paths : [repo],
+				cwd: context.cwd,
+			});
+
+			return { text: reportText(report), json: report, findings: report.findings };
+		},
+	};
+}
+
+function reportText(report: SecurityReport): string {
+	const orm = report.drizzleOrm ? `drizzle-orm ${report.drizzleOrm.version}` : "drizzle-orm not installed";
+	const ts = report.typescript ? `typescript ${report.typescript.version}` : "typescript not installed";
+	const sections = [
+		`${report.repo}: ${orm}, ${ts}, ${report.files} files scanned`,
+		section("Findings", findingsText(report)),
+	];
+
+	if (report.notChecked.length > 0)
+		sections.push(
+			section("Not checked", report.notChecked.map((entry) => `${entry.rules.join(", ")}: ${entry.reason}`).join("\n")),
+		);
+
+	return sections.join("\n");
+}
+
+function findingsText(report: SecurityReport): string {
+	if (report.findings.length === 0) return "none";
+
+	const rows = report.findings.map((finding) => [
+		finding.location ? `${finding.location.file}:${finding.location.line}` : "-",
+		finding.rule,
+		finding.node,
+	]);
+	const hints = [...new Set(report.findings.map((finding) => `${finding.rule}: ${finding.hint}`))];
+
+	return [table(["at", "rule", "code"], rows), "", ...hints].join("\n");
+}

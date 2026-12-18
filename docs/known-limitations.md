@@ -24,6 +24,13 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 - The call site is the line where the `db` chain starts (`db.select()`, `db.query.x.findMany()`), not the line of the `await`: a builder made in a helper and awaited elsewhere points at the helper. Bun's stack inside the Drizzle logger stops at `QueryPromise.then`, so the start of the chain is the last line khazad can read.
 - A statement sent through `db.$client`, or built by a `db` the snippet makes itself, has no call site (no `location`, left out of `--sarif`). Build mode never has one: nothing runs.
 
+## Security code rules
+
+- The code rules parse with the repo's own `typescript` (khazad ships no parser: no runtime dependency): a repo that does not resolve one gets them under Not checked.
+- Syntax only, no types and no data flow: a value is static when the same file fixes it (literal, `const`, ternary of literals, lookup in a `const` table). A constant imported from another file, or a lookup keyed by a typed union, still fires; a variable that only ever holds a constant at run time cannot be told apart.
+- `sql` is followed through a named import from `drizzle-orm` (aliases included), not through `import * as orm` or a re-export from a local module. `execute` and string concatenation are read on any client.
+- The CVE table is committed and updated by hand from the advisory: a CVE published after the last update is not reported.
+
 ## Health commands
 
 - `audit --security` findings name catalog objects, not source lines: `--sarif` lists the security rules with their `security-severity` and CWE tag but no result for them (a result needs a file and a line); `--json` and `--fail-on` carry them. Locating them in the migrations is KZD-29 and KZD-30.
