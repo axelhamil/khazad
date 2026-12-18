@@ -81,19 +81,38 @@ function flag(value: boolean | null): string {
 function findingsText(lint: MigrationsLint, ui: Ui): string[] {
 	if (lint.findings.length === 0) return [];
 
-	const lines = lint.findings.flatMap((finding) => {
+	const lines = lint.findings.flatMap((finding, index) => {
 		const where = finding.location ? `${finding.location.file}:${finding.location.line}` : "";
+		const fix = fixOf(lint, finding, occurrence(lint.findings, index));
 
-		return [`${finding.rule}  ${where}`, `  ${finding.hint}`, ...fixOf(lint, finding).map((line) => `    ${line}`)];
+		return [`${finding.rule}  ${where}`, `  ${finding.hint}`, ...fix.map((line) => `    ${line}`)];
 	});
 
 	return [ui.section("findings", lines.join("\n"))];
 }
 
-function fixOf(lint: MigrationsLint, finding: MigrationsLint["findings"][number]): string[] {
+type LintFinding = MigrationsLint["findings"][number];
+
+function occurrence(findings: readonly LintFinding[], index: number): number {
+	const finding = findings[index];
+
+	return findings.slice(0, index).filter((earlier) => sameChange(earlier, finding)).length;
+}
+
+function sameChange(left: LintFinding, right: LintFinding | undefined): boolean {
+	return (
+		left.node === right?.node &&
+		left.location?.file === right.location?.file &&
+		left.location?.line === right.location?.line
+	);
+}
+
+function fixOf(lint: MigrationsLint, finding: LintFinding, nth: number): string[] {
 	const { location, node } = finding;
 	const migration = lint.migrations.find(({ file }) => file === location?.file);
-	const change = migration?.changes.find((candidate) => candidate.line === location?.line && candidate.kind === node);
+	const changes = migration?.changes.filter(
+		(candidate) => candidate.line === location?.line && candidate.kind === node,
+	);
 
-	return change?.fix ?? [];
+	return changes?.[nth]?.fix ?? [];
 }
