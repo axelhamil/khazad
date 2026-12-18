@@ -65,6 +65,7 @@ Output `exit-code`: the worst khazad exit code (0 clean, 1 findings match `fail-
 
 ## Limits
 
+- Run it on `pull_request` only, never on `pull_request_target`: the action runs the pull request's code (`setup-command`, the snippets, `khazad.config.ts`), which `pull_request_target` would hand a write token and the repository's secrets. Keep `permissions` to the three of the example.
 - Fork pull requests get a read-only token: the SARIF upload and the comment cannot write. The upload step is `continue-on-error` and the comment step turns a refusal into a warning; the check and its exit code still run.
 - `audit` is off by default: a service database created for the job has no index usage, so `unused_index` fires on every index. Turn it on when `setup-command` restores data with real usage, or use `fail-on` with explicit rule ids.
 - The investigated snippets are the ones you list; the action does not map changed Drizzle files to snippets.
