@@ -1,0 +1,31 @@
+
+## Packages
+package      version
+drizzle-orm  0.45.4, line 0.x (REPO/fixtures/drizzle-app/node_modules/drizzle-orm)
+drizzle-kit  0.31.11 (REPO/fixtures/drizzle-app/node_modules/drizzle-kit)
+driver       bun-sql: bun V
+
+## Drizzle config
+REPO/fixtures/drizzle-app/drizzle.config.ts
+  dialect: postgresql
+  schema: ./src/schema.ts
+  out: ./drizzle
+  casing: snake_case
+  migrations.table: __fixture_migrations
+  migrations.schema: drizzle
+
+## Migrations
+REPO/fixtures/drizzle-app/drizzle: journal, 2 migrations, latest 0001_users_score
+
+## Relations API
+none (defineRelations( x0, relations( x0)
+
+## Capabilities (read from installed files)
+pg index builder: concurrently yes, using yes, where yes, with yes, include no, nullsFirst yes, op yes
+migrator: one transaction for all pending migrations
+drizzle-kit/api: generateDrizzleJson yes, generateMigration yes
+
+## Docs
+context7 /drizzle-team/drizzle-orm-docs
+https://raw.githubusercontent.com/drizzle-team/drizzle-orm/main/changelogs/drizzle-orm/0.45.4.md
+https://raw.githubusercontent.com/drizzle-team/drizzle-orm/main/changelogs/drizzle-kit/0.31.11.md

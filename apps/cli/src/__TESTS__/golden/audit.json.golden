@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "command": "audit",
+  "ok": true,
+  "connection": {
+  "url": "postgres://postgres:***@127.0.0.1:PORT/goldens",
+  "source": "--url"
+  },
+  "server": {
+  "version": V,
+  "versionNum": V
+  },
+  "result": {
+  "countersSince": {
+  "age": T,
+  "since_start": true
+  },
+  "unused": [
+  {
+  "index_name": "events_tenant_copy_idx",
+  "table_name": "events",
+  "size": 221184,
+  "definition": "CREATE INDEX events_tenant_copy_idx ON public.events USING btree (tenant_id)"
+  },
+  {
+  "index_name": "events_tenant_idx",
+  "table_name": "events",
+  "size": 221184,
+  "definition": "CREATE INDEX events_tenant_idx ON public.events USING btree (tenant_id)"
+  }
+  ],
+  "duplicates": [
+  {
+  "index_name": "events_tenant_copy_idx",
+  "table_name": "events",
+  "size": 221184,
+  "definition": "CREATE INDEX events_tenant_copy_idx ON public.events USING btree (tenant_id)",
+  "duplicate_of": "events_tenant_idx"
+  }
+  ],
+  "redundant": [],
+  "invalid": [],
+  "unindexedForeignKeys": [],
+  "deadOrUnanalyzed": [],
+  "lowCacheHit": [],
+  "sequences": [],
+  "lowHot": [],
+  "findings": [
+  {
+  "rule": "unused_index",
+  "node": "events_tenant_copy_idx",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {
+  "size": 221184,
+  "counters_age_seconds": T
+  },
+  "hint": "events_tenant_copy_idx was never scanned in 3s (since server start (never reset)): drop candidate if the counters cover a full business cycle; a replica may use it",
+  "fix": "remove index(\"events_tenant_copy_idx\") from the Drizzle table of events, then run drizzle-kit generate"
+  },
+  {
+  "rule": "unused_index",
+  "node": "events_tenant_idx",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {
+  "size": 221184,
+  "counters_age_seconds": T
+  },
+  "hint": "events_tenant_idx was never scanned in 3s (since server start (never reset)): drop candidate if the counters cover a full business cycle; a replica may use it",
+  "fix": "remove index(\"events_tenant_idx\") from the Drizzle table of events, then run drizzle-kit generate"
+  },
+  {
+  "rule": "duplicate_index",
+  "node": "events_tenant_copy_idx",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {
+  "size": 221184
+  },
+  "hint": "events_tenant_copy_idx duplicates events_tenant_idx (same columns, operator classes and predicate): drop it, keep the other",
+  "fix": "remove index(\"events_tenant_copy_idx\") from the Drizzle table of events, then run drizzle-kit generate"
+  }
+  ]
+  }
+}

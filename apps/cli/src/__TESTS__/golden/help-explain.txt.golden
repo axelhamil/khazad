@@ -1,0 +1,34 @@
+khazad explain (--file q.sql | -e "SQL" | stdin) [--params JSON] [--runs N] [--setup f.sql]... [--write] [--generic] [--analyze t1,t2] [--full]
+  measure one query: cold run, warm medians, findings, plan
+  --params '[1,"a"]'  JSON array bound to $1..$n (planned with the real values: custom plan)
+  --runs N            EXPLAIN ANALYZE runs (default 5): run 1 = cold, median of runs 2..N
+  --setup f.sql       repeatable, runs first in the same rolled-back transaction (seed, CREATE INDEX, SET LOCAL),
+                      after SELECT setseed(0.42): seed with random() + generate_series for reproducible data,
+                      never gen_random_uuid() for anything that drives the distribution
+  --write             allow DML or row locks (still rolled back, each run isolated, WAL added)
+  --generic           also measure the generic plan (prepared statements after 5 executions)
+  --analyze t1,t2     ANALYZE these tables inside the transaction first (reltuples, relpages and the analyze
+                      counters stay refreshed after the rollback: they are updated in place)
+  --full              keep the whole text plan (and raw JSON plan with --json)
+
+Global options:
+  --config FILE        project config (default khazad.config.ts at the git root); every setting below, --repo,
+                       --schema and --tenant-column: a flag wins over the config, the config over the default
+  --url URL            database URL (else config database, else env DATABASE_URL, else .env / .env.example up to the git root)
+  --json               machine output
+  --sarif              SARIF 2.1.0 log of the findings that have a file and line (--file, drizzle --run call site),
+                       uris relative to %SRCROOT% (the git root, else the working directory); a finding without
+                       one (-e, stdin, drizzle build mode) or outside that root is left out; not with --json
+  --timeout 30s        SET LOCAL statement_timeout (config thresholds.statementTimeout)
+  --lock-timeout 2s    SET LOCAL lock_timeout (config thresholds.lockTimeout)
+  --fail-on none       exit 1 when a finding matches: none (default), any, new, a security severity critical, high,
+                       medium or low (a security finding of that band or above, GitHub's security-severity bands 9.0,
+                       7.0, 4.0, 0.1), or rule ids rule_a,rule_b (config failOn; a config ignore entry with only a rule
+                       drops that rule's findings from --fail-on and --sarif)
+                       new: only a finding absent from .khazad/baseline.json (or with no fingerprint), or accepted but
+                       up by more than 25 % and 100 buffers since; no baseline file means every finding is new; the
+                       findings that fail are named on stderr; commands that report none (statements) never fail
+  --record             append one line to .khazad/runs.jsonl (config state.record, state.dir): command, rule ids,
+                       finding and statement fingerprints, verdicts; never a query or a value; only for commands that
+                       report findings, statements or verdicts (e.g. explain, audit, security, verify, drizzle)
+  -h, --help           help

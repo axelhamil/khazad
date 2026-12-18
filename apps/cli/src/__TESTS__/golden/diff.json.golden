@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "command": "diff",
+  "ok": true,
+  "result": {
+  "from": {
+  "ref": "RUN1",
+  "id": "RUN1"
+  },
+  "to": {
+  "ref": "RUN2",
+  "id": "RUN2"
+  },
+  "tolerancePercent": 25,
+  "D": [],
+  "fixed": [],
+  "worsened": [],
+  "unchanged": [
+  {
+  "fingerprint": "f1:2c2757dfc15bb2e7",
+  "rule": "seq_scan_selective_filter",
+  "buffers": 1112
+  }
+  ],
+  "verdicts": {
+  "before": [],
+  "after": [],
+  "worsened": false
+  },
+  "warnings": []
+  }
+}

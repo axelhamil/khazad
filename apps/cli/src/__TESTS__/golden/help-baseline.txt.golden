@@ -1,0 +1,33 @@
+khazad baseline accept <fingerprint>|--all-current | list | prune [--state-dir DIR]
+  accept findings into .khazad/baseline.json, list them, drop the ones no longer reproduced
+  accept FINGERPRINT  accept one finding of the last recorded run (its `fingerprint` in --json output)
+  accept --all-current  accept every finding of the last recorded run, and the statements it measured with none
+  list                what the baseline holds
+  prune               drop the entries the last recorded run no longer reproduces (record it over the same scope)
+  --state-dir DIR     state directory (config state.dir; default .khazad at the git root)
+  the last recorded run is the last line of runs.jsonl, written by --record (or config state.record);
+  a truncated or unreadable line there is skipped and reported as a warning, never fatal
+  baseline.json holds fingerprints and rule ids only: commit it, ignore the rest of .khazad/ (init suggests the lines)
+  no database: nothing is measured or opened
+
+Global options:
+  --config FILE        project config (default khazad.config.ts at the git root); every setting below, --repo,
+                       --schema and --tenant-column: a flag wins over the config, the config over the default
+  --url URL            database URL (else config database, else env DATABASE_URL, else .env / .env.example up to the git root)
+  --json               machine output
+  --sarif              SARIF 2.1.0 log of the findings that have a file and line (--file, drizzle --run call site),
+                       uris relative to %SRCROOT% (the git root, else the working directory); a finding without
+                       one (-e, stdin, drizzle build mode) or outside that root is left out; not with --json
+  --timeout 30s        SET LOCAL statement_timeout (config thresholds.statementTimeout)
+  --lock-timeout 2s    SET LOCAL lock_timeout (config thresholds.lockTimeout)
+  --fail-on none       exit 1 when a finding matches: none (default), any, new, a security severity critical, high,
+                       medium or low (a security finding of that band or above, GitHub's security-severity bands 9.0,
+                       7.0, 4.0, 0.1), or rule ids rule_a,rule_b (config failOn; a config ignore entry with only a rule
+                       drops that rule's findings from --fail-on and --sarif)
+                       new: only a finding absent from .khazad/baseline.json (or with no fingerprint), or accepted but
+                       up by more than 25 % and 100 buffers since; no baseline file means every finding is new; the
+                       findings that fail are named on stderr; commands that report none (statements) never fail
+  --record             append one line to .khazad/runs.jsonl (config state.record, state.dir): command, rule ids,
+                       finding and statement fingerprints, verdicts; never a query or a value; only for commands that
+                       report findings, statements or verdicts (e.g. explain, audit, security, verify, drizzle)
+  -h, --help           help

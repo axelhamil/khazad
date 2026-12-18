@@ -1,0 +1,257 @@
+{
+  "schemaVersion": 1,
+  "command": "rules",
+  "ok": true,
+  "result": {
+    "rules": [
+      {
+        "id": "seq_scan_selective_filter",
+        "summary": "A Seq Scan reads many pages to keep a small share of rows: an index on the filter columns should serve it."
+      },
+      {
+        "id": "index_filter_removes_most_rows",
+        "summary": "An index scan fetches many rows the Filter then discards: the discarded columns belong in the index."
+      },
+      {
+        "id": "estimate_off",
+        "summary": "The planner's row estimate is off by 10x or more: stale statistics, skew or correlated columns."
+      },
+      {
+        "id": "nested_loop_many_inner_loops",
+        "summary": "The inner side of a Nested Loop runs thousands of times: the outer estimate is wrong or the join lacks an index or a hash join."
+      },
+      {
+        "id": "sort_spills_to_disk",
+        "summary": "A Sort did not fit in work_mem and spilled to disk: an index in the ORDER BY order, fewer columns, or a higher work_mem for this query."
+      },
+      {
+        "id": "hash_multiple_batches",
+        "summary": "A Hash node was split into several batches (spills to disk): reduce the hashed side or raise work_mem for this query."
+      },
+      {
+        "id": "bitmap_lossy_blocks",
+        "summary": "A bitmap went lossy because work_mem is too small: pages are rechecked row by row."
+      },
+      {
+        "id": "index_only_scan_heap_fetches",
+        "summary": "An Index Only Scan still visits the heap for more than 10 % of its rows: the visibility map is stale, the table needs VACUUM."
+      },
+      {
+        "id": "memoize_low_hit_ratio",
+        "summary": "A Memoize node mostly misses: its cache costs more than it saves because the join key is too distinct."
+      },
+      {
+        "id": "cte_materialized",
+        "summary": "A CTE is materialized: predicates are not pushed into it. Reference it once, or mark it NOT MATERIALIZED."
+      },
+      {
+        "id": "jit_on_short_query",
+        "summary": "JIT compiled a query that runs under a second: turn jit off for this connection or pool."
+      },
+      {
+        "id": "planning_exceeds_execution",
+        "summary": "Planning takes longer than execution: too many partitions, joins or indexes, or a prepared statement is needed."
+      },
+      {
+        "id": "trigger_time",
+        "summary": "Triggers take more than 10 % of the execution time: often a foreign key check without an index on the referencing column."
+      },
+      {
+        "id": "shared_read_on_warm_runs",
+        "summary": "Warm runs still read more blocks from disk than from cache: the working set exceeds shared_buffers or the scan is too wide."
+      },
+      {
+        "id": "serialize_heavy",
+        "summary": "Converting and sending rows costs more than 30 % of the time: select only the columns you use and paginate."
+      },
+      {
+        "id": "stale_stats",
+        "summary": "Table statistics are missing or out of date: ANALYZE the table before trusting the plan."
+      },
+      {
+        "id": "small_data",
+        "summary": "The table is too small for the plan to mean anything: seed a realistic volume first."
+      },
+      {
+        "id": "generic_plan_worse",
+        "summary": "The generic plan of a prepared statement reads far more than the custom plan: pin custom plans or index for every value."
+      },
+      {
+        "id": "n_plus_one",
+        "summary": "The same statement ran many times with different parameters: batch it with inArray, a join or relations."
+      },
+      {
+        "id": "deep_offset",
+        "summary": "An OFFSET reads then throws away thousands of rows: use keyset pagination."
+      },
+      {
+        "id": "unused_index",
+        "summary": "A non-unique index no scan has used since the statistics were last reset: drop candidate, not a verdict."
+      },
+      {
+        "id": "duplicate_index",
+        "summary": "Two indexes with the same method, columns, operator classes, options and predicate: one of them is dead weight."
+      },
+      {
+        "id": "redundant_index",
+        "summary": "An index whose key columns are a leading prefix of another valid index: the wider one serves the same lookups."
+      },
+      {
+        "id": "invalid_index",
+        "summary": "An index left invalid by a failed `CREATE INDEX CONCURRENTLY`: it costs writes and serves no query."
+      },
+      {
+        "id": "fk_without_index",
+        "summary": "A foreign key whose referencing columns have no index starting with them: deletes and updates of the parent scan the child."
+      },
+      {
+        "id": "bloat",
+        "summary": "A table where dead tuples are a large share of its rows: autovacuum is not keeping up."
+      },
+      {
+        "id": "join_filter_removes_most_rows",
+        "summary": "A join builds many row pairs then throws most of them away with a Join Filter: give the join an equality condition or an index."
+      },
+      {
+        "id": "hash_aggregate_spills",
+        "summary": "A hashed GROUP BY or DISTINCT did not fit in work_mem and wrote partitions to disk: fewer groups, or a higher work_mem for this query."
+      },
+      {
+        "id": "app_role_superuser",
+        "summary": "The role the application connects as is a superuser: no privilege, policy or grant applies to it."
+      },
+      {
+        "id": "app_role_bypass_rls",
+        "summary": "The app role has `BYPASSRLS`: every row level security policy is skipped for it."
+      },
+      {
+        "id": "app_role_create_privileges",
+        "summary": "The app role can create roles (`CREATEROLE`) or databases (`CREATEDB`)."
+      },
+      {
+        "id": "app_role_owns_rls_table",
+        "summary": "The app role owns a table with row level security enabled but not forced: its policies do not apply to the app."
+      },
+      {
+        "id": "schema_create_to_public",
+        "summary": "Every role can create objects in this schema (`CREATE` granted to `PUBLIC`)."
+      },
+      {
+        "id": "public_table_grant",
+        "summary": "A table, view or sequence grants privileges to `PUBLIC`: every role, present and future, holds them."
+      },
+      {
+        "id": "public_default_privileges",
+        "summary": "Default privileges grant every new table or sequence to `PUBLIC`."
+      },
+      {
+        "id": "security_definer_search_path",
+        "summary": "A `SECURITY DEFINER` function executable by `PUBLIC` does not fix its `search_path`."
+      },
+      {
+        "id": "function_in_writable_schema",
+        "summary": "The app role can create objects in a schema that holds functions."
+      },
+      {
+        "id": "external_access_extension",
+        "summary": "An extension or language in the database reaches outside it: other servers, the server's files, or unsandboxed code."
+      },
+      {
+        "id": "sensitive_column_plain_text",
+        "summary": "A column named like a secret (`password`, `token`, `secret`, `api_key`) stores plain text: a hint to review, never an error."
+      },
+      {
+        "id": "tenant_table_without_rls",
+        "summary": "A table carries a tenant column and row level security is off: nothing in the database keeps one tenant from another's rows."
+      },
+      {
+        "id": "rls_enabled_without_policy",
+        "summary": "Row level security is on for a table that has no policy: every role but its owner and BYPASSRLS roles sees no row."
+      },
+      {
+        "id": "rls_policy_tenant_drift",
+        "summary": "A tenant table has RLS and policies, but a permissive policy does not isolate the tenant: the policies do not isolate tenants."
+      },
+      {
+        "id": "sql_raw_dynamic",
+        "summary": "`sql.raw()` receives text that is not fixed in the code: that text becomes SQL, unescaped."
+      },
+      {
+        "id": "sql_identifier_dynamic",
+        "summary": "`sql.identifier()` receives a name that is not fixed in the code: the caller picks the table or column."
+      },
+      {
+        "id": "execute_dynamic_string",
+        "summary": "`execute()` receives a string built from a variable, run as SQL text."
+      },
+      {
+        "id": "sql_string_concatenation",
+        "summary": "A SQL statement is built as a string from a variable, by `+` or an untagged template."
+      },
+      {
+        "id": "drizzle_orm_vulnerable_version",
+        "summary": "The drizzle-orm the repo installs is in the range of a published advisory."
+      },
+      {
+        "id": "tenant_predicate_missing",
+        "summary": "A Drizzle query reads, updates or deletes rows of a tenant table and none of its conditions names a tenant column."
+      },
+      {
+        "id": "where_may_be_undefined",
+        "summary": "`.where()` receives a filter that can be `undefined`: the statement then runs with no `WHERE` at all."
+      },
+      {
+        "id": "write_without_where",
+        "summary": "A Drizzle `update(table).set(...)` or `delete(table)` has no `.where()`: it writes every row of the table."
+      },
+      {
+        "id": "mass_assignment",
+        "summary": "`.values()` or `.set()` receives the request body, or a spread of it, with no schema parse in between."
+      },
+      {
+        "id": "like_unescaped_input",
+        "summary": "A drizzle `like`, `ilike`, `notLike` or `notIlike` pattern is built from input whose `%` and `_` are not escaped."
+      },
+      {
+        "id": "limit_from_input",
+        "summary": "`.limit()` or `.offset()` is taken from the request with no cap."
+      },
+      {
+        "id": "rls_disabled",
+        "summary": "A migration turns row level security off a table, or stops forcing it on the table owner."
+      },
+      {
+        "id": "policy_dropped",
+        "summary": "A migration drops a row level security policy without creating it again."
+      },
+      {
+        "id": "index_not_concurrent",
+        "summary": "A migration builds an index on an existing table without CONCURRENTLY: writes wait for the whole build."
+      },
+      {
+        "id": "add_column_rewrite",
+        "summary": "A migration adds a column that rewrites every row under ACCESS EXCLUSIVE: reads and writes wait."
+      },
+      {
+        "id": "column_type_rewrite",
+        "summary": "A migration changes a column type in a way that rewrites the table under ACCESS EXCLUSIVE."
+      },
+      {
+        "id": "set_not_null_scan",
+        "summary": "A migration sets NOT NULL on an existing column: the table is read in full under ACCESS EXCLUSIVE."
+      },
+      {
+        "id": "constraint_not_valid_missing",
+        "summary": "A migration adds a foreign key or a CHECK without NOT VALID: the table is read in full under its lock."
+      },
+      {
+        "id": "unique_constraint_lock",
+        "summary": "A migration adds a UNIQUE or PRIMARY KEY constraint: its index is built under ACCESS EXCLUSIVE."
+      },
+      {
+        "id": "n_plus_one_scaling",
+        "summary": "A statement ran more times as the data grew: the loop is proportional to the rows, not bounded, so fetch them in one query."
+      }
+    ]
+  }
+}

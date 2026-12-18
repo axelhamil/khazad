@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 1,
+  "command": "investigate",
+  "ok": true,
+  "connection": {
+  "url": "postgres://postgres:***@127.0.0.1:PORT/khazad_test",
+  "source": "--url"
+  },
+  "server": {
+  "version": V,
+  "versionNum": V
+  },
+  "result": {
+  "environment": {
+  "server": {
+  "version": V,
+  "major": 18,
+  "explainOptions": [
+  "WAL",
+  "GENERIC_PLAN",
+  "SERIALIZE",
+  "MEMORY"
+  ]
+  },
+  "images": [
+  {
+  "file": "docker-compose.yaml",
+  "image": "khazad-postgres-hypopg:18",
+  "mismatch": false
+  },
+  {
+  "file": "infra/docker/postgres-hypopg/Dockerfile",
+  "image": "postgres:18",
+  "mismatch": false
+  }
+  ],
+  "settings": [
+  {
+  "name": "work_mem",
+  "value": "4MB",
+  "source": "default"
+  },
+  {
+  "name": "random_page_cost",
+  "value": "4",
+  "source": "default"
+  },
+  {
+  "name": "effective_cache_size",
+  "value": "4GB",
+  "source": "default"
+  },
+  {
+  "name": "jit",
+  "value": "on",
+  "source": "default"
+  },
+  {
+  "name": "max_parallel_workers_per_gather",
+  "value": "2",
+  "source": "default"
+  },
+  {
+  "name": "plan_cache_mode",
+  "value": "auto",
+  "source": "default"
+  }
+  ],
+  "extensions": []
+  },
+  "statements": [
+  {
+  "position": 1,
+  "calls": 1,
+  "query": "SELECT id, created_at FROM events WHERE tenant_id = 8 ORDER BY created_at DESC LIMIT 20",
+  "paramSource": "statistics (pg_stats)",
+  "scenarios": [
+  {
+  "name": "given",
+  "params": [],
+  "values": []
+  }
+  ],
+  "tables": [
+  {
+  "name": "public.events",
+  "schema": "public",
+  "table": "events",
+  "rows": 30000,
+  "pages": 1112,
+  "currentPages": 1112,
+  "liveRows": 0,
+  "vacuumedSinceAnalyze": false,
+  "hasStats": true,
+  "modifiedSinceAnalyze": 0,
+  "oid": 16584,
+  "totalBytes": 9830400,
+  "analyzeAge": T,
+  "stale": false,
+  "writesPerHour": 0,
+  "small": false
+  }
+  ],
+  "indexes": [
+  {
+  "table": "public.events",
+  "name": "events_pkey",
+  "columns": [
+  "id"
+  ],
+  "unique": true,
+  "primary": true,
+  "valid": true,
+  "method": "btree",
+  "sizeBytes": 688128,
+  "idxScan": 0,
+  "coveredBy": [],
+  "usedBy": []
+  }
+  ],
+  "statistics": {
+  "columns": [
+  {
+  "table": "public.events",
+  "column": "created_at",
+  "nullFrac": 0,
+  "nDistinct": -1,
+  "correlation": -1,
+  "mostCommon": []
+  },
+  {
+  "table": "public.events",
+  "column": "tenant_id",
+  "nullFrac": 0,
+  "nDistinct": 150,
+  "correlation": 0.01146761141717434,
+  "mostCommon": [
+  {
+  "value": "0",
+  "freq": 0.006666666828095913
+  },
+  {
+  "value": "1",
+  "freq": 0.006666666828095913
+  },
+  {
+  "value": "2",
+  "freq": 0.006666666828095913
+  }
+  ]
+  }
+  ],
+  "extended": []
+  },
+  "measurements": [
+  {
+  "scenario": "given",
+  "mode": "custom",
+  "runs": 3,
+  "buffers": {
+  "cold": T,
+  "median": T,
+  "min": T,
+  "max": T
+  },
+  "sharedReadMedian": 0,
+  "tempMedian": 0,
+  "executionMs": {
+  "cold": T,
+  "median": T,
+  "min": T,
+  "max": T
+  },
+  "planningMsMedian": T,
+  "rows": 20,
+  "planShape": "0:Limit | 0.0:Sort | 0.0.0:Seq Scan on events",
+  "indexesUsed": [],
+  "textPlan": "Limit  (cost=1492.32..1492.37 rows=20 width=12) (actual time=T rows=20.00 loops=1)\n  Buffers: shared hit=1112\n  ->  Sort  (cost=1492.32..1492.82 rows=200 width=12) (actual time=T rows=20.00 loops=1)\n  Sort Key: created_at DESC\n  Sort Method: top-N heapsort  Memory: M\n  Buffers: shared hit=1112\n  ->  Seq Scan on events  (cost=0.00..1487.00 rows=200 width=12) (actual time=T rows=200.00 loops=1)\n  Filter: (tenant_id = 8)\n  Rows Removed by Filter: 29800\n  Buffers: shared hit=1112\nSettings: max_parallel_workers_per_gather = '0', plan_cache_mode = 'force_custom_plan'\nPlanning:\n  Memory: used=1kB  allocated=8kB\nPlanning Time=T\nSerialization: time=T  output=1kB  format=text\nExecution Time=T"
+  }
+  ],
+  "findings": [
+  {
+  "rule": "seq_scan_selective_filter",
+  "node": "Seq Scan on events",
+  "path": "0.0.0",
+  "costMs": T,
+  "buffers": 1112,
+  "numbers": {
+  "pages": 1112,
+  "rows_per_loop": 200,
+  "removed_per_loop": 29800,
+  "filtered_pct": 99.33,
+  "ms": T
+  },
+  "hint": "seq scan reads 1112 pages to keep D of rows: an index on the filter columns ((tenant_id = 8)) should serve it",
+  "scenario": "given custom",
+  "location": {
+  "file": "../apps/cli/src/__TESTS__/golden/events-tenant.sql",
+  "line": 1
+  },
+  "fingerprint": "f1:2c2757dfc15bb2e7",
+  "statement": "s1:650eea2963d4d699"
+  }
+  ],
+  "location": {
+  "file": "../apps/cli/src/__TESTS__/golden/events-tenant.sql",
+  "line": 1
+  }
+  }
+  ]
+  }
+}

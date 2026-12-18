@@ -1,0 +1,321 @@
+{
+  "schemaVersion": 1,
+  "command": "security",
+  "ok": true,
+  "connection": {
+  "url": "postgres://postgres:***@127.0.0.1:PORT/goldens",
+  "source": "--url"
+  },
+  "server": {
+  "version": V,
+  "versionNum": V
+  },
+  "result": {
+  "repo": "REPO/fixtures/eval/drizzle-app",
+  "drizzleOrm": {
+  "version": V,
+  "path": "REPO/fixtures/eval/drizzle-app/node_modules/drizzle-orm"
+  },
+  "typescript": {
+  "version": V,
+  "path": "REPO/node_modules/.pnpm/typescript@5.9.3/node_modules/typescript"
+  },
+  "files": 26,
+  "findings": [
+  {
+  "rule": "app_role_superuser",
+  "node": "app",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "app: superuser skips every privilege and RLS policy: keep roles NOSUPERUSER",
+  "location": {
+  "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+  "line": 12
+  }
+  },
+  {
+  "rule": "sql_raw_dynamic",
+  "node": "sql.raw(query)",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "sql.raw() inserts its argument as SQL text unescaped: pass values through the sql`` template (parameters) and pick identifiers or keywords from a fixed list",
+  "location": {
+  "file": "eval/drizzle-app/src/security/concatenated-query.ts",
+  "line": 10
+  }
+  },
+  {
+  "rule": "execute_dynamic_string",
+  "node": "db.execute(`select id, total from orders where status = '${status}'`)",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "execute() runs a plain string as SQL: build the query with the sql`` tag so interpolated values become parameters",
+  "location": {
+  "file": "eval/drizzle-app/src/security/execute-dynamic.ts",
+  "line": 7
+  }
+  },
+  {
+  "rule": "sql_raw_dynamic",
+  "node": "sql.raw(sort)",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "sql.raw() inserts its argument as SQL text unescaped: pass values through the sql`` template (parameters) and pick identifiers or keywords from a fixed list",
+  "location": {
+  "file": "eval/drizzle-app/src/security/raw-dynamic.ts",
+  "line": 9
+  }
+  },
+  {
+  "rule": "rls_disabled",
+  "node": "notes",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "notes: its policies stop applying, every role that can read it sees every row: keep RLS enabled",
+  "location": {
+  "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+  "line": 1
+  }
+  },
+  {
+  "rule": "security_definer_search_path",
+  "node": "note_count",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "note_count: it runs with its owner's rights and resolves names with the caller's path: add SET search_path = pg_catalog, pg_temp",
+  "location": {
+  "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+  "line": 6
+  }
+  },
+  {
+  "rule": "app_role_bypass_rls",
+  "node": "app",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "app: BYPASSRLS makes every policy moot for the role: keep roles NOBYPASSRLS",
+  "location": {
+  "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+  "line": 11
+  }
+  },
+  {
+  "rule": "sql_string_concatenation",
+  "node": "`select id, name from users where email = '${email}'`",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "SQL text built by concatenation or an untagged template: use the sql`` tag or the query builder so values become parameters",
+  "location": {
+  "file": "eval/drizzle-app/src/security/concatenated-query.ts",
+  "line": 8
+  }
+  },
+  {
+  "rule": "write_without_where",
+  "node": "db.update(orders)",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "update or delete with no .where() touches every row of the table: add the where, or write .where(sql`true`) when the whole table is really meant",
+  "location": {
+  "file": "eval/drizzle-app/src/security/write-without-where.ts",
+  "line": 8
+  }
+  },
+  {
+  "rule": "where_may_be_undefined",
+  "node": "db .select() .from(orders) .where( and( filters.status ? eq(orders.status, fi...",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "and() and or() of conditions that are all undefined return undefined and .where(undefined) drops the filter: the statement reads or writes every row; reject an empty filter set before the query or keep one condition always present",
+  "location": {
+  "file": "eval/drizzle-app/src/security/lost-filter.ts",
+  "line": 14
+  }
+  },
+  {
+  "rule": "mass_assignment",
+  "node": "db.insert(users).values(req.body)",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "values() or set() receives the request body as is: the caller can write any column (role, owner, price); parse it with a schema that lists the writable columns (drizzle-zod createInsertSchema().pick, Zod, valibot) first",
+  "location": {
+  "file": "eval/drizzle-app/src/security/mass-assignment.ts",
+  "line": 12
+  }
+  },
+  {
+  "rule": "schema_create_to_public",
+  "node": "SCHEMA \"public\"",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "SCHEMA \"public\": any role can create objects that shadow yours: grant CREATE to the owner role only",
+  "location": {
+  "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+  "line": 4
+  }
+  },
+  {
+  "rule": "policy_dropped",
+  "node": "own_documents on documents",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "own_documents on documents: the rows it guarded follow the remaining policies, or none at all: create the replacement",
+  "location": {
+  "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+  "line": 2
+  }
+  },
+  {
+  "rule": "public_table_grant",
+  "node": "TABLE \"notes\"",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "TABLE \"notes\": every role, present and future, gets these privileges: grant them to the app role instead",
+  "location": {
+  "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+  "line": 3
+  }
+  },
+  {
+  "rule": "public_default_privileges",
+  "node": "default privileges IN SCHEMA \"public\"",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "default privileges IN SCHEMA \"public\": every table created later is granted to every role: name the app role instead",
+  "location": {
+  "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+  "line": 5
+  }
+  },
+  {
+  "rule": "sql_identifier_dynamic",
+  "node": "sql.identifier(table)",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "sql.identifier() from a variable lets the caller choose the table or column: map the input to an allowlist of names first",
+  "location": {
+  "file": "eval/drizzle-app/src/security/identifier-dynamic.ts",
+  "line": 8
+  }
+  },
+  {
+  "rule": "like_unescaped_input",
+  "node": "ilike(users.name, `%${term}%`)",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "like/ilike pattern built from input keeps its % and _ wildcards: the caller can match everything or force a full scan; escape \\, % and _ in the input before adding your own wildcards",
+  "location": {
+  "file": "eval/drizzle-app/src/security/like-unescaped.ts",
+  "line": 12
+  }
+  },
+  {
+  "rule": "limit_from_input",
+  "node": "db.select().from(orders).limit(Number(req.query.limit))",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "limit() or offset() taken from the request with no cap: one call can ask for every row or a huge offset; clamp it (Math.min) or parse it with a schema max",
+  "location": {
+  "file": "eval/drizzle-app/src/security/limit-from-input.ts",
+  "line": 12
+  }
+  },
+  {
+  "rule": "external_access_extension",
+  "node": "dblink",
+  "path": "",
+  "costMs": T,
+  "buffers": 0,
+  "numbers": {},
+  "hint": "dblink: the database can reach the network or the server's files: drop it unless the app needs it",
+  "location": {
+  "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+  "line": 10
+  }
+  }
+  ],
+  "notChecked": [
+  {
+  "rules": [
+  "tenant_predicate_missing"
+  ],
+  "reason": "no tenant column given: pass --tenant-column or set tenantColumns in khazad.config.ts"
+  },
+  {
+  "rules": [
+  "app_role_superuser",
+  "app_role_bypass_rls",
+  "app_role_create_privileges"
+  ],
+  "reason": "no app role given: pass --app-role or set security.appRole in khazad.config.ts"
+  },
+  {
+  "rules": [
+  "app_role_owns_rls_table"
+  ],
+  "reason": "no app role given: pass --app-role or set security.appRole in khazad.config.ts"
+  },
+  {
+  "rules": [
+  "function_in_writable_schema"
+  ],
+  "reason": "no app role given: pass --app-role or set security.appRole in khazad.config.ts"
+  },
+  {
+  "rules": [
+  "tenant_table_without_rls"
+  ],
+  "reason": "no tenant column given: pass --tenant-column or set tenantColumns in khazad.config.ts"
+  },
+  {
+  "rules": [
+  "rls_policy_tenant_drift"
+  ],
+  "reason": "no tenant column given: pass --tenant-column or set tenantColumns in khazad.config.ts"
+  }
+  ],
+  "migrations": {
+  "dir": "eval/drizzle-app/drizzle",
+  "files": 3
+  },
+  "catalog": {
+  "appRole": null
+  }
+  }
+}

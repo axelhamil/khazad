@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "command": "baseline",
+  "ok": true,
+  "result": {
+  "action": "list",
+  "dir": "TMP/.khazad",
+  "changed": 0,
+  "baseline": {
+  "schemaVersion": 1,
+  "findings": [
+  {
+  "fingerprint": "f1:2c2757dfc15bb2e7",
+  "rule": "seq_scan_selective_filter",
+  "acceptedAt": "DATE",
+  "buffers": 1112
+  }
+  ],
+  "fine": []
+  },
+  "warnings": []
+  }
+}

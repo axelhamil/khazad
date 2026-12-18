@@ -1,0 +1,51 @@
+db: postgres://postgres:***@127.0.0.1:PORT/goldens (from --url) · PostgreSQL V
+REPO/fixtures/eval/drizzle-app: drizzle-orm 0.45.4, typescript 5.9.3, 26 files scanned, 3 migrations in eval/drizzle-app/drizzle, catalog read
+
+## Findings
+severity  at  rule  object
+critical  eval/drizzle-app/drizzle/0002_security_defects.sql:12  app_role_superuser  app
+critical  eval/drizzle-app/src/security/concatenated-query.ts:10  sql_raw_dynamic  sql.raw(query)
+critical  eval/drizzle-app/src/security/execute-dynamic.ts:7  execute_dynamic_string  db.execute(`select id, total from orders where status = '${status}'`)
+critical  eval/drizzle-app/src/security/raw-dynamic.ts:9  sql_raw_dynamic  sql.raw(sort)
+high  eval/drizzle-app/drizzle/0002_security_defects.sql:1  rls_disabled  notes
+high  eval/drizzle-app/drizzle/0002_security_defects.sql:6  security_definer_search_path  note_count
+high  eval/drizzle-app/drizzle/0002_security_defects.sql:11  app_role_bypass_rls  app
+high  eval/drizzle-app/src/security/concatenated-query.ts:8  sql_string_concatenation  `select id, name from users where email = '${email}'`
+high  eval/drizzle-app/src/security/write-without-where.ts:8  write_without_where  db.update(orders)
+high  eval/drizzle-app/src/security/lost-filter.ts:14  where_may_be_undefined  db .select() .from(orders) .where( and( filters.status ? eq(orders.status, fi...
+high  eval/drizzle-app/src/security/mass-assignment.ts:12  mass_assignment  db.insert(users).values(req.body)
+high  eval/drizzle-app/drizzle/0002_security_defects.sql:4  schema_create_to_public  SCHEMA "public"
+medium  eval/drizzle-app/drizzle/0002_security_defects.sql:2  policy_dropped  own_documents on documents
+medium  eval/drizzle-app/drizzle/0002_security_defects.sql:3  public_table_grant  TABLE "notes"
+medium  eval/drizzle-app/drizzle/0002_security_defects.sql:5  public_default_privileges  default privileges IN SCHEMA "public"
+medium  eval/drizzle-app/src/security/identifier-dynamic.ts:8  sql_identifier_dynamic  sql.identifier(table)
+medium  eval/drizzle-app/src/security/like-unescaped.ts:12  like_unescaped_input  ilike(users.name, `%${term}%`)
+medium  eval/drizzle-app/src/security/limit-from-input.ts:12  limit_from_input  db.select().from(orders).limit(Number(req.query.limit))
+medium  eval/drizzle-app/drizzle/0002_security_defects.sql:10  external_access_extension  dblink
+
+app_role_superuser: app: superuser skips every privilege and RLS policy: keep roles NOSUPERUSER
+sql_raw_dynamic: sql.raw() inserts its argument as SQL text unescaped: pass values through the sql`` template (parameters) and pick identifiers or keywords from a fixed list
+execute_dynamic_string: execute() runs a plain string as SQL: build the query with the sql`` tag so interpolated values become parameters
+rls_disabled: notes: its policies stop applying, every role that can read it sees every row: keep RLS enabled
+security_definer_search_path: note_count: it runs with its owner's rights and resolves names with the caller's path: add SET search_path = pg_catalog, pg_temp
+app_role_bypass_rls: app: BYPASSRLS makes every policy moot for the role: keep roles NOBYPASSRLS
+sql_string_concatenation: SQL text built by concatenation or an untagged template: use the sql`` tag or the query builder so values become parameters
+write_without_where: update or delete with no .where() touches every row of the table: add the where, or write .where(sql`true`) when the whole table is really meant
+where_may_be_undefined: and() and or() of conditions that are all undefined return undefined and .where(undefined) drops the filter: the statement reads or writes every row; reject an empty filter set before the query or keep one condition always present
+mass_assignment: values() or set() receives the request body as is: the caller can write any column (role, owner, price); parse it with a schema that lists the writable columns (drizzle-zod createInsertSchema().pick, Zod, valibot) first
+schema_create_to_public: SCHEMA "public": any role can create objects that shadow yours: grant CREATE to the owner role only
+policy_dropped: own_documents on documents: the rows it guarded follow the remaining policies, or none at all: create the replacement
+public_table_grant: TABLE "notes": every role, present and future, gets these privileges: grant them to the app role instead
+public_default_privileges: default privileges IN SCHEMA "public": every table created later is granted to every role: name the app role instead
+sql_identifier_dynamic: sql.identifier() from a variable lets the caller choose the table or column: map the input to an allowlist of names first
+like_unescaped_input: like/ilike pattern built from input keeps its % and _ wildcards: the caller can match everything or force a full scan; escape \, % and _ in the input before adding your own wildcards
+limit_from_input: limit() or offset() taken from the request with no cap: one call can ask for every row or a huge offset; clamp it (Math.min) or parse it with a schema max
+external_access_extension: dblink: the database can reach the network or the server's files: drop it unless the app needs it
+
+## Not checked
+tenant_predicate_missing: no tenant column given: pass --tenant-column or set tenantColumns in khazad.config.ts
+app_role_superuser, app_role_bypass_rls, app_role_create_privileges: no app role given: pass --app-role or set security.appRole in khazad.config.ts
+app_role_owns_rls_table: no app role given: pass --app-role or set security.appRole in khazad.config.ts
+function_in_writable_schema: no app role given: pass --app-role or set security.appRole in khazad.config.ts
+tenant_table_without_rls: no tenant column given: pass --tenant-column or set tenantColumns in khazad.config.ts
+rls_policy_tenant_drift: no tenant column given: pass --tenant-column or set tenantColumns in khazad.config.ts

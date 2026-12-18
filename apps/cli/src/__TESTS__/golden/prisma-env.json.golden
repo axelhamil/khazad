@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "command": "prisma-env",
+  "ok": true,
+  "result": {
+    "client": {
+      "version": "7.10.1",
+      "path": "REPO/fixtures/prisma-app/node_modules/@prisma/client"
+    },
+    "cli": {
+      "version": "7.10.1",
+      "path": "REPO/fixtures/prisma-app/node_modules/prisma"
+    },
+    "adapter": {
+      "version": "7.10.1",
+      "path": "REPO/fixtures/prisma-app/node_modules/@prisma/adapter-pg"
+    },
+    "pg": {
+      "version": "8.23.1",
+      "path": "REPO/fixtures/prisma-app/node_modules/pg"
+    },
+    "provider": "postgresql",
+    "schema": {
+      "path": "REPO/fixtures/prisma-app/prisma/schema.prisma",
+      "config": "REPO/fixtures/prisma-app/prisma.config.ts",
+      "files": 1,
+      "models": 3
+    },
+    "generator": {
+      "provider": "prisma-client",
+      "output": "REPO/fixtures/prisma-app/src/generated/prisma",
+      "client": "REPO/fixtures/prisma-app/src/generated/prisma/client.ts"
+    },
+    "migrations": {
+      "dir": "REPO/fixtures/prisma-app/prisma/migrations",
+      "count": 0
+    },
+    "run": {
+      "supported": true,
+      "reason": "the repo's @prisma/adapter-pg on one connection khazad holds, rolled back"
+    }
+  }
+}
