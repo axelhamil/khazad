@@ -84,13 +84,13 @@ describe("buildSite", () => {
 		expect(String(files.get("index.html"))).toContain('src="assets/hero-light.svg"');
 	});
 
-	test("rewrites a video source and its poster relative to the page", async () => {
-		const { files } = await buildWith(
-			"video",
-			'# khazad\n\n<video src="docs/assets/hero-dark.svg" poster="docs/assets/hero-light.svg" controls></video>\n',
-		);
+	test("plays a GitHub user attachment alone on its line as a video", async () => {
+		const url = "https://github.com/user-attachments/assets/f5d78c2e-cdbb-43c5-acae-58ffdb69cf2b";
+		const { files } = await buildWith("attachment", `# khazad\n\n${url}\n\nsee ${url}\n`);
+		const html = String(files.get("index.html"));
 
-		expect(String(files.get("index.html"))).toContain('src="assets/hero-dark.svg" poster="assets/hero-light.svg"');
+		expect(html).toContain(`<video src="${url}" controls preload="metadata" width="100%"></video>`);
+		expect(html).toContain(`<p>see ${url}</p>`);
 	});
 
 	test("links a repo file that is not a page to its GitHub source", async () => {

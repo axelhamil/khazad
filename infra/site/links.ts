@@ -1,6 +1,6 @@
 import { dirname, join, normalize, relative } from "node:path/posix";
 
-const ATTRIBUTE = /\b(href|src|srcset|poster)="([^"]*)"/g;
+const ATTRIBUTE = /\b(href|src|srcset)="([^"]*)"/g;
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 const ANCHOR_ID = /\bid="([^"]+)"/g;
 

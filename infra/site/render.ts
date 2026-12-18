@@ -2,6 +2,7 @@ import { relativeLink } from "./links.ts";
 import type { Page } from "./pages.ts";
 import { STYLE } from "./theme.ts";
 
+const ATTACHMENT_VIDEO = /<p>(https:\/\/github\.com\/user-attachments\/assets\/[0-9a-f-]+)<\/p>/g;
 const CALLOUT = /<blockquote>\n<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\n?/g;
 const GROUPS: readonly Page["group"][] = ["Start", "Rules", "Project"];
 const NAV_ORDER: Record<"Start" | "Project", readonly string[]> = {
@@ -15,14 +16,16 @@ function escapeHtml(text: string): string {
 
 /**
  * Markdown to html: tables get a scroll wrapper and GitHub alert blockquotes (`> [!WARNING]`) become
- * a `callout` blockquote carrying its kind. Headings carry ids so pages can be linked by anchor.
+ * a `callout` blockquote carrying its kind. Headings carry ids so pages can be linked by anchor. A
+ * GitHub user attachment URL alone on its line, which GitHub plays as a video, becomes a `<video>`.
  */
 export function renderMarkdown(markdown: string): string {
 	return Bun.markdown
 		.html(markdown, { headings: true })
 		.replace(CALLOUT, (_, kind: string) => `<blockquote class="callout" data-kind="${kind.toLowerCase()}">\n<p>`)
 		.replace(/<table>/g, '<div class="scroll"><table>')
-		.replace(/<\/table>/g, "</table></div>");
+		.replace(/<\/table>/g, "</table></div>")
+		.replace(ATTACHMENT_VIDEO, '<video src="$1" controls preload="metadata" width="100%"></video>');
 }
 
 function navItem(current: Page, page: Page): string {
