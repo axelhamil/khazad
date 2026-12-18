@@ -81,13 +81,13 @@ function sitemap(slugs: readonly string[]): string {
  */
 export function buildSite(root: string, cliHelp: string, ruleIds: readonly string[]): SiteBuild {
 	const { pages, problems } = collectPages(root, cliHelp, ruleIds);
-	const home = homePage({ demo: demoOf(readFileSync(join(root, "README.md"), "utf8")), ruleCount: ruleIds.length });
+	const assets = assetFiles(root);
+	const demo = demoOf(readFileSync(join(root, "README.md"), "utf8"), assets);
 	const html = new Map([
-		["index.html", home],
+		["index.html", homePage({ demo, ruleCount: ruleIds.length })],
 		[NOT_FOUND, notFoundPage()],
 		...pages.map((page) => [page.slug, render(root, page, pages)] as const),
 	]);
-	const assets = assetFiles(root);
 	const files = new Map<string, string | Uint8Array>([...html, ...assets, ["sitemap.xml", sitemap([...html.keys()])]]);
 
 	return {

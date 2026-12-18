@@ -32,7 +32,18 @@ function fiche(id: string): string {
 	return `# ${id}\n\nOne line of ${id}.\n\n${sections.join("\n")}`;
 }
 
-async function seed(root: string, files: Record<string, string>): Promise<void> {
+function pngHeader(width: number, height: number): Uint8Array {
+	const png = new Uint8Array(33);
+	const header = new DataView(png.buffer);
+
+	png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+	header.setUint32(16, width);
+	header.setUint32(20, height);
+
+	return png;
+}
+
+async function seed(root: string, files: Record<string, string | Uint8Array>): Promise<void> {
 	await Promise.all(
 		Object.entries(files).map(async ([path, text]) => {
 			await mkdir(dirname(join(root, path)), { recursive: true });
@@ -41,7 +52,7 @@ async function seed(root: string, files: Record<string, string>): Promise<void> 
 	);
 }
 
-function baseFiles(readme: string): Record<string, string> {
+function baseFiles(readme: string): Record<string, string | Uint8Array> {
 	return {
 		"README.md": `${readme}\n\n${GUIDE_SECTIONS}`,
 		"SECURITY.md": "# Security\n\n## Scope\n\ntext\n",
@@ -59,7 +70,7 @@ function baseFiles(readme: string): Record<string, string> {
 		"docs/assets/hero-dark.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>",
 		"docs/assets/hero-light.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>",
 		"docs/assets/favicon.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>",
-		"docs/assets/demo.png": "png",
+		"docs/assets/demo.png": pngHeader(1920, 1080),
 		"docs/roadmap/ROADMAP.md": "# Roadmap\n\n[ticket](tickets/KZD-99-x.md)\n",
 		"docs/roadmap/tickets/KZD-99-x.md": "# KZD-99 x\n\n[back](../ROADMAP.md)\n",
 		...Object.fromEntries(IDS.map((id) => [`docs/rules/${id}.md`, fiche(id)])),
@@ -112,7 +123,7 @@ describe("buildSite", () => {
 		const home = String(files.get("index.html"));
 
 		expect(problems).toEqual([]);
-		expect(home).toContain(`<video src="${VIDEO}" poster="assets/demo.png"`);
+		expect(home).toContain(`<video src="${VIDEO}" poster="assets/demo.png" width="1920" height="1080"`);
 		expect(home).toContain('<a href="rules/index.html">2 rules</a>');
 		expect(home).toContain('<link rel="canonical" href="https://axelhamil.github.io/khazad/">');
 	});

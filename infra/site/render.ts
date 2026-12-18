@@ -72,11 +72,21 @@ export function renderMarkdown(markdown: string): string {
 		.replace(ATTACHMENT_VIDEO, (_, url: string) => videoFigure(url));
 }
 
-/** A GitHub user attachment played inline: controls, metadata only until the reader presses play, an optional poster. */
-export function videoFigure(url: string, poster?: string): string {
-	const still = poster ? ` poster="${poster}"` : "";
+/** Pixel size of a video's poster, so the player reserves the video's box before it loads. */
+export interface FrameSize {
+	width: number;
+	height: number;
+}
 
-	return `<div class="video"><video src="${url}"${still} controls preload="metadata" playsinline width="1378" height="868"></video></div>`;
+/**
+ * A GitHub user attachment played inline: controls, metadata only until the reader presses play, an
+ * optional poster and, when known, its size (the box then keeps the video's own ratio).
+ */
+export function videoFigure(url: string, poster?: string, size?: FrameSize): string {
+	const still = poster ? ` poster="${poster}"` : "";
+	const box = size ? ` width="${size.width}" height="${size.height}"` : "";
+
+	return `<div class="video"><video src="${url}"${still}${box} controls preload="metadata" playsinline></video></div>`;
 }
 
 function plainText(html: string): string {

@@ -61,7 +61,8 @@ html:not(.js) .copy{display:none}
 .term .reject{color:var(--ember);font-weight:600}
 .term .note{color:var(--muted)}
 .video{margin:var(--s5) 0;overflow:hidden;background:var(--abyss);border:1px solid var(--line);border-radius:14px}
-.video video{display:block;width:100%;height:auto;aspect-ratio:1378/868;background:var(--abyss)}
+.video video{display:block;width:100%;height:auto;background:var(--abyss)}
+.video video:not([width]){aspect-ratio:auto 16/9}
 @media (max-width:40rem){.bar{gap:var(--s4);padding:0 var(--s4)}.bar ul{gap:var(--s4)}.bar li:nth-child(n+3){display:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:1ms!important;animation-duration:1ms!important}}
 `;

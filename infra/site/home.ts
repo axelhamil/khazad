@@ -1,11 +1,12 @@
 import { htmlDocument, REPO_URL, SITE_URL } from "./document.ts";
-import { videoFigure } from "./render.ts";
+import { type FrameSize, videoFigure } from "./render.ts";
 import { HOME_STYLE } from "./theme.ts";
 
-/** A video of the README: its GitHub attachment URL and, when its caption links one, its final frame. */
+/** A video of the README: its GitHub attachment URL and, when its caption links one, its poster and the poster's size. */
 export interface Demo {
 	video: string;
 	poster: string | undefined;
+	size: FrameSize | undefined;
 }
 
 /** What the home page takes from the repo: the demo of the README and the size of the rule catalog. */
@@ -16,6 +17,8 @@ export interface HomeFacts {
 
 const ATTACHMENT = /^https:\/\/github\.com\/user-attachments\/assets\/[0-9a-f-]+$/m;
 const FRAME = /docs\/assets\/([\w.-]+\.png)/;
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const IHDR = "IHDR";
 const INSTALL = "npx khazad probe";
 const TITLE = "khazad: measure PostgreSQL queries and indexes before they ship";
 const DESCRIPTION =
@@ -25,9 +28,10 @@ const HERO_ALT =
 
 /**
  * The first GitHub video of the README, alone on its line: the demo the home page plays, with the
- * `docs/assets/*.png` its caption (the paragraph right after) links as its poster.
+ * `docs/assets/*.png` its caption (the paragraph right after) links as its poster, sized from that
+ * file among `assets` (keyed `assets/<name>`).
  */
-export function demoOf(readme: string): Demo | undefined {
+export function demoOf(readme: string, assets: ReadonlyMap<string, Uint8Array>): Demo | undefined {
 	const match = ATTACHMENT.exec(readme);
 
 	if (!match) return undefined;
@@ -38,8 +42,21 @@ export function demoOf(readme: string): Demo | undefined {
 			.trimStart()
 			.split(/\n\s*\n/)[0] ?? "";
 	const frame = FRAME.exec(caption)?.[1];
+	const poster = frame ? `assets/${frame}` : undefined;
+	const png = poster ? assets.get(poster) : undefined;
 
-	return { video: match[0], poster: frame ? `assets/${frame}` : undefined };
+	return { video: match[0], poster, size: png ? pngSize(png) : undefined };
+}
+
+function pngSize(png: Uint8Array): FrameSize | undefined {
+	const signed = PNG_SIGNATURE.every((byte, index) => png[index] === byte);
+	const chunk = new TextDecoder().decode(png.subarray(12, 16));
+
+	if (!signed || chunk !== IHDR || png.length < 24) return undefined;
+
+	const header = new DataView(png.buffer, png.byteOffset, png.byteLength);
+
+	return { width: header.getUint32(16), height: header.getUint32(20) };
 }
 
 function install(): string {
@@ -98,8 +115,8 @@ function demo(facts: Demo | undefined): string {
 	if (!facts) return "";
 
 	return `<section class="demo" aria-labelledby="demo-title">
-<div class="demo-head"><h2 id="demo-title">See it on real runs</h2><p>Recorded in a terminal: the problem, the khazad run, the fix. Pause, seek or go full screen. <a href="demos.html">All demos</a></p></div>
-${videoFigure(facts.video, facts.poster)}
+<div class="demo-head"><h2 id="demo-title">See it on real runs</h2><p>Every number on screen comes from a real khazad run. Pause, seek or go full screen. <a href="demos.html">All demos</a></p></div>
+${videoFigure(facts.video, facts.poster, facts.size)}
 </section>`;
 }
 
