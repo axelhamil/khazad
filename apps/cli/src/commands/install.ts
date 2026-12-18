@@ -12,9 +12,9 @@ import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, type CommandContext, flagOption, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
 import type { Ui } from "@packages/tui/ui";
+import { PACKAGE_ROOT } from "../package-root.ts";
 
-const REPO_ROOT = join(import.meta.dir, "..", "..", "..", "..");
-const GENERATED_DIR = join(REPO_ROOT, "tools", "agents", "generated");
+const GENERATED_DIR = join(PACKAGE_ROOT, "tools", "agents", "generated");
 const GENERATED_COMMANDS_DIR = join(GENERATED_DIR, "commands");
 
 const HARNESS_LIST = HARNESSES.join("|");
@@ -103,5 +103,5 @@ function parseHarness(value: string | undefined): Harness {
 }
 
 function isCheckout(): boolean {
-	return existsSync(join(REPO_ROOT, ".git")) && existsSync(GENERATED_DIR);
+	return existsSync(join(PACKAGE_ROOT, ".git")) && existsSync(GENERATED_DIR);
 }

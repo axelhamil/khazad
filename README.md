@@ -10,7 +10,7 @@
 <p align="center">Measure and optimize PostgreSQL queries on a local database, with numbers instead of guesses. Real <code>EXPLAIN ANALYZE</code> plans, indexes and rewrites compared on buffers, every change rolled back. Built for AI agents, fine by hand.</p>
 
 > [!WARNING]
-> **Work in progress.** khazad is in `0.x` and not published on npm yet. Commands, options and the JSON contract may still change.
+> **Work in progress.** khazad is in `0.x`. Commands, options and the JSON contract may still change.
 
 <div align="center">
 
@@ -83,7 +83,20 @@ Every candidate was created for real, measured, then rolled back. Nothing was le
 
 ## Quick start
 
-Requires [Bun](https://bun.sh) 1.4.4 or later, [pnpm](https://pnpm.io) and Docker. khazad is not published on npm yet: run it from a checkout.
+Requires [Bun](https://bun.sh) 1.4.4 or later: the published `khazad` package is one bundled file whose shebang is `#!/usr/bin/env bun`, so Node alone cannot run it (a deliberate cost: Bun.SQL is the driver). Docker is only needed for the local PostgreSQL below.
+
+```sh
+npx khazad --help                      # or: bunx khazad --help, bun add --global khazad
+```
+
+One line install of the package plus the agent files (checks Bun, installs `khazad` globally, runs `khazad install`; the script is 20 lines, read it first, the sha256 pins it):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/axelhamil/khazad/main/scripts/install.sh -o install.sh
+echo "b13baf9e19b7b89281061565ed44a3b7cec0ba1cdc87d6688fcff9bb4ea1cf53  install.sh" | sha256sum -c - && sh install.sh --harness claude
+```
+
+From a checkout (needs [pnpm](https://pnpm.io) too):
 
 ```sh
 git clone https://github.com/axelhamil/khazad.git
@@ -233,7 +246,7 @@ khazad guards against accidents in good-faith SQL and ORM code, not against adve
 
 ## Releases
 
-Versions come from Conventional Commits through [release-please](https://github.com/googleapis/release-please). khazad stays in `0.x` until its JSON contract is stable; npm publishing is on the roadmap.
+Versions come from Conventional Commits through [release-please](https://github.com/googleapis/release-please). khazad stays in `0.x` until its JSON contract is stable; `khazad` is published to npm from the release workflow with trusted publishing (`RELEASING.md`).
 
 ## Contributing
 

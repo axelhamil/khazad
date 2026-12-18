@@ -28,4 +28,15 @@ npx release-please release-pr --dry-run --token "$(gh auth token)" --repo-url ax
 
 ## Publishing to npm
 
-Not wired yet (roadmap KZD-12). The CLI will be published from the release workflow with npm trusted publishing (OIDC): the workflow gets `id-token: write`, the package is linked to this repository and workflow on npmjs.com once by the owner, and no npm token is stored. Until then nothing is published.
+The `publish` job of `.github/workflows/release.yml` runs when release-please creates a release (`release_created`): it checks out the tag, runs `pnpm check:package`, stages the package with `pnpm build:package` (`infra/checks/build-package.ts`: `apps/cli` bundled in one `khazad.js`, `tools/agents/generated`, `docs/rules`, a manifest with the root version) and runs `npm publish` from `dist/package`. It has `id-token: write` and no npm token: npm exchanges the GitHub OIDC identity for a short lived publish credential and attaches provenance. `check:package` fails if `release.yml` loses `id-token: write` or mentions an npm token.
+
+One time setup by the owner on npmjs.com (the first publish cannot work without it):
+
+1. Make sure the package name `khazad` is free or owned by the owner; create it on npmjs.com if needed (a trusted publisher is configured in the package settings).
+2. Package settings, Trusted publisher, GitHub Actions: Organization or user `axelhamil`, Repository `khazad`, Workflow filename `release.yml`, Environment name empty, Allowed actions: tick `npm publish`.
+3. The configuration must complete its first successful publish within 2 days or it expires.
+4. Then, Publishing access: "Require two-factor authentication and disallow tokens".
+
+`package.json` `repository.url` must stay `git+https://github.com/axelhamil/khazad.git`, npm checks it against the repository.
+
+To prove a package locally, never publish: `pnpm build:package`, then `cd dist/package && npm pack --dry-run`, and `sh scripts/install-smoke.sh <tarball>` on the packed file. The `install-smoke` job of CI does the same outside the checkout.

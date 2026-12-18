@@ -1,0 +1,23 @@
+#!/bin/sh
+# Installs the packed khazad tarball into an empty project outside any checkout and runs it the way
+# a user would: npx help, a rule fiche, and a copy mode install of the agents.
+#   sh scripts/install-smoke.sh /path/to/khazad-x.y.z.tgz
+set -eu
+
+tarball=$(realpath "$1")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+cd "$work"
+npm init -y >/dev/null
+npm install --no-audit --no-fund "$tarball"
+
+npx --no-install khazad --help | grep -q "install"
+npx --no-install khazad rules | grep -q "seq_scan"
+
+for harness in claude opencode codex; do
+	npx --no-install khazad install --harness "$harness" --dir "$work/$harness" --commands-dir "$work/$harness" --copy | grep -q "copied"
+done
+
+test -f "$work/claude/sql-optimizer.md"
+echo "install smoke passed"

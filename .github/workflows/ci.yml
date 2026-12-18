@@ -55,6 +55,36 @@ jobs:
       - run: pnpm check:leaks
       - run: pnpm check:rules
       - run: pnpm docs:build
+      - run: pnpm check:package
+
+  install-smoke:
+    name: Package and install smoke
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: shellcheck scripts/install.sh scripts/install-smoke.sh
+
+      - run: pnpm build:package
+
+      - name: Pack the tarball
+        working-directory: dist/package
+        run: npm pack --pack-destination "$RUNNER_TEMP"
+
+      - name: Install the tarball outside the checkout and run it
+        run: sh scripts/install-smoke.sh "$RUNNER_TEMP"/khazad-*.tgz
 
   eval:
     name: Eval (planted defects, PostgreSQL 18)
