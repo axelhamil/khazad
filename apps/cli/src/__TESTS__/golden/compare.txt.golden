@@ -68,9 +68,8 @@ jit T
 serialize T
 rows  20  20
 
-## Findings (1)
-- estimate_off: Index Scan on events using events_tenant_id_created_at_idx [0.0] at ../apps/cli/src/__TESTS__/golden/events-tenant.sql:1 estimated_rows=200 actual_rows=20 factor=T=T
-  planner overestimates rows 10x: stale ANALYZE, skew or correlated columns (CREATE STATISTICS, SET STATISTICS)
+## Findings (0)
+none
 
 ## Candidate indexes
 index  size  used by plan  ddl

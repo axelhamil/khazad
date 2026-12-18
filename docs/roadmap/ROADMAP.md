@@ -1,6 +1,6 @@
 # khazad roadmap
 
-Phases P0 (done) then waves 1 to 6. 34 tickets in `tickets/`, each gets its own implementation plan at execution time. Source analysis: [research report](../research/report.md) and the gap with a comparable packaged AI tool (entry commands, knowledge on demand, project state and diff, config, adversarial verifier, distribution, MCP, coverage, real-app eval, governance).
+Phases P0 (done) then waves 1 to 6. 35 tickets in `tickets/`, each gets its own implementation plan at execution time. Source analysis: [research report](../research/report.md) and the gap with a comparable packaged AI tool (entry commands, knowledge on demand, project state and diff, config, adversarial verifier, distribution, MCP, coverage, real-app eval, governance).
 
 ## Decisions on the ticket set
 
@@ -63,6 +63,7 @@ Phases P0 (done) then waves 1 to 6. 34 tickets in `tickets/`, each gets its own 
 | KZD-32 | [Terminal UI: a modern, animated human output](tickets/KZD-32-terminal-ui.md) | E5 | L | KZD-09 | 2 | done |
 | KZD-33 | [Terminal UI polish: calm motion, lighter structure](tickets/KZD-33-tui-polish.md) | E5 | M | KZD-32 | 3 | done |
 | KZD-34 | [Autopilot on statements normalized by pg_stat_statements](tickets/KZD-34-autopilot-normalized-statements.md) | E3 | M | KZD-07, KZD-22 | 5 | done |
+| KZD-35 | [Real app false alarms: tenant scoping and Limit-cut estimates](tickets/KZD-35-real-app-false-alarms.md) | E8 | M | KZD-21, KZD-22 | 5 | done |
 
 Epics: E1 Project config and state, E2 Knowledge, E3 Workflows, E4 Verification, E5 Reporting and CI, E6 Distribution, E7 MCP, E8 Coverage, E9 Eval, E10 Governance.
 
@@ -104,6 +105,7 @@ graph TD
   KZD32["KZD-32 Terminal UI"]
   KZD33["KZD-33 Terminal UI polish"]
   KZD34["KZD-34 Autopilot on normalized statements"]
+  KZD35["KZD-35 Real app false alarms"]
   KZD01 --> KZD02
   KZD02 --> KZD03
   KZD06 --> KZD03
@@ -161,6 +163,8 @@ graph TD
   KZD32 --> KZD33
   KZD07 --> KZD34
   KZD22 --> KZD34
+  KZD21 --> KZD35
+  KZD22 --> KZD35
 ```
 
 ## Topological order
@@ -173,7 +177,7 @@ Wave 2: KZD-02, KZD-05, KZD-08, KZD-11, KZD-12, KZD-13, KZD-14, KZD-15, KZD-16, 
 Wave 3: KZD-03, KZD-21, KZD-25, KZD-26, KZD-28, KZD-29, KZD-33
 Wave 4: KZD-07, KZD-10, KZD-30
 Wave 5: KZD-22
-Wave 6: KZD-34
+Wave 6: KZD-34, KZD-35
 ```
 
 Critical path (5 waves): KZD-01 or KZD-04, then 08 or 05, then 26, then 07, then 22.

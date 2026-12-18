@@ -13,6 +13,7 @@ export const tasks = pgTable("tasks", {
 	projectId: integer("project_id")
 		.notNull()
 		.references(() => projects.id),
+	userId: integer("user_id").notNull(),
 	title: text("title").notNull(),
 });
 

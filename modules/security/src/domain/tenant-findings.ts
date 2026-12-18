@@ -3,6 +3,7 @@ export interface TenantTable {
 	sqlName: string;
 	keys: string[];
 	columns: string[];
+	ownerKeys: string[];
 }
 
 export interface TenantHit {
@@ -12,6 +13,8 @@ export interface TenantHit {
 }
 
 export const TENANT_RULE = "tenant_predicate_missing";
+
+export const OWNER_COLUMNS: readonly string[] = ["user_id"];
 
 export const IGNORE_MARKER = /khazad-ignore\s+tenant_predicate_missing\b/;
 

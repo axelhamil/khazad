@@ -39,17 +39,18 @@ Scoring (`bench/real-app-score.ts`): a defect is detected when its run reports o
 `pnpm eval:real` on the pinned commit:
 
 ```text
-MISS sign-in:Seq Scan on team_members (known: the Limit stops the scan after the user's row (4,242 rows, 33 pages): only estimate_off fires, on the wrong cause)
+MISS sign-in:Seq Scan on team_members (known: the Limit stops the scan after the user's row (4,242 rows, 33 pages): under SEQ_SCAN_MIN_PAGES, and the cut scan is no misestimate)
 MISS invite-existing-invitation:Seq Scan on invitations (known: 582 pages, under SEQ_SCAN_MIN_PAGES (1,000): the threshold keeps small scans quiet)
-score: detected 16/18, falseAlarms 6 (known 6, new 0), precision 0.73
+score: detected 16/18, falseAlarms 1 (known 1, new 0), precision 0.94
 ```
 
 - Detected: the 6 foreign keys without an index (`fk_without_index`, each with its Drizzle `index()` line), 6 of the 8 whole-table reads (`getActivityLogs`, `getUserWithTeam`, both scans of the `getTeamForUser` relational query, the checkout and invite membership lookups), drizzle-orm 0.43.1 inside CVE-2026-39356 at `package.json:24`, and the 3 tables carrying `team_id` with row level security off (`tenant_table_without_rls`: isolation rests on every query of the app code). Those 3 were not in the first reading: the catalog pass of `khazad security` reported them, reading the schema confirmed them (step 3), so they are labeled defects.
-- Missed (2): `signIn` joins `team_members` without an index, but the `LIMIT 1` stops the scan early for the seeded user, so only `estimate_off` fires; the invitation lookup scans 582 pages, under the 1,000 page threshold.
-- False alarms (6): `estimate_off` on that `signIn` scan (the estimate is right for the table, the Limit cut the scan), and 5 `tenant_predicate_missing` on queries that find the tenant (membership lookups by the signed-in user, the sign up invitation read by id and email, the user's own activity). The tenant rule cannot tell a lookup that picks the tenant from one that leaks it.
+- Missed (2): `signIn` joins `team_members` without an index, but the `LIMIT 1` stops the scan early for the seeded user (33 pages, under the threshold); the invitation lookup scans 582 pages, under the 1,000 page threshold.
+- False alarms (1): `tenant_predicate_missing` on the sign up invitation read by id and email, both from the form. Kept on purpose: by shape it is a read by email that leaks across tenants, only the intent tells them apart.
+- Fixed by KZD-35 (the first run had 6): the membership lookups and the user's own activity filter on the table's `user_id` column (the signed-in user's rows), the invitation update takes its id from the row just read, and `estimate_off` no longer fires on the `signIn` scan the Limit cut.
 - Migration lint: no finding, right (tables created in the same file are empty).
 
-Precision is 16 true findings out of 22. The footgun rules (`where_may_be_undefined`, `write_without_where`, `mass_assignment`, `like_unescaped_input`, `limit_from_input`) and the migration security rules report nothing on this app, which reading its code confirms (no optional filter in `and()`, every write has a where, `set()` takes named fields or a typed webhook object). The CI job `.github/workflows/eval-real.yml` runs it on every push to `main` and nightly, with no secret.
+Precision is 16 true findings out of 17. The footgun rules (`where_may_be_undefined`, `write_without_where`, `mass_assignment`, `like_unescaped_input`, `limit_from_input`) and the migration security rules report nothing on this app, which reading its code confirms (no optional filter in `and()`, every write has a where, `set()` takes named fields or a typed webhook object). The CI job `.github/workflows/eval-real.yml` runs it on every push to `main` and nightly, with no secret.
 
 ## Agent eval
 

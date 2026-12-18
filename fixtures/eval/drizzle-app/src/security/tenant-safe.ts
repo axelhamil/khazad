@@ -21,6 +21,21 @@ export function tasksOfProject(db: Database, tenantId: number, projectId: number
 		.where(and(eq(projects.tenantId, tenantId), eq(projects.id, projectId)));
 }
 
+// control: the signed-in user's own tasks, filtered on the table's user column.
+export function tasksOfUser(db: Database, userId: number) {
+	return db.select().from(tasks).where(eq(tasks.userId, userId)).limit(10);
+}
+
+// control: the update targets the row a query of the same table just read; that read is the one checked.
+export async function renameOwnTask(db: Database, tenantId: number, id: number) {
+	const [task] = await db
+		.select()
+		.from(tasks)
+		.where(and(eq(tasks.tenantId, tenantId), eq(tasks.id, id)));
+
+	if (task) await db.update(tasks).set({ title: "renamed" }).where(eq(tasks.id, task.id));
+}
+
 // control: the view filters on the tenant.
 export function visibleProjects(db: Database) {
 	return db.select().from(currentProjects);

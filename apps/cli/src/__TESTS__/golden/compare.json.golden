@@ -200,28 +200,7 @@
   "rows": 20
   }
   ],
-  "findings": [
-  {
-  "rule": "estimate_off",
-  "node": "Index Scan on events using events_tenant_id_created_at_idx",
-  "path": "0.0",
-  "costMs": T,
-  "buffers": 22,
-  "numbers": {
-  "estimated_rows": 200,
-  "actual_rows": 20,
-  "factor": 10,
-  "ms": T
-  },
-  "hint": "planner overestimates rows 10x: stale ANALYZE, skew or correlated columns (CREATE STATISTICS, SET STATISTICS)",
-  "location": {
-  "file": "../apps/cli/src/__TESTS__/golden/events-tenant.sql",
-  "line": 1
-  },
-  "fingerprint": "f1:45a6c39056bbc4c1",
-  "statement": "s1:650eea2963d4d699"
-  }
-  ],
+  "findings": [],
   "planShape": "0:Limit | 0.0:Index Scan on events using events_tenant_id_created_at_idx",
   "textPlan": "Limit  (cost=0.29..74.63 rows=20 width=12) (actual time=T rows=20.00 loops=1)\n  Buffers: shared hit=22\n  ->  Index Scan Backward using events_tenant_id_created_at_idx on events  (cost=0.29..743.73 rows=200 width=12) (actual time=T rows=20.00 loops=1)\n  Index Cond: (tenant_id = 8)\n  Index Searches: 1\n  Buffers: shared hit=22\nSettings: max_parallel_workers_per_gather = '0', plan_cache_mode = 'force_custom_plan'\nPlanning:\n  Memory: used=1kB  allocated=8kB\nPlanning Time=T\nSerialization: time=T  output=1kB  format=text\nExecution Time=T",
   "hiddenPlanLines": 0,
