@@ -3,6 +3,7 @@ import { splitStatements, statementText, tokenize } from "@packages/kit/sql-text
 import { type ReservedSQL, SQL } from "bun";
 import { type Capabilities, detectCapabilities } from "./capabilities.ts";
 import { assertLocalDatabase } from "./guard.ts";
+import { assertDisposableServer } from "./server-guard.ts";
 import { maskUrl, type ResolvedUrl } from "./url.ts";
 
 /** One result row keyed by column name, values as the driver returns them (int8 and numeric as strings). */
@@ -136,9 +137,10 @@ export function bunSqlOptions(url: string): SQL.Options {
 }
 
 /**
- * Opens one dedicated connection to a guarded local database and reads its capabilities.
- * Contract: throws UnsafeTargetError for a non-local URL (before any connection), UsageError for a bad
- * timeout, DatabaseError for an unreachable server.
+ * Opens one dedicated connection to a guarded local database, refuses a server that shows it is live or
+ * managed (`assertDisposableServer`, the first statement sent), then reads its capabilities.
+ * Contract: throws UnsafeTargetError for a non-local URL (before any connection) or a refused server (the
+ * connection is closed), UsageError for a bad timeout, DatabaseError for an unreachable server.
  */
 export async function openSession(options: SessionOptions): Promise<Session> {
 	assertLocalDatabase(options.resolved.url);
@@ -148,7 +150,15 @@ export async function openSession(options: SessionOptions): Promise<Session> {
 	const client = new SQL(bunSqlOptions(options.resolved.url));
 	const connection = await reserve(client, options.resolved.url);
 	const transaction = transactionRunner(connection, options);
-	const capabilities = await transaction("read", detectCapabilities);
+	const close = async () => {
+		connection.release();
+		await client.close();
+	};
+	const capabilities = await transaction("read", guardedCapabilities).catch(async (error: unknown) => {
+		await close();
+
+		throw error;
+	});
 
 	return {
 		capabilities,
@@ -157,11 +167,14 @@ export async function openSession(options: SessionOptions): Promise<Session> {
 			source: options.resolved.source,
 		},
 		transaction,
-		close: async () => {
-			connection.release();
-			await client.close();
-		},
+		close,
 	};
+}
+
+async function guardedCapabilities(tx: Tx): Promise<Capabilities> {
+	await assertDisposableServer(tx.rows);
+
+	return detectCapabilities(tx);
 }
 
 function assertDuration(flag: string, value: string): void {

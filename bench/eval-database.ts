@@ -1,5 +1,7 @@
 import { describeError, UsageError } from "@packages/kit/errors";
 import { isObject } from "@packages/kit/values";
+import type { Row } from "@packages/pg/connection";
+import { assertDisposableServer } from "@packages/pg/server-guard";
 import { commitSql } from "@packages/test/helpers";
 import { SQL } from "bun";
 import { EVAL_SCHEMA, EVAL_SECURITY, EVAL_SEED } from "./defects.ts";
@@ -73,13 +75,15 @@ export async function dropEvalDatabase(serverUrl: string): Promise<void> {
 /**
  * Drops and recreates database `name` on the server of `serverUrl`, marks it with the comment `mark` and installs
  * HypoPG when the server has it. Returns its URL. Contract: an existing `name` is dropped only when it carries
- * `mark`, else a UsageError, so a `--url` server never loses a database the bench did not create.
+ * `mark`, else a UsageError, so a `--url` server never loses a database the bench did not create; a live or
+ * managed server is refused first (UnsafeTargetError).
  */
 export async function recreateOwnDatabase(serverUrl: string, name: string, mark: string): Promise<string> {
 	const url = new URL(serverUrl);
 
 	url.pathname = `/${name}`;
 
+	await assertDisposableServer((sql) => queryRows(serverUrl, sql));
 	await assertOwnDatabase(serverUrl, name, mark);
 	await commitSql(serverUrl, `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
 	await commitSql(serverUrl, `CREATE DATABASE ${name}`);
@@ -109,7 +113,7 @@ async function hasHypopg(url: string): Promise<boolean> {
 	return rows.length > 0;
 }
 
-async function queryRows(url: string, sql: string): Promise<unknown[]> {
+async function queryRows(url: string, sql: string): Promise<Row[]> {
 	const client = new SQL({ url, max: 1 });
 
 	try {

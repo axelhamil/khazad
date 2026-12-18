@@ -10,6 +10,7 @@
 		"./guard": "./src/guard.ts",
 		"./repo-driver": "./src/repo-driver.ts",
 		"./repo-images": "./src/repo-images.ts",
+		"./server-guard": "./src/server-guard.ts",
 		"./stats-snapshot": "./src/stats-snapshot.ts",
 		"./url": "./src/url.ts"
 	},
