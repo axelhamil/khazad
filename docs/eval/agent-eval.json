@@ -1,82 +1,84 @@
 {
 	"schemaVersion": 1,
-	"date": "2026-12-18T16:06:31.971Z",
+	"date": "2026-12-18T16:32:39.882Z",
 	"model": "claude-sonnet-5-5",
-	"models": ["claude-sonnet-5-5"],
+	"models": ["claude-sonnet-5-5", "claude-opus-5-5"],
 	"harness": "claude-code",
 	"app": {
 		"repository": "https://github.com/nextjs/saas-starter",
 		"commit": "6e33e58b1e553a41fe22e6b941a7229a002de361"
 	},
-	"khazadCommit": "904b3b4",
+	"khazadCommit": "c120a81",
 	"queries": [
 		{
 			"run": "get-team-for-user",
 			"statement": "s1:1bd3a46c5c0850f0",
-			"decision": "failed",
-			"indexes": [],
-			"verify": null,
-			"verifier": null,
+			"decision": "propose",
+			"indexes": ["CREATE INDEX team_members_team_id_user_id_idx ON public.team_members (team_id, user_id)"],
+			"verify": "keep",
+			"verifier": "rejected",
 			"expected": "fix",
 			"correct": null
 		},
 		{
 			"run": "get-activity-logs",
 			"statement": "s1:1f50b4a63304ef20",
-			"decision": "failed",
-			"indexes": [],
-			"verify": null,
-			"verifier": null,
+			"decision": "propose",
+			"indexes": [
+				"CREATE INDEX activity_logs_user_id_timestamp_idx ON public.activity_logs (user_id, \"timestamp\" DESC)"
+			],
+			"verify": "keep",
+			"verifier": "confirmed",
 			"expected": "fix",
-			"correct": null
+			"correct": true
 		},
 		{
 			"run": "checkout-user-team",
 			"statement": "s1:3b6575246065bf8d",
-			"decision": "failed",
-			"indexes": [],
-			"verify": null,
-			"verifier": null,
+			"decision": "propose",
+			"indexes": ["CREATE INDEX team_members_user_id_idx ON public.team_members (user_id)"],
+			"verify": "keep",
+			"verifier": "confirmed",
 			"expected": "fix",
-			"correct": null
+			"correct": true
 		},
 		{
 			"run": "invite-existing-member",
 			"statement": "s1:6300746854893205",
-			"decision": "failed",
-			"indexes": [],
-			"verify": null,
-			"verifier": null,
+			"decision": "propose",
+			"indexes": ["CREATE INDEX team_members_team_id_idx ON public.team_members (team_id)"],
+			"verify": "keep",
+			"verifier": "confirmed",
 			"expected": "fix",
-			"correct": null
+			"correct": false
 		},
 		{
 			"run": "get-user-with-team",
 			"statement": "s1:b7f284c9bae20148",
-			"decision": "failed",
-			"indexes": [],
-			"verify": null,
-			"verifier": null,
+			"decision": "propose",
+			"indexes": ["CREATE INDEX team_members_user_id_idx ON public.team_members (user_id)"],
+			"verify": "keep",
+			"verifier": "confirmed",
 			"expected": "fix",
-			"correct": null
+			"correct": true
 		}
 	],
 	"usage": {
-		"inputTokens": 6,
-		"outputTokens": 1000,
-		"cacheReadTokens": 68031,
-		"cacheWriteTokens": 4476,
-		"costUsd": 0.0347191,
-		"durationMs": 9638
+		"inputTokens": 178,
+		"outputTokens": 34411,
+		"cacheReadTokens": 2463798,
+		"cacheWriteTokens": 159090,
+		"costUsd": 1.7141583000000005,
+		"durationMs": 12641
 	},
 	"totals": {
 		"queries": 5,
-		"proposals": 0,
-		"kept": 0,
-		"keptCorrect": 0,
-		"precision": null,
-		"missedFixes": 5,
-		"tokensPerQuery": 14703,
-		"costPerQueryUsd": 0.006943820000000001
+		"proposals": 5,
+		"kept": 4,
+		"keptCorrect": 3,
+		"precision": 0.75,
+		"missedFixes": 2,
+		"tokensPerQuery": 531495,
+		"costPerQueryUsd": 0.3428316600000001
 	}
 }
