@@ -9,24 +9,26 @@ import { isObject, type JsonObject } from "@packages/kit/values";
 import type { Session } from "@packages/pg/connection";
 import { assertSafeSql } from "@packages/pg/guard";
 import { guardedRunUrl, openRawConnection, runRolledBack } from "@packages/pg/repo-driver";
-import type { QueryMeasurer } from "../application/ports/query-measurer.port.ts";
+import type { QueryMeasurer, SetupScript } from "../application/ports/query-measurer.port.ts";
 import { loadRepoDrizzle, loadSchema, type RepoDrizzle } from "./drizzle-runtime.ts";
 
 /**
  * Loads the repo's Drizzle and runs the snippet in build mode (toSQL on drizzle.mock) or, with --run,
- * on a real rolled-back connection with every query captured. Uses --schema, --driver and --run.
+ * on a real rolled-back connection with every query captured. Uses --schema, --driver and --run;
+ * `scaleScript` runs after the --setup scripts of a --run capture.
  */
 export async function captureDrizzle(
 	measurer: QueryMeasurer,
 	context: CommandContext<Session>,
 	snippetPath: string,
 	repoDir: string,
+	scaleScript?: SetupScript,
 ): Promise<{ repo: RepoDrizzle; captured: Captured }> {
 	const repo = await loadRepoDrizzle(resolve(context.cwd, repoDir), stringOption(context.values, "driver"));
 	const schema = await loadSchema(listOption(context.values, "schema"), context.cwd);
 	const snippet = await loadSnippet(snippetPath, context.cwd);
 	const captured = flagOption(context.values, "run")
-		? await runMode(measurer, context, repo, schema, snippet)
+		? await runMode(measurer, context, repo, schema, snippet, scaleScript)
 		: await buildMode(repo, schema, snippet);
 
 	return { repo, captured };
@@ -134,12 +136,14 @@ async function runMode(
 	repo: RepoDrizzle,
 	schema: JsonObject | undefined,
 	snippet: Snippet,
+	scaleScript?: SetupScript,
 ): Promise<Captured> {
 	const url = await guardedRunUrl(context);
 	const connection = await openRawConnection(repo.driver, repo.packageDir, url, "Drizzle");
 	const queries: CapturedQuery[] = [];
 	const internal = { active: false };
-	const run = { setups: measurer.setups(context), setupSeed: measurer.setupSeed };
+	const setups = scaleScript ? [...measurer.setups(context), scaleScript] : measurer.setups(context);
+	const run = { setups, setupSeed: measurer.setupSeed };
 
 	return runRolledBack(connection, context, run, async (): Promise<Captured> => {
 		const sites = callSiteTracker(context.cwd);

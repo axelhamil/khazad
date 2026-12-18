@@ -10,7 +10,7 @@ import {
 	type StatementGroup,
 } from "./captured-measurer.ts";
 import { SETUP_SEED, type SetupScript } from "./infrastructure/measure.ts";
-import { MEASURE_OPTIONS, readSetups } from "./services/query-input.ts";
+import { MEASURE_OPTIONS, readSetups, setupScripts } from "./services/query-input.ts";
 
 /**
  * What an ORM module needs to measure the SQL its snippets send: the measurement options it must
@@ -22,6 +22,7 @@ export interface QueryMeasurer {
 	readonly options: OptionSpec;
 	readonly setupSeed: number;
 	setups(context: CommandContext<Session>): SetupScript[];
+	scripts(paths: string[], key: string, context: CommandContext<Session>): SetupScript[];
 	measureCaptured(
 		context: CommandContext<Session>,
 		input: { orm: string; queries: CapturedQuery[]; listed: boolean },
@@ -35,6 +36,7 @@ export const queryMeasurer: QueryMeasurer = {
 	options: MEASURE_OPTIONS,
 	setupSeed: SETUP_SEED,
 	setups: (context) => readSetups(context.values, "setup", context.cwd),
+	scripts: (paths, key, context) => setupScripts(paths, key, context.cwd),
 	measureCaptured,
 	compareCaptured,
 	listCaptured,

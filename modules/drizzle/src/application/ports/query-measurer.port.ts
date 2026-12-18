@@ -4,7 +4,7 @@ import type { CapturedQuery } from "@packages/kit/query-groups";
 import type { Session } from "@packages/pg/connection";
 import type { Ui } from "@packages/tui/ui";
 
-interface SetupScript {
+export interface SetupScript {
 	label: string;
 	sql: string;
 }
@@ -23,6 +23,7 @@ export interface QueryMeasurer {
 	readonly options: OptionSpec;
 	readonly setupSeed: number;
 	setups(context: CommandContext<Session>): SetupScript[];
+	scripts(paths: string[], key: string, context: CommandContext<Session>): SetupScript[];
 	measureCaptured(
 		context: CommandContext<Session>,
 		input: { orm: string; queries: CapturedQuery[]; listed: boolean },

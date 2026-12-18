@@ -53,7 +53,7 @@ Phases P0 (done) then waves 1 to 5. 32 tickets in `tickets/`, each gets its own 
 | KZD-22 | [Eval on a real open-source Drizzle app and end-to-end agent eval](tickets/KZD-22-real-app-eval.md) | E9 | L | KZD-07, KZD-26, KZD-30 | 5 | todo |
 | KZD-23 | [CHANGELOG, CONTRIBUTING, RELEASING, doc-count check, leak-guard](tickets/KZD-23-governance.md) | E10 | M | none | 1 | done |
 | KZD-24 | [P0 deferred minors cleanup](tickets/KZD-24-p0-minors-cleanup.md) | E10 | M | none | 1 | done |
-| KZD-25 | [N+1 by fingerprint and data scale](tickets/KZD-25-n-plus-one-scale.md) | E8 | M | KZD-04, KZD-19, KZD-20 | 3 | todo |
+| KZD-25 | [N+1 by fingerprint and data scale](tickets/KZD-25-n-plus-one-scale.md) | E8 | M | KZD-04, KZD-19, KZD-20 | 3 | done |
 | KZD-26 | [Adversarial read-only sql-verifier agent](tickets/KZD-26-sql-verifier-agent.md) | E4 | M | KZD-05, KZD-08 | 3 | done |
 | KZD-27 | [Database security audit from the catalog](tickets/KZD-27-database-security-audit.md) | E8 | M | KZD-01, KZD-04 | 2 | done |
 | KZD-28 | [Drizzle security footguns: lost filters, unbounded writes, mass assignment](tickets/KZD-28-drizzle-footguns.md) | E8 | M | KZD-04, KZD-18 | 3 | done |

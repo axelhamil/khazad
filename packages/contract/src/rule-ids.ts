@@ -93,6 +93,7 @@ export const RULE_IDS = [
 	"set_not_null_scan",
 	"constraint_not_valid_missing",
 	"unique_constraint_lock",
+	"n_plus_one_scaling",
 ] as const;
 
 /** One finding rule id from `RULE_IDS`. */

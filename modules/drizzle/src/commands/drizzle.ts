@@ -1,18 +1,20 @@
 import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, type CommandContext, flagOption, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
+import { truncate } from "@packages/kit/format";
 import type { Session } from "@packages/pg/connection";
 import type { Ui } from "@packages/tui/ui";
 import type { QueryMeasurer } from "../application/ports/query-measurer.port.ts";
 import { type Captured, captureDrizzle } from "../services/drizzle-capture.ts";
 import type { RepoDrizzle } from "../services/drizzle-runtime.ts";
+import { captureScales, scaleScripts, scalingFindings } from "../services/scaling.ts";
 
 /** The drizzle command, measuring the emitted SQL through the given QueryMeasurer. */
 export function createDrizzleCommand(measurer: QueryMeasurer): Command<Session> {
 	return {
 		name: "drizzle",
 		usage:
-			"drizzle <snippet.ts> --repo <package dir> [--schema mod.ts]... [--run] [--driver D] [--index DDL]... <explain options>",
+			"drizzle <snippet.ts> --repo <package dir> [--schema mod.ts]... [--run] [--driver D] [--index DDL]... [--scale-setup SQL]... <explain options>",
 		summary: "get the SQL Drizzle really emits (toSQL or a logger), then explain or compare it",
 		options: {
 			...measurer.options,
@@ -22,6 +24,7 @@ export function createDrizzleCommand(measurer: QueryMeasurer): Command<Session> 
 			driver: { type: "string" },
 			index: { type: "string", multiple: true },
 			"after-setup": { type: "string", multiple: true },
+			"scale-setup": { type: "string", multiple: true },
 			"check-results": { type: "boolean" },
 			"sql-only": { type: "boolean" },
 		},
@@ -36,6 +39,9 @@ export function createDrizzleCommand(measurer: QueryMeasurer): Command<Session> 
 			"                  then explains each distinct statement with its first params; each gets its call site (file:line",
 			"                  where the db chain starts, relative to the working directory), stamped on its findings",
 			"  --driver D      force node-postgres, postgres-js or bun-sql (default: from the package.json)",
+			"  --scale-setup F repeatable, with --run, at least two, smallest data first (`khazad seed --scale N --out`): runs the snippet once per",
+			"                  script (each rolled back, after --setup), no explain, and flags n_plus_one_scaling on every statement",
+			"                  whose call count grows with the data, at the call site of its loop; a constant count is a bounded loop",
 			"  --index DDL     compare the query with this candidate index instead of a plain explain",
 			"  --sql-only      print the emitted SQL and params, no measurement (build mode needs no database)",
 		].join("\n"),
@@ -45,12 +51,64 @@ export function createDrizzleCommand(measurer: QueryMeasurer): Command<Session> 
 
 			if (!snippetPath || !repoDir) throw new UsageError("usage: khazad drizzle <snippet.ts> --repo <package dir>");
 
+			const scripts = scaleScripts(measurer, context);
+
+			if (scripts.length > 0) return scalingReport(measurer, context, snippetPath, repoDir, scripts);
+
 			const { repo, captured } = await captureDrizzle(measurer, context, snippetPath, repoDir);
 
 			if (flagOption(context.values, "sql-only")) return emittedOnly(measurer, repo, captured, context.ui);
 
 			return measureCaptured(measurer, context, repo, captured);
 		},
+	};
+}
+
+async function scalingReport(
+	measurer: QueryMeasurer,
+	context: CommandContext<Session>,
+	snippetPath: string,
+	repoDir: string,
+	scripts: ReturnType<typeof scaleScripts>,
+) {
+	if (!flagOption(context.values, "run")) throw new UsageError("--scale-setup needs --run: it counts real queries.");
+
+	const { ui } = context;
+	const scaled = await captureScales(measurer, context, { snippet: snippetPath, repo: repoDir, scripts });
+	const findings = scalingFindings(scaled.statements);
+	const drizzle = { version: scaled.repo.version, driver: scaled.repo.driver, mode: "run" as const };
+	const rows = scaled.statements.map((statement, index) => [
+		String(index + 1),
+		statement.counts.map((count) => `${count}x`).join(" -> "),
+		statement.location ? `${statement.location.file}:${statement.location.line}` : "unknown",
+		truncate(statement.sql, 100),
+	]);
+	const verdict =
+		findings.length > 0
+			? findings.map((finding) => ui.tone(`N+1 scales with the data: ${finding.node}`, "bad")).join("\n")
+			: "no statement scales with the data";
+
+	return {
+		text: [
+			`drizzle-orm ${scaled.repo.version} (${scaled.repo.driver}), run mode, ${scaled.scales.length} scales`,
+			ui.section(
+				"Scaling",
+				`${scaled.scales.join(" -> ")}\n${ui.table(["#", "count per scale", "call site", "sql"], rows)}\n${verdict}`,
+			),
+		].join("\n"),
+		json: {
+			drizzle,
+			groups: scaled.groups.map((group) => ({
+				sql: group.sql,
+				count: group.count,
+				params: group.first.params,
+				location: group.first.location,
+			})),
+			scales: scaled.scales,
+			scaling: scaled.statements,
+			findings,
+		} satisfies CommandResult<"drizzle">,
+		findings,
 	};
 }
 

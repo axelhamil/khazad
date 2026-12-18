@@ -536,6 +536,12 @@
   "defaultConfiguration": {
   "level": "error"
   }
+  },
+  {
+  "id": "n_plus_one_scaling",
+  "defaultConfiguration": {
+  "level": "error"
+  }
   }
   ]
   }

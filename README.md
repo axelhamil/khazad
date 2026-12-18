@@ -216,7 +216,7 @@ A Prisma repo (6.16 or later, with the `@prisma/adapter-pg` driver adapter) gets
 | `khazad verify` | Checks a proposed fix on hot, cold and largest tenant values: same rows, no regression, generic plan, index write cost; keep or reject (the proposed verdict; the `sql-verifier` agent's verdict, stored and reported, goes in `verified`) |
 | `khazad audit [--repo DIR]` | Index and table health: unused, duplicate, redundant, invalid, unindexed foreign keys, bloat; each as a finding with a rule id and, with `--repo`, a Drizzle fix; `--security` adds the security posture from the catalog (app role attributes and ownership, `PUBLIC` grants, `SECURITY DEFINER` functions, extensions that reach outside, secrets in plain text, tenant tables without RLS or with policies that ignore the tenant column), each finding marked schema or environment fact |
 | `khazad statements` | Top of `pg_stat_statements` with the age of its counters |
-| `khazad drizzle` | The SQL a Drizzle snippet emits, then explain or compare it |
+| `khazad drizzle` | The SQL a Drizzle snippet emits, then explain or compare it; `--run --scale-setup` runs it at two data sizes and flags the N+1 whose query count grows with the data |
 | `khazad drizzle-env` | Drizzle facts of a package: versions, driver, config, capabilities |
 | `khazad drizzle-ddl` | The migration SQL the repo's own drizzle-kit generates between two schema states |
 | `khazad migrations lint [dir]` | Lint drizzle-kit SQL migrations: lock, rewrite and full read of each change from a lock table traced on PostgreSQL 13 to 19, safer SQL for each finding, no database |
@@ -249,6 +249,14 @@ khazad advise-index --drizzle /tmp/orders.ts --repo ./packages/db   # winner as 
 ```
 
 With `--run`, each statement carries its call site, the `file:line` where its `db` chain starts, in the text, the findings and `--sarif`. To map `pg_stat_statements` rows back to the code, tag queries with Drizzle's `.comment({ caller: "orders.byUser" })` (opt-in, static values only, else the entries split): `khazad statements` shows the decoded tags.
+
+An N+1 is proven by its growth, not by a repeat: `--scale-setup` (twice or more, smallest data first, usually `khazad seed --scale N --out`) runs the snippet once per script, each rolled back, and flags `n_plus_one_scaling` on every statement whose call count grows with the data, at the file and line of the loop. A loop bounded by a constant stays silent. The snippet must read its loop size from the data.
+
+```sh
+khazad drizzle /tmp/orders-by-user.ts --repo ./packages/db --run --scale-setup seed-10.sql --scale-setup seed-100.sql
+# 2  10x -> 100x  packages/db/src/orders.repository.ts:12  select ... from "orders" where "orders"."user_id" = $1
+# N+1 scales with the data
+```
 
 ### Prisma
 
@@ -316,7 +324,7 @@ khazad guards against accidents in good-faith SQL and ORM code, not against adve
 | [docs site](https://axelhamil.github.io/khazad/) | the same docs, with each rule fiche at `rules/<rule_id>.html` |
 | [SECURITY.md](SECURITY.md) | the threat model: what is guaranteed, what is not, how to report a vulnerability |
 | [known limitations](docs/known-limitations.md) | the gaps khazad knows about, each with its reason |
-| [roadmap](docs/roadmap/ROADMAP.md) | what comes next: project config and baseline, rule catalog, `verify`, GitHub Action, npm, MCP, Prisma |
+| [roadmap](docs/roadmap/ROADMAP.md) | what comes next (N+1 by data scale shipped): project config and baseline, rule catalog, `verify`, GitHub Action, npm, MCP, Prisma |
 | [research](docs/research/report.md) | why khazad exists and how it compares with existing tools |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | setup, the checks, adding a rule or a planted defect |
 

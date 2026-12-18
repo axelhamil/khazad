@@ -822,6 +822,27 @@
 									"items": {
 										"$ref": "#/$defs/QueryGroup"
 									}
+								},
+								"scales": {
+									"description": "the --scale-setup scripts, smallest data first",
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"scaling": {
+									"description": "with --scale-setup: every statement and its count per scale",
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/ScaledStatement"
+									}
+								},
+								"findings": {
+									"description": "with --scale-setup: n_plus_one_scaling findings",
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/Finding"
+									}
 								}
 							},
 							"required": ["drizzle", "groups"],
@@ -2064,7 +2085,8 @@
 														"column_type_rewrite",
 														"set_not_null_scan",
 														"constraint_not_valid_missing",
-														"unique_constraint_lock"
+														"unique_constraint_lock",
+														"n_plus_one_scaling"
 													]
 												},
 												"node": {
@@ -2576,7 +2598,8 @@
 													"column_type_rewrite",
 													"set_not_null_scan",
 													"constraint_not_valid_missing",
-													"unique_constraint_lock"
+													"unique_constraint_lock",
+													"n_plus_one_scaling"
 												]
 											},
 											"summary": {
@@ -2655,7 +2678,8 @@
 										"column_type_rewrite",
 										"set_not_null_scan",
 										"constraint_not_valid_missing",
-										"unique_constraint_lock"
+										"unique_constraint_lock",
+										"n_plus_one_scaling"
 									]
 								},
 								"summary": {
@@ -3192,7 +3216,8 @@
 													"column_type_rewrite",
 													"set_not_null_scan",
 													"constraint_not_valid_missing",
-													"unique_constraint_lock"
+													"unique_constraint_lock",
+													"n_plus_one_scaling"
 												]
 											},
 											"table": {
@@ -3388,7 +3413,8 @@
 													"column_type_rewrite",
 													"set_not_null_scan",
 													"constraint_not_valid_missing",
-													"unique_constraint_lock"
+													"unique_constraint_lock",
+													"n_plus_one_scaling"
 												]
 											},
 											"acceptedAt": {
@@ -3602,7 +3628,8 @@
 											"column_type_rewrite",
 											"set_not_null_scan",
 											"constraint_not_valid_missing",
-											"unique_constraint_lock"
+											"unique_constraint_lock",
+											"n_plus_one_scaling"
 										]
 									},
 									"buffers": {
@@ -3683,7 +3710,8 @@
 											"column_type_rewrite",
 											"set_not_null_scan",
 											"constraint_not_valid_missing",
-											"unique_constraint_lock"
+											"unique_constraint_lock",
+											"n_plus_one_scaling"
 										]
 									},
 									"buffers": {
@@ -3764,7 +3792,8 @@
 											"column_type_rewrite",
 											"set_not_null_scan",
 											"constraint_not_valid_missing",
-											"unique_constraint_lock"
+											"unique_constraint_lock",
+											"n_plus_one_scaling"
 										]
 									},
 									"before": {
@@ -3847,7 +3876,8 @@
 											"column_type_rewrite",
 											"set_not_null_scan",
 											"constraint_not_valid_missing",
-											"unique_constraint_lock"
+											"unique_constraint_lock",
+											"n_plus_one_scaling"
 										]
 									},
 									"buffers": {
@@ -4686,7 +4716,8 @@
 						"column_type_rewrite",
 						"set_not_null_scan",
 						"constraint_not_valid_missing",
-						"unique_constraint_lock"
+						"unique_constraint_lock",
+						"n_plus_one_scaling"
 					]
 				},
 				"node": {
@@ -5073,7 +5104,8 @@
 						"column_type_rewrite",
 						"set_not_null_scan",
 						"constraint_not_valid_missing",
-						"unique_constraint_lock"
+						"unique_constraint_lock",
+						"n_plus_one_scaling"
 					]
 				},
 				"node": {
@@ -5198,7 +5230,8 @@
 										"column_type_rewrite",
 										"set_not_null_scan",
 										"constraint_not_valid_missing",
-										"unique_constraint_lock"
+										"unique_constraint_lock",
+										"n_plus_one_scaling"
 									]
 								}
 							},
@@ -5279,7 +5312,8 @@
 						"column_type_rewrite",
 						"set_not_null_scan",
 						"constraint_not_valid_missing",
-						"unique_constraint_lock"
+						"unique_constraint_lock",
+						"n_plus_one_scaling"
 					]
 				},
 				"node": {
@@ -5412,6 +5446,28 @@
 			},
 			"required": ["sql", "count", "params"]
 		},
+		"ScaledStatement": {
+			"type": "object",
+			"properties": {
+				"fingerprint": {
+					"type": "string"
+				},
+				"sql": {
+					"type": "string"
+				},
+				"counts": {
+					"type": "array",
+					"items": {
+						"type": "number"
+					},
+					"description": "calls per scale, in the order of --scale-setup"
+				},
+				"location": {
+					"$ref": "#/$defs/Location"
+				}
+			},
+			"required": ["fingerprint", "sql", "counts"]
+		},
 		"InstalledPackage": {
 			"type": "object",
 			"properties": {
@@ -5491,7 +5547,8 @@
 							"column_type_rewrite",
 							"set_not_null_scan",
 							"constraint_not_valid_missing",
-							"unique_constraint_lock"
+							"unique_constraint_lock",
+							"n_plus_one_scaling"
 						]
 					}
 				},

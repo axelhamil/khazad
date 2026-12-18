@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseEnvelope } from "@packages/contract/envelope";
-import { isObject } from "@packages/kit/values";
+import { isObject, type JsonObject } from "@packages/kit/values";
 import { readColumns } from "@packages/pg/catalog";
 import { openSession } from "@packages/pg/connection";
 import { assertLocalDatabase } from "@packages/pg/guard";
@@ -707,6 +707,68 @@ describe("drizzle", () => {
 		},
 		TIMEOUT,
 	);
+
+	describe("--scale-setup", () => {
+		const evalApp = join(FIXTURES, "eval", "drizzle-app");
+		const scaled = (snippet: string) =>
+			runJson(drizzleCommand, [
+				join(FIXTURES, "eval", "defects", snippet),
+				"--run",
+				"--repo",
+				evalApp,
+				"--url",
+				url18,
+				"--setup",
+				join(FIXTURES, "eval", "schema.sql"),
+				"--scale-setup",
+				join(FIXTURES, "eval", "scale", "users-10.sql"),
+				"--scale-setup",
+				join(FIXTURES, "eval", "scale", "users-100.sql"),
+			]);
+		const ordersCounts = (output: JsonObject) =>
+			listAt(output, "scaling")
+				.filter((statement) => String(at(statement, "sql")).includes('"orders"'))
+				.map((statement) => listAt(statement, "counts"));
+
+		test(
+			"the same snippet at scale 10 and 100 runs the orders statement 10 then 100 times: n_plus_one_scaling at the loop",
+			async () => {
+				const output = await scaled("n-plus-one-scaling.ts");
+				const findings = listAt(output, "findings");
+
+				expect(ordersCounts(output)).toEqual([[10, 100]]);
+				expect(findings.map((finding) => at(finding, "rule"))).toEqual(["n_plus_one_scaling"]);
+				expect(at(findings[0], "location")).toEqual({ file: "eval/drizzle-app/src/orders.repository.ts", line: 12 });
+			},
+			TIMEOUT,
+		);
+
+		test(
+			"a bounded loop runs 3 queries at both scales: no finding",
+			async () => {
+				const output = await scaled("bounded-loop.ts");
+
+				expect(ordersCounts(output)).toEqual([[3, 3]]);
+				expect(listAt(output, "findings")).toEqual([]);
+			},
+			TIMEOUT,
+		);
+
+		test("one scale script is a usage error", async () => {
+			await expect(
+				runJson(drizzleCommand, [
+					join(FIXTURES, "eval", "defects", "bounded-loop.ts"),
+					"--run",
+					"--repo",
+					evalApp,
+					"--url",
+					url18,
+					"--scale-setup",
+					join(FIXTURES, "eval", "scale", "users-10.sql"),
+				]),
+			).rejects.toThrow("at least two scripts");
+		});
+	});
 });
 
 describe("investigate", () => {

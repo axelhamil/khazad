@@ -326,6 +326,15 @@ const QueryGroupSchema = z
 	.object({ sql: z.string(), count: z.number(), params: z.array(z.unknown()), location: LocationSchema.optional() })
 	.meta({ id: "QueryGroup" });
 
+const ScaledStatementSchema = z
+	.object({
+		fingerprint: z.string(),
+		sql: z.string(),
+		counts: z.array(z.number()).describe("calls per scale, in the order of --scale-setup"),
+		location: LocationSchema.optional(),
+	})
+	.meta({ id: "ScaledStatement" });
+
 const MeasuredStatementSchema = z.union([
 	z.strictObject({ sql: z.string(), explain: ExplainOutputSchema }),
 	z.strictObject({ sql: z.string(), compare: CompareOutputSchema }),
@@ -340,7 +349,16 @@ const DrizzleOutputSchema = z.union([
 		measurements: z.array(MeasuredStatementSchema),
 	}),
 	CompareOutputSchema,
-	z.strictObject({ drizzle: DrizzleInfoSchema, groups: z.array(QueryGroupSchema) }),
+	z.strictObject({
+		drizzle: DrizzleInfoSchema,
+		groups: z.array(QueryGroupSchema),
+		scales: z.array(z.string()).optional().describe("the --scale-setup scripts, smallest data first"),
+		scaling: z
+			.array(ScaledStatementSchema)
+			.optional()
+			.describe("with --scale-setup: every statement and its count per scale"),
+		findings: z.array(FindingSchema).optional().describe("with --scale-setup: n_plus_one_scaling findings"),
+	}),
 ]);
 
 const PrismaInfoSchema = z

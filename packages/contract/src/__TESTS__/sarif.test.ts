@@ -133,6 +133,7 @@ describe("toSarif", () => {
 			"add_column_rewrite",
 			"column_type_rewrite",
 			"unique_constraint_lock",
+			"n_plus_one_scaling",
 		]);
 		expect(SARIF_LEVEL.stale_stats).toBe("warning");
 	});
