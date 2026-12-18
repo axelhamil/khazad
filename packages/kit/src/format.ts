@@ -9,6 +9,13 @@ export function ms(value: number | undefined): string {
 	return `${value.toFixed(3)} ms`;
 }
 
+/** `n_distinct` of `pg_stats`: `-` when unknown, a negative value is a share of the rows, else a count. */
+export function distinctCount(value: number | undefined): string {
+	if (value === undefined) return "-";
+
+	return value < 0 ? `${(-value * 100).toFixed(1)} % of rows` : int(value);
+}
+
 /** Integer with thousands separators. */
 export function int(value: number | undefined): string {
 	if (value === undefined) return "-";

@@ -9,6 +9,7 @@
 		"./errors": "./src/errors.ts",
 		"./fingerprint": "./src/fingerprint.ts",
 		"./format": "./src/format.ts",
+		"./migrations-dir": "./src/migrations-dir.ts",
 		"./plan-columns": "./src/plan-columns.ts",
 		"./query-groups": "./src/query-groups.ts",
 		"./repo-modules": "./src/repo-modules.ts",

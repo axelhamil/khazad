@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { describeError } from "@packages/kit/errors";
 import { AgentSpecSchema } from "./agent.schema.ts";
 import { CommandSpecSchema } from "./command.schema.ts";
 import { type GeneratedFile, generateAdapter, HARNESSES } from "./generate.ts";
@@ -103,7 +104,7 @@ function readJson(path: string): unknown {
 	try {
 		return JSON.parse(readFileSync(path, "utf8"));
 	} catch (error) {
-		throw new Error(`${path}: ${error instanceof Error ? error.message : String(error)}`);
+		throw new Error(`${path}: ${describeError(error)}`);
 	}
 }
 

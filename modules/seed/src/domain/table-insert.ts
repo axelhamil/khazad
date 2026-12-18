@@ -1,3 +1,4 @@
+import { quoteIdentifier } from "@packages/kit/sql-text";
 import type { ColumnPlan, PoolKey } from "./column-plan.ts";
 import { valueSql } from "./column-type.ts";
 
@@ -8,17 +9,13 @@ export interface TableInsert {
 	columns: ColumnPlan[];
 }
 
-function quoteIdent(name: string): string {
-	return `"${name.replaceAll('"', '""')}"`;
-}
-
 function quoteLiteral(value: string): string {
 	return `'${value.replaceAll("'", "''")}'`;
 }
 
 export function insertSql(table: TableInsert): string {
-	const target = `${quoteIdent(table.schema)}.${quoteIdent(table.name)}`;
-	const names = table.columns.map(({ name }) => quoteIdent(name)).join(", ");
+	const target = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`;
+	const names = table.columns.map(({ name }) => quoteIdentifier(name)).join(", ");
 	const positions = table.columns.flatMap((column, index) =>
 		needsPosition(column) ? [`${positionSql(column, table.rows)} AS j${index}`] : [],
 	);

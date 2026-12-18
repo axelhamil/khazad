@@ -4,7 +4,7 @@ import { outputSchemas } from "@packages/contract/outputs";
 import { STATS_SNAPSHOT_VERSION, StatsSnapshotSchema } from "@packages/contract/stats-snapshot";
 import { type Command, type CommandContext, csvOption, flagOption, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
-import { bytes, int, truncate } from "@packages/kit/format";
+import { bytes, distinctCount, int, truncate } from "@packages/kit/format";
 import { type JsonObject, num, numList, optNum, str, strList } from "@packages/kit/values";
 import type { TableIndex } from "@packages/pg/catalog";
 import type { Session } from "@packages/pg/connection";
@@ -118,18 +118,12 @@ function columnsText(columns: JsonObject[], ui: Ui): string {
 		columns.map((row) => [
 			str(row, "column_name"),
 			(optNum(row, "null_frac") ?? 0).toFixed(3),
-			distinctText(optNum(row, "n_distinct")),
+			distinctCount(optNum(row, "n_distinct")),
 			(optNum(row, "correlation") ?? 0).toFixed(3),
 			int(num(row, "avg_width")),
 			mostCommon(row),
 		]),
 	);
-}
-
-function distinctText(value: number | undefined): string {
-	if (value === undefined) return "-";
-
-	return value < 0 ? `${(-value * 100).toFixed(1)} % of rows` : int(value);
 }
 
 function mostCommon(row: JsonObject): string {
