@@ -11,7 +11,6 @@ const MODEL = /^([^/]+)\/([^#]+)(?:#(.+))?$/;
 const AgentHeaderSchema = z.strictObject({
 	description: z.string(),
 	mode: z.literal("subagent"),
-	model: z.string(),
 	permissions: z
 		.array(z.strictObject({ action: z.string(), resource: z.string(), effect: z.enum(["allow", "deny", "ask"]) }))
 		.default([]),
@@ -19,12 +18,18 @@ const AgentHeaderSchema = z.strictObject({
 
 const CommandHeaderSchema = z.strictObject({ description: z.string() });
 
+/** A model as the OpenCode plugin API takes it. */
+export interface OpencodeModel {
+	providerID: string;
+	id: string;
+	variant?: string;
+}
+
 /** One generated agent as the fields the OpenCode plugin API sets on an agent. */
 export interface OpencodeAgent {
 	name: string;
 	description: string;
 	mode: "subagent";
-	model: { providerID: string; id: string; variant?: string };
 	permissions: z.infer<typeof AgentHeaderSchema>["permissions"];
 	system: string;
 }
@@ -41,11 +46,11 @@ export interface OpencodeCommand {
  * plugin and the installed files can never differ. Throws on a file that does not have the generated shape.
  */
 export function readOpencodeAgents(generatedDir: string): OpencodeAgent[] {
-	return readAdapters(join(generatedDir, "opencode")).map(({ name, header, body }) => {
-		const { model, ...fields } = AgentHeaderSchema.parse(header);
-
-		return { name, ...fields, model: parseModel(model), system: body };
-	});
+	return readAdapters(join(generatedDir, "opencode")).map(({ name, header, body }) => ({
+		name,
+		...AgentHeaderSchema.parse(header),
+		system: body,
+	}));
 }
 
 /** The slash commands of `generatedDir/commands/opencode`, same contract as `readOpencodeAgents`. */
@@ -79,10 +84,12 @@ function parseAdapter(path: string) {
 	return { name: basename(path, ".md"), header: YAML.parse(header), body: body.replace(MARKDOWN_MARKER, "").trim() };
 }
 
-function parseModel(value: string): OpencodeAgent["model"] {
-	const [, providerID, id, variant] = MODEL.exec(value) ?? [];
+/** Parses `provider/model` with an optional `#variant`, the form of an OpenCode `model` field; throws on any other value. */
+export function parseOpencodeModel(value: unknown): OpencodeModel {
+	const [, providerID, id, variant] = typeof value === "string" ? (MODEL.exec(value) ?? []) : [];
 
-	if (!providerID || !id) throw new Error(`"${value}" is not a provider/model#variant reference.`);
+	if (!providerID || !id)
+		throw new Error(`model ${JSON.stringify(value)} must be provider/model or provider/model#variant.`);
 
 	return variant ? { providerID, id, variant } : { providerID, id };
 }

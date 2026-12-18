@@ -78,6 +78,12 @@ Claude Code (then turn on auto-update in `/plugin`, **Marketplaces**):
 claude plugin marketplace add axelhamil/khazad && claude plugin install khazad@khazad
 ```
 
+On OpenCode the agents run on the model of the session that calls them. To give them another one, use the object form (`khazad install --harness opencode` takes the same value as `--model`):
+
+```json
+{ "plugins": [{ "package": "khazad@latest", "options": { "model": "anthropic/claude-opus-5-5#high" } }] }
+```
+
 Then ask the `sql-optimizer` agent about a slow query or type `/khazad-slow`. The plugin brings the agents, the commands and the matching `khazad` CLI; only [Bun](https://bun.sh) 1.4.4 or later is needed. From a checkout, OpenCode takes `"plugins": ["/path/to/khazad/apps/opencode-plugin"]`. Codex and manual setups use `khazad install --harness codex` (or `claude`, `opencode`).
 
 Already ran `khazad install` there? Its files win over the OpenCode plugin, remove them first: `khazad install --harness opencode --uninstall`. Details: [docs/plugins.md](docs/plugins.md).

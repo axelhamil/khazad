@@ -251,6 +251,24 @@ describe("command installation", () => {
 	});
 });
 
+describe("installAdapters with a model", () => {
+	test("writes the OpenCode model in the frontmatter, idempotently, and stays removable", () => {
+		const target = join(dir, "sql-optimizer.md");
+		const options = { harness: "opencode", dir, mode: "copy", force: false, sourceDir } as const;
+
+		mkdirSync(join(sourceDir, "opencode"));
+		writeFileSync(join(sourceDir, "opencode/sql-optimizer.md"), GENERATED);
+		installAdapters(options);
+
+		expect(installAdapters({ ...options, model: "acme/big#high" }).written).toEqual([target]);
+		expect(readFileSync(target, "utf8")).toBe(GENERATED.replace("\n---\n", '\nmodel: "acme/big#high"\n---\n'));
+		expect(installAdapters({ ...options, model: "acme/big#high" }).skipped).toEqual([
+			{ path: target, reason: "unchanged" },
+		]);
+		expect(uninstallAdapters(options).removed).toEqual([target]);
+	});
+});
+
 describe("uninstallAdapters", () => {
 	test("removes a copy and a link khazad wrote, keeps a hand written file of the same name", () => {
 		const optimizer = join(dir, "sql-optimizer.md");

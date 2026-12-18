@@ -11,6 +11,7 @@ Epic E6 Distribution. Size L. Phase 6.
 - OpenCode: the npm package exports a plugin that registers the generated agents and commands and puts its own `khazad` on the agent's `PATH`. Works from npm (`khazad@latest`) and from a checkout (local folder, source).
 - Claude Code: the plugin carries a version bumped by release-please and a `bin/khazad` that runs the npm release of that version.
 - `khazad install --uninstall`: removes what khazad wrote, to switch to a plugin in one command.
+- No model forced on OpenCode: the agents inherit the session's; the plugin option `model` and `khazad install --harness opencode --model` set one.
 - README leads with the two plugin installs; `khazad install` stays for Codex and manual setups.
 
 ## Out of scope

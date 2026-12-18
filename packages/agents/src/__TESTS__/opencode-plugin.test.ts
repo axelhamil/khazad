@@ -19,12 +19,12 @@ describe("readOpencodeAgents", () => {
 		expect(agents.map((agent) => agent.name)).toEqual(names(join(GENERATED, "opencode")));
 		expect(optimizer).toMatchObject({
 			mode: "subagent",
-			model: { providerID: "claude-agent", id: "opus", variant: "high" },
 			permissions: [
 				{ action: "edit", resource: "*", effect: "deny" },
 				{ action: "subagent", resource: "*", effect: "deny" },
 			],
 		});
+		expect(optimizer).not.toHaveProperty("model");
 		expect(optimizer?.description).toContain("PostgreSQL");
 		expect(optimizer?.system.startsWith("You make queries fast")).toBe(true);
 		expect(optimizer?.system).not.toContain(MARKDOWN_MARKER);

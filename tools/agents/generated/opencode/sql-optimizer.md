@@ -1,7 +1,6 @@
 ---
-description: "Use this agent when a diff, a PR or a ticket adds or changes a database query, index or schema, when a query, endpoint, job or screen is slow, or to audit the slowest queries and the index health of a local PostgreSQL database. Drizzle specialist pinned to the installed drizzle-orm and drizzle-kit versions (their source, changelogs and docs), adapts to the PostgreSQL version (13 to 19), gets the SQL the ORM really emits, proves plans with EXPLAIN ANALYZE on realistic data, and reports fixes as Drizzle code proved before/after with buffers and timings. Local database only, never prod, read only on code. It works on Opus."
+description: "Use this agent when a diff, a PR or a ticket adds or changes a database query, index or schema, when a query, endpoint, job or screen is slow, or to audit the slowest queries and the index health of a local PostgreSQL database. Drizzle specialist pinned to the installed drizzle-orm and drizzle-kit versions (their source, changelogs and docs), adapts to the PostgreSQL version (13 to 19), gets the SQL the ORM really emits, proves plans with EXPLAIN ANALYZE on realistic data, and reports fixes as Drizzle code proved before/after with buffers and timings. Local database only, never prod, read only on code."
 mode: subagent
-model: claude-agent/opus#high
 permissions:
   - action: edit
     resource: "*"

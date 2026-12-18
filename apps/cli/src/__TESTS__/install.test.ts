@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseEnvelope } from "@packages/contract/envelope";
@@ -124,6 +124,32 @@ describe("khazad install", () => {
 		expect(old.command).toBe("agents");
 		expect(renamed.command).toBe("install");
 		expect(readdirSync(dir)).toContain("khazad-slow.md");
+	});
+
+	test("--model puts the OpenCode model in the agents only, as copies even from a checkout", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "khazad-cli-model-"));
+
+		dirs.push(dir);
+
+		const text = await runCommand(
+			installCommand,
+			["--harness", "opencode", "--dir", dir, "--model", "acme/big#high"],
+			dir,
+		);
+
+		expect(text).toContain(`copied ${join(dir, "sql-verifier.md")}`);
+		expect(readFileSync(join(dir, "sql-verifier.md"), "utf8")).toContain('\nmodel: "acme/big#high"\n');
+		expect(readFileSync(join(dir, "khazad-slow.md"), "utf8")).not.toContain("\nmodel:");
+	});
+
+	test.each([
+		["claude", "acme/big"],
+		["opencode", "big"],
+	])("--model is refused for %s with %s before anything is written", async (harness, model) => {
+		const dir = join(tmpdir(), `khazad-cli-model-none-${process.pid}`);
+
+		expect(await main(["install", "--harness", harness, "--dir", dir, "--model", model])).toBe(2);
+		expect(existsSync(dir)).toBe(false);
 	});
 
 	test("--uninstall removes what an install wrote and keeps the user's own files", async () => {

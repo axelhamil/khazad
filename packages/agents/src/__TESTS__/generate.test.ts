@@ -38,14 +38,13 @@ describe("generateAdapter", () => {
 		expect(adapter.content).toMatchSnapshot();
 	});
 
-	test("opencode adapter is mode subagent with model claude-agent/opus#high and denies edit and task", () => {
+	test("opencode adapter is mode subagent, names no model and denies edit and task", () => {
 		const adapter = generateAdapter(SPEC, PROMPT, "opencode");
 
 		expect(adapter.relativePath).toBe("opencode/sql-optimizer.md");
 		expect(frontmatter(adapter.content)).toEqual({
-			description: "Use this agent when a query is slow. It works on Opus.",
+			description: "Use this agent when a query is slow.",
 			mode: "subagent",
-			model: "claude-agent/opus#high",
 			permissions: [
 				{ action: "edit", resource: "*", effect: "deny" },
 				{ action: "subagent", resource: "*", effect: "deny" },

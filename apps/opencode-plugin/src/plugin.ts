@@ -4,6 +4,8 @@ import {
 	expandCommand,
 	type OpencodeAgent,
 	type OpencodeCommand,
+	type OpencodeModel,
+	parseOpencodeModel,
 	readOpencodeAgents,
 	readOpencodeCommands,
 } from "@packages/agents/opencode-plugin";
@@ -19,18 +21,23 @@ const plugin: OpencodePlugin = { id: "khazad", setup };
 export default plugin;
 
 async function setup(context: OpencodeContext): Promise<void> {
+	const model = modelOption(context.options);
 	const agents = readOpencodeAgents(GENERATED_DIR);
 	const commands = readOpencodeCommands(GENERATED_DIR);
 
-	await context.agent.transform((editor) => registerAgents(editor, agents));
+	await context.agent.transform((editor) => registerAgents(editor, agents, model));
 	await context.command.transform((editor) => registerCommands(editor, commands, context));
 	await context.shell.hook("create.before", putKhazadOnPath);
 }
 
-function registerAgents(editor: AgentEditor, agents: OpencodeAgent[]): void {
+function modelOption({ model }: OpencodeContext["options"]): OpencodeModel | undefined {
+	return model === undefined ? undefined : parseOpencodeModel(model);
+}
+
+function registerAgents(editor: AgentEditor, agents: OpencodeAgent[], model: OpencodeModel | undefined): void {
 	for (const { name, permissions, ...fields } of agents)
 		editor.update(name, (agent) => {
-			Object.assign(agent, fields);
+			Object.assign(agent, fields, model && { model });
 			agent.permissions.push(...permissions);
 		});
 }

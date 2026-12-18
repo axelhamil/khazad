@@ -1,4 +1,4 @@
-import type { OpencodeAgent } from "@packages/agents/opencode-plugin";
+import type { OpencodeAgent, OpencodeModel } from "@packages/agents/opencode-plugin";
 
 /**
  * The part of the OpenCode V2 plugin API khazad uses, written from `@opencode/plugin` 2.6.4
@@ -7,6 +7,7 @@ import type { OpencodeAgent } from "@packages/agents/opencode-plugin";
  * every install of the CLI.
  */
 export interface OpencodeContext {
+	options: Readonly<Record<string, unknown>>;
 	agent: { transform: Transform<AgentEditor> };
 	command: { transform: Transform<CommandEditor> };
 	session: { prompt(input: PromptInput): Promise<unknown> };
@@ -42,7 +43,10 @@ export interface ShellEvent {
 	env: Record<string, string | undefined>;
 }
 
-export type EditableAgent = Partial<Omit<OpencodeAgent, "name" | "permissions">> & Pick<OpencodeAgent, "permissions">;
+export type EditableAgent = Partial<Omit<OpencodeAgent, "name" | "permissions">> &
+	Pick<OpencodeAgent, "permissions"> & {
+		model?: OpencodeModel;
+	};
 
 type PromptInput = CommandInvocation["prompt"] & Omit<CommandInvocation, "prompt">;
 

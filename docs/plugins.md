@@ -12,6 +12,20 @@ Add the package to `opencode.json` (OpenCode V2) and restart:
 
 `khazad@latest` updates itself: OpenCode checks npm on startup and every 24 hours. A bare `khazad` stays on the version first installed, `khazad@0.1.2` pins one ([OpenCode docs](https://opencode.ai/docs/plugins)).
 
+### Model
+
+The plugin names no model: `sql-optimizer` and `sql-verifier` run on the model of the session that calls them. To set one for both, pass the `model` option, `provider/model` with an optional `#variant`, from a provider you have configured (`opencode models` lists them):
+
+```json
+{
+  "plugins": [
+    { "package": "khazad@latest", "options": { "model": "anthropic/claude-opus-5-5#high" } }
+  ]
+}
+```
+
+`package` takes a checkout path as well. Any other form of `model` stops the plugin from loading, with the reason in the OpenCode log. Files written by `khazad install --harness opencode` follow the same rule: no model by default, `--model provider/model#variant` writes one (pass it again on a reinstall).
+
 The plugin needs a release that exports it: 0.1.1 and earlier hold the CLI only.
 
 ### From a checkout

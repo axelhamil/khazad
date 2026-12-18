@@ -1,5 +1,4 @@
 import {
-	copyFileSync,
 	existsSync,
 	lstatSync,
 	mkdirSync,
@@ -11,10 +10,11 @@ import {
 	rmdirSync,
 	rmSync,
 	symlinkSync,
+	writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { type Harness, MARKDOWN_MARKER, TOML_MARKER } from "./generate.ts";
+import { type Harness, MARKDOWN_MARKER, TOML_MARKER, withOpencodeModel } from "./generate.ts";
 
 /** How an adapter lands in the harness directory: a link to the generated file, or a copy of it. */
 export type InstallMode = "symlink" | "copy";
@@ -22,7 +22,7 @@ export type InstallMode = "symlink" | "copy";
 /**
  * Options of `installAdapters`. `sourceDir` is a `tools/agents/generated` directory, `dir` the
  * harness agents directory (default `defaultAgentsDir(harness)`), `force` replaces a file khazad
- * did not write.
+ * did not write, `model` (OpenCode agents, copy mode only: a link cannot carry it) is written in each copy.
  */
 export interface InstallOptions {
 	harness: Harness;
@@ -30,6 +30,7 @@ export interface InstallOptions {
 	mode: InstallMode;
 	force: boolean;
 	sourceDir: string;
+	model?: string;
 }
 
 /** Absolute paths installed, and the ones left alone with the reason. */
@@ -107,7 +108,8 @@ export function installAdapters(options: InstallOptions): InstallReport {
 
 	for (const source of sources) {
 		const target = join(dir, relative(resolve(options.sourceDir, options.harness), source));
-		const skipReason = skipReasonOf(inspect(target, source, options.mode), options.force);
+		const content = contentOf(source, options.model);
+		const skipReason = skipReasonOf(inspect(target, source, content, options.mode), options.force);
 
 		if (skipReason) {
 			report.skipped.push({ path: target, reason: skipReason });
@@ -116,7 +118,7 @@ export function installAdapters(options: InstallOptions): InstallReport {
 		}
 
 		mkdirSync(dirname(target), { recursive: true });
-		place(source, target, options.mode);
+		place(source, content, target, options.mode);
 		report.written.push(target);
 	}
 
@@ -143,7 +145,7 @@ export function uninstallAdapters(options: UninstallOptions): UninstallReport {
 		.map((source) => {
 			const path = join(dir, relative(resolve(options.sourceDir, options.harness), source));
 
-			return { path, existing: inspect(path, source, "copy") };
+			return { path, existing: inspect(path, source, contentOf(source), "copy") };
 		})
 		.filter(({ existing }) => existing !== "none");
 	const removed = found.filter(({ existing }) => existing !== "foreign").map(({ path }) => path);
@@ -152,6 +154,12 @@ export function uninstallAdapters(options: UninstallOptions): UninstallReport {
 	for (const path of removed) removeAdapter(path, dir);
 
 	return { removed, skipped };
+}
+
+function contentOf(source: string, model?: string): string {
+	const content = readFileSync(source, "utf8");
+
+	return model ? withOpencodeModel(content, model) : content;
 }
 
 function removeAdapter(path: string, dir: string): void {
@@ -189,16 +197,20 @@ function listFiles(dir: string): string[] {
 		.flatMap((entry) => (entry.isDirectory() ? listFiles(join(dir, entry.name)) : [join(dir, entry.name)]));
 }
 
-function inspect(target: string, source: string, mode: InstallMode): Existing {
+function inspect(target: string, source: string, content: string, mode: InstallMode): Existing {
 	const stat = lstatSync(target, { throwIfNoEntry: false });
 
 	if (!stat) return "none";
 
 	if (stat.isSymbolicLink()) return inspectLink(target, source, mode);
 
-	if (!stat.isFile() || !hasMarker(readFileSync(target, "utf8"))) return "foreign";
+	if (!stat.isFile()) return "foreign";
 
-	return mode === "copy" && readFileSync(target, "utf8") === readFileSync(source, "utf8") ? "same" : "ours";
+	const installed = readFileSync(target, "utf8");
+
+	if (!hasMarker(installed)) return "foreign";
+
+	return mode === "copy" && installed === content ? "same" : "ours";
 }
 
 function inspectLink(target: string, source: string, mode: InstallMode): Existing {
@@ -219,11 +231,11 @@ function hasMarker(content: string): boolean {
 	return lines[0] === "---" && closing > 0 && lines[closing + 1] === MARKDOWN_MARKER;
 }
 
-function place(source: string, target: string, mode: InstallMode): void {
+function place(source: string, content: string, target: string, mode: InstallMode): void {
 	const temp = `${target}.khazad-${process.pid}.tmp`;
 
 	if (mode === "symlink") symlinkSync(source, temp);
-	else copyFileSync(source, temp);
+	else writeFileSync(temp, content);
 
 	try {
 		renameSync(temp, target);

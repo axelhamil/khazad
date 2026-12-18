@@ -8,13 +8,14 @@ import plugin from "../plugin.ts";
 const ROOT = resolve(import.meta.dir, "..", "..", "..", "..");
 const USER_RULE = { action: "bash", resource: "*", effect: "ask" } as const;
 
-async function load(env: ShellEvent["env"] = { PATH: "/usr/bin" }) {
+async function load(env: ShellEvent["env"] = { PATH: "/usr/bin" }, options: OpencodeContext["options"] = {}) {
 	const agents = new Map<string, EditableAgent>();
 	const commands = new Map<string, CommandDefinition>();
 	const prompts: unknown[] = [];
 	const shell: ShellEvent = { env };
 
 	const context: OpencodeContext = {
+		options,
 		agent: {
 			transform: async (callback) =>
 				callback({
@@ -52,6 +53,23 @@ describe("the OpenCode plugin", () => {
 				{ action: "subagent", resource: "*", effect: "deny" },
 			]);
 		}
+	});
+
+	test("sets no model by default, so each user's own provider runs the agents", async () => {
+		const { agents } = await load();
+
+		expect([...agents.values()].some((agent) => "model" in agent)).toBe(false);
+	});
+
+	test("the model option sets the model of both agents", async () => {
+		const { agents } = await load(undefined, { model: "openrouter/acme/big#high" });
+		const model = { providerID: "openrouter", id: "acme/big", variant: "high" };
+
+		expect([...agents.values()].map((agent) => agent.model)).toEqual([model, model]);
+	});
+
+	test.each(["opus", 5])("refuses the model option %p with the expected form", async (model) => {
+		expect(load(undefined, { model })).rejects.toThrow("provider/model");
 	});
 
 	test("a command prompts the session it was typed in, with its arguments", async () => {
