@@ -3,21 +3,23 @@ import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
 import { commitSql } from "@packages/test/helpers";
 import { startPgContainer } from "@packages/test/pg-server";
 import { SQL } from "bun";
-import {
-	LOCK_MODES,
-	LOCK_TABLE,
-	type LockEntry,
-	type LockMode,
-	PG_VERSIONS,
-	strongestLock,
-	TRACE_SETUP,
-	TRACE_TABLE,
-	TRACE_TEARDOWN,
-} from "../domain/lock-table.ts";
+import { LOCK_MODES, LOCK_TABLE, type LockEntry, type LockMode, PG_VERSIONS } from "../domain/lock-table.ts";
 
 const CONTAINER_TIMEOUT = 120_000;
 
 const VERSIONS = (process.env.KHAZAD_TRACE_PG ?? `${PG_VERSIONS.oldest},18`).split(",").map(Number);
+
+const TRACE_TABLE = "khazad_trace";
+
+const TRACE_TEARDOWN = "DROP TABLE IF EXISTS khazad_trace, khazad_trace_parent CASCADE";
+
+const TRACE_SETUP = [
+	TRACE_TEARDOWN,
+	"CREATE TABLE khazad_trace_parent (id int PRIMARY KEY)",
+	"INSERT INTO khazad_trace_parent SELECT g FROM generate_series(1, 100) g",
+	"CREATE TABLE khazad_trace (id int PRIMARY KEY, a int, parent_id int, v varchar(20), n numeric(10, 2))",
+	"INSERT INTO khazad_trace SELECT g, g, 1 + g % 100, 'v', 1 FROM generate_series(1, 1000) g",
+];
 
 interface Trace {
 	lock: LockMode | undefined;
@@ -47,7 +49,7 @@ async function trace(url: string, entry: LockEntry): Promise<Trace> {
 					AND relation = ${TRACE_TABLE}::regclass`;
 
 			return {
-				lock: strongestLock(locks.flatMap(({ mode }) => LOCK_MODES.find((known) => known === mode) ?? [])),
+				lock: LOCK_MODES.findLast((known) => locks.some(({ mode }) => mode === known)),
 				rewrite: (await filenode(reserved)) !== before,
 				scan: (await seqScans(reserved)) > scansBefore,
 			};

@@ -17,11 +17,10 @@ A \`sql\\\`lower(x)\\\`\` template and a """ triple quote survive.
 "
 `;
 
-exports[`generateAdapter opencode adapter is mode subagent with model claude-agent/opus#high and denies edit and task 1`] = `
+exports[`generateAdapter opencode adapter is mode subagent, names no model and denies edit and task 1`] = `
 "---
-description: "Use this agent when a query is slow. It works on Opus."
+description: "Use this agent when a query is slow."
 mode: subagent
-model: claude-agent/opus#high
 permissions:
   - action: edit
     resource: "*"

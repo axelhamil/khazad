@@ -1,6 +1,6 @@
 import { EXTERNAL_ACCESS_EXTENSIONS, type SecurityRuleId } from "@packages/contract/rule-ids";
 import { type Token, tokenize } from "@packages/kit/sql-text";
-import { indexAtDepthZero, readName, skipWords, textOf, word } from "./sql-cursor.ts";
+import { indexAtDepthZero, isWord, keywordAt, readName, skipWords, textOf, word } from "./sql-cursor.ts";
 import type { Statement } from "./statement.ts";
 
 export interface SecurityFlag {
@@ -206,14 +206,6 @@ function roleAttributes({ statement, tokens }: ParsedStatement): Flagged[] {
 	});
 }
 
-function keywordAt(tokens: Token[], from: number, keyword: string): number {
-	return indexAtDepthZero(tokens, from, (token) => isWord(token, keyword));
-}
-
 function followedBy(tokens: Token[], first: string, second: string): boolean {
 	return tokens.some((token, index) => isWord(token, first) && word(tokens, index + 1) === second);
-}
-
-function isWord(token: Token, expected: string): boolean {
-	return token.kind === "word" && token.text.toUpperCase() === expected;
 }

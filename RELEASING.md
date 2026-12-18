@@ -5,7 +5,7 @@ Versions, tags and `CHANGELOG.md` are written by [release-please](https://github
 ## What release-please does
 
 - `.github/workflows/release.yml` runs on every push to `dev` with a GitHub App token (`vars.BOT_CLIENT_ID`, `secrets.BOT_PRIVATE_KEY`); without the variable the job is skipped.
-- It reads the Conventional Commits since the last release and opens or updates one release pull request (`chore: release <version>`) that bumps `package.json`, `.release-please-manifest.json` and writes `CHANGELOG.md`.
+- It reads the Conventional Commits since the last release and opens or updates one release pull request (`chore: release <version>`) that bumps `package.json`, `.release-please-manifest.json`, the versions pinned in `action.yml`, `bin/khazad` and `.claude-plugin/plugin.json` and writes `CHANGELOG.md`.
 - Sections come from `release-please-config.json`: Features, Bug Fixes, Performance, Refactor, Reverts; `docs`, `test`, `chore` and `ci` stay out of the changelog.
 - Versioning: `bump-minor-pre-major` keeps breaking changes on the minor while in `0.x`; the first release is `0.1.0`.
 - Merging the release pull request creates the tag `v<version>` and the GitHub release.
@@ -28,7 +28,7 @@ npx release-please release-pr --dry-run --token "$(gh auth token)" --repo-url ax
 
 ## Publishing to npm
 
-The `publish` job of `.github/workflows/release.yml` runs when release-please creates a release (`release_created`): it checks out the tag, runs `pnpm check:package`, stages the package with `pnpm build:package` (`infra/checks/build-package.ts`: `apps/cli` bundled in one `khazad.js`, `tools/agents/generated`, `docs/rules`, a manifest with the root version) and runs `npm publish` from `dist/package`. It has `id-token: write` and no npm token: npm exchanges the GitHub OIDC identity for a short lived publish credential and attaches provenance. `check:package` fails if `release.yml` loses `id-token: write` or mentions an npm token.
+The `publish` job of `.github/workflows/release.yml` runs when release-please creates a release (`release_created`): it checks out the tag, runs `pnpm check:package`, stages the package with `pnpm build:package` (`infra/checks/build-package.ts`: `apps/cli` bundled in one `khazad.js`, the OpenCode plugin in `opencode-plugin.js`, `bin/khazad`, `tools/agents/generated`, `docs/rules`, a manifest with the root version) and runs `npm publish` from `dist/package`. It has `id-token: write` and no npm token: npm exchanges the GitHub OIDC identity for a short lived publish credential and attaches provenance. `check:package` fails if `release.yml` loses `id-token: write` or mentions an npm token.
 
 One time setup by the owner on npmjs.com (the first publish cannot work without it):
 

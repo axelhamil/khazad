@@ -51,18 +51,6 @@ export interface LockEntry {
 	rule?: RuleId;
 }
 
-export const TRACE_TABLE = "khazad_trace";
-
-export const TRACE_SETUP = [
-	"DROP TABLE IF EXISTS khazad_trace, khazad_trace_parent CASCADE",
-	"CREATE TABLE khazad_trace_parent (id int PRIMARY KEY)",
-	"INSERT INTO khazad_trace_parent SELECT g FROM generate_series(1, 100) g",
-	"CREATE TABLE khazad_trace (id int PRIMARY KEY, a int, parent_id int, v varchar(20), n numeric(10, 2))",
-	"INSERT INTO khazad_trace SELECT g, g, 1 + g % 100, 'v', 1 FROM generate_series(1, 1000) g",
-];
-
-export const TRACE_TEARDOWN = "DROP TABLE IF EXISTS khazad_trace, khazad_trace_parent CASCADE";
-
 export const LOCK_TABLE: readonly LockEntry[] = [
 	{
 		kind: "create_index",
@@ -210,12 +198,4 @@ export const LOCK_TABLE: readonly LockEntry[] = [
 
 export function lockEntry(kind: ChangeKind, version: number): LockEntry | undefined {
 	return LOCK_TABLE.find((entry) => entry.kind === kind && (entry.since ?? PG_VERSIONS.oldest) <= version);
-}
-
-export function blocksWrites(lock: LockMode): boolean {
-	return LOCK_MODES.indexOf(lock) >= LOCK_MODES.indexOf("ShareLock");
-}
-
-export function strongestLock(modes: readonly LockMode[]): LockMode | undefined {
-	return [...modes].sort((a, b) => LOCK_MODES.indexOf(b) - LOCK_MODES.indexOf(a))[0];
 }

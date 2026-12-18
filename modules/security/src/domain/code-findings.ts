@@ -1,5 +1,5 @@
 import type { RuleId } from "@packages/contract/rule-ids";
-import { type FootgunRuleId, footgunHint, isFootgunRule } from "./footgun-findings.ts";
+import { FOOTGUN_HINTS, type FootgunRuleId } from "./footgun-findings.ts";
 
 export type CodeRuleId = Extract<
 	RuleId,
@@ -19,7 +19,8 @@ export interface CodeHit {
 	excerpt: string;
 }
 
-const HINTS: Record<CodeRuleId, string> = {
+export const CODE_HINTS: Record<CodeHit["rule"], string> = {
+	...FOOTGUN_HINTS,
 	sql_raw_dynamic:
 		"sql.raw() inserts its argument as SQL text unescaped: pass values through the sql`` template (parameters) and pick identifiers or keywords from a fixed list",
 	sql_identifier_dynamic:
@@ -38,10 +39,6 @@ const SQL_SHAPES = [
 	/\bwhere\s+["\w.]+\s*(?:=|<|>|!=|\bin\b|\blike\b|\bilike\b)/i,
 	/\border\s+by\s+["\w.]+/i,
 ];
-
-export function codeHint(rule: CodeHit["rule"]): string {
-	return isFootgunRule(rule) ? footgunHint(rule) : HINTS[rule];
-}
 
 export function looksLikeSql(text: string): boolean {
 	return SQL_SHAPES.some((shape) => shape.test(text));

@@ -2,43 +2,41 @@ import { chmodSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } fro
 import { join, resolve } from "node:path";
 import { npmReadme } from "./npm-readme.ts";
 
-const PACKAGE_FILES = ["khazad.js", "tools/agents/generated", "docs/rules", "README.md", "LICENSE", "NOTICE.md"];
+const BUNDLES = {
+	"khazad.js": "apps/cli/src/main.ts",
+	"opencode-plugin.js": "apps/opencode-plugin/src/plugin.ts",
+};
+const ASSETS = ["bin", "tools/agents/generated", "docs/rules", "LICENSE", "NOTICE.md"];
+const PACKAGE_FILES = [...Object.keys(BUNDLES), ...ASSETS, "README.md"];
 
 const BUN_RANGE = ">=1.4.4";
 
 /**
  * Stages the package npm publishes into `outDir` (emptied first): `apps/cli` bundled in one
- * `khazad.js` that runs on Bun (so no dependency is declared), the generated agent adapters, the rule
- * fiches, the README rewritten for npm and a manifest built from `apps/cli/package.json` with the version of the root manifest,
+ * `khazad.js` that runs on Bun (so no dependency is declared), the OpenCode plugin bundled next to it
+ * as the package's import entry, the `bin/khazad` shim, the generated agent adapters, the rule fiches, the README rewritten for npm and a manifest built from `apps/cli/package.json` with the version of the root manifest,
  * the only one release-please bumps. Workspace packages are private TS source, so none is published.
  */
 export async function buildPackage(root: string, outDir: string): Promise<void> {
 	rmSync(outDir, { recursive: true, force: true });
 	mkdirSync(outDir, { recursive: true });
 
-	await bundleCli(root, outDir);
+	for (const [name, entry] of Object.entries(BUNDLES)) await bundle(join(root, entry), outDir, name);
+
+	chmodSync(join(outDir, "khazad.js"), 0o755);
 	copyAssets(root, outDir);
 	writeReadme(root, outDir);
 	writeFileSync(join(outDir, "package.json"), `${JSON.stringify(manifest(root), null, "\t")}\n`);
 }
 
-async function bundleCli(root: string, outDir: string): Promise<void> {
-	const result = await Bun.build({
-		entrypoints: [resolve(root, "apps", "cli", "src", "main.ts")],
-		target: "bun",
-		outdir: outDir,
-		naming: "khazad.js",
-	});
+async function bundle(entrypoint: string, outdir: string, naming: string): Promise<void> {
+	const result = await Bun.build({ entrypoints: [entrypoint], target: "bun", outdir, naming });
 
-	if (!result.success) throw new Error(`bundling the CLI failed:\n${result.logs.join("\n")}`);
-
-	chmodSync(join(outDir, "khazad.js"), 0o755);
+	if (!result.success) throw new Error(`bundling ${naming} failed:\n${result.logs.join("\n")}`);
 }
 
 function copyAssets(root: string, outDir: string): void {
-	for (const entry of PACKAGE_FILES.filter((file) => file !== "khazad.js" && file !== "README.md")) {
-		cpSync(join(root, entry), join(outDir, entry), { recursive: true });
-	}
+	for (const entry of ASSETS) cpSync(join(root, entry), join(outDir, entry), { recursive: true });
 }
 
 function writeReadme(root: string, outDir: string): void {
@@ -71,6 +69,7 @@ function manifest(root: string) {
 		keywords: cli.keywords,
 		type: "module",
 		bin: { khazad: "./khazad.js" },
+		exports: { ".": "./opencode-plugin.js" },
 		files: PACKAGE_FILES,
 		engines: { bun: BUN_RANGE },
 		publishConfig: { access: "public" },

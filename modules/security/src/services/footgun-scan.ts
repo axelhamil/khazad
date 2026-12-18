@@ -1,11 +1,13 @@
 import type * as TS from "typescript";
 import { isRequestSource } from "./request-source.ts";
 import {
+	chainAbove,
 	drizzleImportOf,
 	type FileScope,
 	isImportedNamespace,
 	isPlus,
 	isStatic,
+	methodName,
 	report,
 	type TypeScriptApi,
 	unwrap,
@@ -35,7 +37,7 @@ export function checkFootguns(scope: FileScope, call: TS.CallExpression): void {
 }
 
 function checkLostFilter(scope: FileScope, call: TS.CallExpression, filter: TS.Expression): void {
-	if (!callsBelow(scope.ts, call).some((name) => FILTERED_STATEMENTS.has(name))) return;
+	if (!callsBelow(scope.ts, call.expression).some((name) => FILTERED_STATEMENTS.has(name))) return;
 
 	if (mayBeUndefined(scope, filter, 0) && !isGuarded(scope, call, filter))
 		report(scope, "where_may_be_undefined", call, filter);
@@ -55,13 +57,13 @@ function checkUnboundedWrite(scope: FileScope, call: TS.CallExpression, method: 
 function checkMassAssignment(scope: FileScope, call: TS.CallExpression, method: string, row: TS.Expression): void {
 	const statement = method === "values" ? "insert" : "update";
 
-	if (call.arguments.length !== 1 || !callsBelow(scope.ts, call).includes(statement)) return;
+	if (call.arguments.length !== 1 || !callsBelow(scope.ts, call.expression).includes(statement)) return;
 
 	if (carriesRequest(scope, row)) report(scope, "mass_assignment", call, row);
 }
 
 function checkPaging(scope: FileScope, call: TS.CallExpression, count: TS.Expression): void {
-	if (!callsBelow(scope.ts, call).some((name) => FILTERED_STATEMENTS.has(name) || name === "from")) return;
+	if (!callsBelow(scope.ts, call.expression).some((name) => FILTERED_STATEMENTS.has(name) || name === "from")) return;
 
 	if (isRequestSource(scope, count, 0)) report(scope, "limit_from_input", call, count);
 }
@@ -189,13 +191,17 @@ function isTable(scope: FileScope, node: TS.Expression): boolean {
 	const declaration = visibleDeclaration(scope, inner, 0);
 	const initializer = declaration && ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
 
-	return initializer !== undefined && ts.isCallExpression(initializer) && isTableFactory(ts, initializer.expression);
+	return (
+		initializer !== undefined &&
+		ts.isCallExpression(initializer) &&
+		TABLE_FACTORY.test(calleeName(ts, initializer.expression))
+	);
 }
 
-function isTableFactory(ts: TypeScriptApi, callee: TS.Expression): boolean {
-	const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : "";
+function calleeName(ts: TypeScriptApi, callee: TS.Expression): string {
+	if (ts.isPropertyAccessExpression(callee)) return callee.name.text;
 
-	return TABLE_FACTORY.test(name);
+	return ts.isIdentifier(callee) ? callee.text : "";
 }
 
 function carriesRequest(scope: FileScope, node: TS.Expression): boolean {
@@ -232,52 +238,21 @@ function hasUnescapedInput(scope: FileScope, node: TS.Node, depth: number): bool
 }
 
 function isEscaping(ts: TypeScriptApi, node: TS.Node): boolean {
-	if (!ts.isCallExpression(node)) return false;
-
-	const callee = node.expression;
-	const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : "";
-
-	return ESCAPING_CALL.test(name);
+	return ts.isCallExpression(node) && ESCAPING_CALL.test(calleeName(ts, node.expression));
 }
 
-function methodName(ts: TypeScriptApi, call: TS.CallExpression): string | undefined {
-	return ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : undefined;
-}
+function callsBelow(ts: TypeScriptApi, receiver: TS.Expression): string[] {
+	if (ts.isPropertyAccessExpression(receiver)) return callsBelow(ts, receiver.expression);
 
-function callsBelow(ts: TypeScriptApi, call: TS.CallExpression): string[] {
-	const names: string[] = [];
+	if (!ts.isCallExpression(receiver)) return [];
 
-	for (let node: TS.Node = call.expression; ; ) {
-		if (ts.isPropertyAccessExpression(node)) node = node.expression;
-		else if (ts.isCallExpression(node)) {
-			const name = methodName(ts, node);
-
-			if (name) names.push(name);
-
-			node = node.expression;
-		} else return names;
-	}
+	return [methodName(ts, receiver) ?? "", ...callsBelow(ts, receiver.expression)];
 }
 
 function callsAbove(ts: TypeScriptApi, call: TS.CallExpression): string[] {
-	const names: string[] = [];
+	const [, ...above] = chainAbove(ts, call).calls;
 
-	for (let node: TS.Expression = call; ; ) {
-		const access = node.parent;
-		const next = access?.parent;
-
-		if (
-			!access ||
-			!ts.isPropertyAccessExpression(access) ||
-			!next ||
-			!ts.isCallExpression(next) ||
-			next.expression !== access
-		)
-			return names;
-
-		names.push(access.name.text);
-		node = next;
-	}
+	return above.map((next) => methodName(ts, next) ?? "");
 }
 
 function chainTop(ts: TypeScriptApi, call: TS.CallExpression): TS.Expression {
