@@ -233,8 +233,8 @@ khazad audit --security --tenant-column tenant_id
 ```text
 ## Findings
 at                                     rule                      code
-src/security/tenant-missing.ts:9       tenant_predicate_missing  db.select().from(tasks).where(...)
-src/security/tenant-owner-join.ts:10   tenant_predicate_missing  db.select().from(tasks).innerJoin(...)
+src/security/tenant-missing.ts:9       tenant_predicate_missing  db.select().from(tasks)...
+src/security/tenant-owner-join.ts:10   tenant_predicate_missing  db.select().from(tasks)...
 
 ## Security (2, no app role)
 rule                      scope   finding
@@ -312,7 +312,7 @@ claude mcp add khazad -- bun /path/to/khazad/apps/mcp/src/main.ts    # or: codex
 
 ## Autopilot
 
-**The problem.** `pg_stat_statements` lists your costliest statements, but which ones have a real fix, and does that fix survive other parameters?
+**The problem.** A real app, [nextjs/saas-starter](https://github.com/nextjs/saas-starter), seeded at mid-size SaaS scale: its 5 costliest statements are team and activity lookups that read the whole table. Which index fixes each one, and does it hold on the parameters nobody tried?
 
 **With khazad.** `khazad autopilot` runs a fixed pipeline on the top statements and stops where judgment is needed:
 
@@ -323,32 +323,21 @@ claude mcp add khazad -- bun /path/to/khazad/apps/mcp/src/main.ts    # or: codex
 5. **verify**: khazad runs `verify` on the proposal
 6. **verdict**: the read-only `sql-verifier` writes `verdict.json`, then khazad writes `report.md`
 
-Every step lands under `.khazad/autopilot/<run>/`, so `khazad autopilot --resume` continues after each hook, skips what is done and retries what failed. khazad never applies a fix. Run on the workload of the end-to-end test (`fixtures/seed-users.sql`, three queries called three times each, one with `LIMIT`):
+Every step lands under `.khazad/autopilot/<run>/`, so `khazad autopilot --resume` continues after each hook, skips what is done and retries what failed. khazad never applies a fix.
 
-```text
-$ khazad autopilot --top 3 --repo api
-stage         ran  skipped
-statements    1    0
-investigate   3    0
-advise-index  3    0
+**In your agent.** `khazad install --harness claude`, then `/khazad-autopilot 5`: the session hands each dossier to `sql-optimizer`, writes its proposal, resumes, hands each `verify.json` to `sql-verifier`, writes its verdict unchanged and resumes to the report. The agent eval runs exactly that on saas-starter (`pnpm eval:agent --model claude-sonnet-5-5 --top 5`); last run, Claude Code with Sonnet:
 
-statement            outcome
-s1:4d31e5bf83d74f92  awaiting analysis
-s1:2491e8854759eecd  awaiting analysis
-s1:7e237aa7c5207d52  awaiting analysis
-```
+| Query | Proposal | `verify` | `sql-verifier` | Label |
+| --- | --- | --- | --- | --- |
+| get-activity-logs | `activity_logs (user_id, "timestamp" DESC)` | keep | confirmed | right |
+| checkout-user-team | `team_members (user_id)` | keep | confirmed | right |
+| get-user-with-team | `team_members (user_id)` | keep | confirmed | right |
+| invite-existing-member | `team_members (team_id)` | keep | confirmed | missed |
+| get-team-for-user | `team_members (team_id, user_id)` | keep | rejected | not judged |
 
-**In your agent.** `khazad install --harness claude`, then `/khazad-autopilot 3` drives the hooks: it reads each dossier (or hands it to `sql-optimizer`), writes `analysis.json`, resumes, hands each `verify.json` to `sql-verifier`, writes its verdict unchanged and resumes to the report. A real run in Claude Code (Sonnet, $0.21) on that workload:
+**The fix.** `CREATE INDEX ON activity_logs (user_id, "timestamp" DESC)` for the activity feed: buffers 9,864.5 (median) to 14 on the hot user in `verify`, and the verifier's attacks (absent user, largest tenant, a huge `LIMIT`, a `NULL` id) kept the same rows.
 
-```text
-report.md
-| Query                                                | Outcome |
-| SELECT id, email FROM users WHERE city = $1          | no fix  |
-| SELECT count(*) FROM users WHERE score = $1          | no fix  |
-| SELECT id, email FROM users WHERE city = $1 LIMIT $2 | no fix  |
-```
-
-**The outcome.** All three statements reached the agent, the `LIMIT $2` one included. The agent proposed nothing, so no proposal went to `verify`, and each `no_fix` carries its measured reason: `paris` is 99.8 % of the rows and a sequential scan is the right plan; the `score` index cut time by 90 % but not buffers (+0.2 %), and buffers decide; `LIMIT 10` stops after the first page. Its closing note flags what it did not measure: the rare `lyon` value, where an index on `city` may still win, to check with `khazad advise-index --params '["lyon"]'`. Agent runs are not deterministic: rerun and compare, never trust one.
+Not everything passed. `verify` kept `team_members (team_id, user_id)` for get-team-for-user (buffers 3,303 to 628), but the verifier tried the user with the most memberships, a scenario `verify` had not run, found the rows came back in another order and rejected it: that verdict is the one stored. `invite-existing-member` was confirmed on `team_members (team_id)` where the hand label wants `user_id` first, a miss. Precision 0.75 (3 of the 4 kept), 531,495 tokens and $0.34 per query: [agent-eval.md](docs/eval/agent-eval.md).
 
 On Codex the same loop is the `$khazad-autopilot` skill; on OpenCode, the `/khazad-autopilot` command. Both come from `khazad install --harness codex` or `opencode`.
 
