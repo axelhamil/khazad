@@ -302,33 +302,32 @@ claude mcp add khazad -- bun /path/to/khazad/apps/mcp/src/main.ts    # or: codex
 5. **verify**: khazad runs `verify` on the proposal
 6. **verdict**: the read-only `sql-verifier` writes `verdict.json`, then khazad writes `report.md`
 
-Every step lands under `.khazad/autopilot/<run>/`, so `khazad autopilot --resume` continues after each hook, skips what is done and retries what failed. The literals `pg_stat_statements` hides behind `$n` (`LIMIT`, `OFFSET`, Drizzle's relational queries) are derived back, any other one fails that query with its type. khazad never applies a fix. Run on the workload of the end-to-end test (`fixtures/seed-users.sql`, three queries called three times each):
+Every step lands under `.khazad/autopilot/<run>/`, so `khazad autopilot --resume` continues after each hook, skips what is done and retries what failed. khazad never applies a fix. Run on the workload of the end-to-end test (`fixtures/seed-users.sql`, three queries called three times each, one with `LIMIT`):
 
 ```text
 $ khazad autopilot --top 3 --repo api
 stage         ran  skipped
 statements    1    0
-investigate   2    0
-advise-index  2    0
+investigate   3    0
+advise-index  3    0
 
 statement            outcome
-s1:2491e8854759eecd  awaiting analysis
 s1:4d31e5bf83d74f92  awaiting analysis
-s1:7e237aa7c5207d52  failed at investigate (usage)
+s1:2491e8854759eecd  awaiting analysis
+s1:7e237aa7c5207d52  awaiting analysis
 ```
 
-**In your agent.** `khazad install --harness claude`, then `/khazad-autopilot 3` drives the hooks: it hands each dossier to `sql-optimizer`, writes the proposals, resumes, hands each `verify.json` to `sql-verifier`, writes its verdicts unchanged and resumes to the report. A real run in Claude Code (Sonnet), on that workload:
+**In your agent.** `khazad install --harness claude`, then `/khazad-autopilot 3` drives the hooks: it reads each dossier (or hands it to `sql-optimizer`), writes `analysis.json`, resumes, hands each `verify.json` to `sql-verifier`, writes its verdict unchanged and resumes to the report. A real run in Claude Code (Sonnet, $0.21) on that workload:
 
 ```text
 report.md
-| Query                                                | Outcome                       |
-| SELECT id, email FROM users WHERE city = $1          | verified: downgraded          |
-| SELECT count(*) FROM users WHERE score = $1          | verified: confirmed           |
-| SELECT id, email FROM users WHERE city = $1 LIMIT $2 | failed at investigate (usage) |
+| Query                                                | Outcome |
+| SELECT id, email FROM users WHERE city = $1          | no fix  |
+| SELECT count(*) FROM users WHERE score = $1          | no fix  |
+| SELECT id, email FROM users WHERE city = $1 LIMIT $2 | no fix  |
 ```
 
-**The fix.** `CREATE INDEX ON users (score)`, confirmed: buffers 1,667 to 4, and every attack of the verifier held (absent value, both bounds, generic plan). The `city` index was downgraded with a measured counterexample: it helps the rare `lyon` but, as a prepared statement, makes `paris` (99.8 % of rows) read more buffers than the seq scan. The `LIMIT $2` statement fails because its parameters cannot be derived from statistics yet: pass `--params` to `investigate`, then `--resume`.
-<!-- TODO(KZD-34): once autopilot derives parameters for normalized $n and LIMIT statements, rerun this example and update the third row. -->
+**The outcome.** All three statements reached the agent, the `LIMIT $2` one included. The agent proposed nothing, so no proposal went to `verify`, and each `no_fix` carries its measured reason: `paris` is 99.8 % of the rows and a sequential scan is the right plan; the `score` index cut time by 90 % but not buffers (+0.2 %), and buffers decide; `LIMIT 10` stops after the first page. Its closing note flags what it did not measure: the rare `lyon` value, where an index on `city` may still win, to check with `khazad advise-index --params '["lyon"]'`. Agent runs are not deterministic: rerun and compare, never trust one.
 
 On Codex the same loop is the `$khazad-autopilot` skill; on OpenCode, the `/khazad-autopilot` command. Both come from `khazad install --harness codex` or `opencode`.
 
@@ -344,14 +343,16 @@ Planted defects prove the rules fire; a real codebase shows what they miss and w
 
 ```text
 $ pnpm eval:real
-MISS sign-in:Seq Scan on team_members (known: the Limit stops the scan after the user's row (4,242 rows, 33 pages) ...)
-MISS invite-existing-invitation:Seq Scan on invitations (known: 582 pages, under SEQ_SCAN_MIN_PAGES (1,000) ...)
+MISS sign-in:Seq Scan on team_members
+  (known: the Limit stops the scan after the user's row (4,242 rows, 33 pages) ...)
+MISS invite-existing-invitation:Seq Scan on invitations
+  (known: 582 pages, under SEQ_SCAN_MIN_PAGES (1,000) ...)
 score: detected 16/18, falseAlarms 1 (known 1, new 0), precision 0.94
 ```
 
 The one false alarm left is `tenant_predicate_missing` on the sign up invitation read by id and email from the form, kept on purpose: by shape it is a read by email that leaks across tenants. The first run had 6; reads scoped to the signed-in user (`user_id`), a write on the row just read and a scan a `LIMIT` cut short are no longer reported. CI (`eval-real.yml`, on `main` and nightly, no secret) fails on any finding the labels do not explain and on any lost detection.
 
-The agent eval (`pnpm eval:agent`, on demand, it costs money) runs `/khazad-autopilot` in Claude Code with a pinned model on the same app and writes [precision, tokens and cost per query](docs/eval/agent-eval.md). Its first finding was a khazad gap, now closed: the autopilot investigate stage failed on every Drizzle read, whose `LIMIT $n` and normalized literals had no column to draw a value from; replayed without the agent, the 5 statements now reach the agent's proposal, 4 of them with the labeled index as the advise-index winner. Method, labels and how to reproduce: [docs/eval/real-app.md](docs/eval/real-app.md).
+The agent eval (`pnpm eval:agent`, on demand, it costs money) runs `/khazad-autopilot` in Claude Code with a pinned model on the same app. Last run, `claude-sonnet-5-5`: 5/5 statements got a proposal, `sql-verifier` rejected one (not judged), and 3 of the 4 kept match the labels, so precision 0.75; the miss is `invite-existing-member`, kept on `team_members (team_id)` where the label wants `user_id` first. It cost 531,495 tokens and $0.34 per query ([results](docs/eval/agent-eval.md)). Method, labels and how to reproduce: [docs/eval/real-app.md](docs/eval/real-app.md).
 
 To reproduce: `pnpm install`, Docker running, then `pnpm eval:real` (clones into the system temp dir, or `--dir`; `--url` for your own local server).
 
@@ -401,7 +402,7 @@ To reproduce: `pnpm install`, Docker running, then `pnpm eval:real` (clones into
 | [SECURITY.md](SECURITY.md) | the threat model and how to report a vulnerability |
 | [known limitations](docs/known-limitations.md) | the gaps khazad knows about, with their reason |
 | [GitHub Action](docs/github-action.md) | inputs, SARIF, the PR comment, fork limits |
-| [real app eval](docs/eval/real-app.md) | how khazad scores on a real open-source Drizzle app: misses, false alarms, agent precision |
+| [real app eval](docs/eval/real-app.md) | how khazad scores on a real open-source Drizzle app: misses, false alarms, agent precision 0.75 |
 | [roadmap](docs/roadmap/ROADMAP.md) | every ticket is done; the gaps the real app eval found are in the known limitations or closed by KZD-34 |
 | [research](docs/research/report.md) | why khazad exists and how it compares with other tools |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | setup, the checks, adding a rule or a planted defect |
