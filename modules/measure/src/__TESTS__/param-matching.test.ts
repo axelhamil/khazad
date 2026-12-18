@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { matchParams, pickStatisticValues } from "../domain/param-matching.ts";
+import { literalValue, matchParams, pickStatisticValues } from "../domain/param-matching.ts";
 
 describe("matchParams", () => {
 	test("maps each $n to the column it is compared with, through comparisons, IN and = ANY", () => {
@@ -26,6 +26,37 @@ describe("matchParams", () => {
 		expect(tables.get("o")).toEqual({ schema: "shop", name: "Orders" });
 		expect(tables.get("Orders")).toEqual({ schema: "shop", name: "Orders" });
 		expect(tables.get("c")).toEqual({ name: "customers" });
+	});
+
+	test("finds each $n that sizes a LIMIT, OFFSET or FETCH clause, never one compared with a column", () => {
+		const { clauses } = matchParams(
+			"SELECT id FROM t WHERE a = $1 LIMIT $2 OFFSET $3 UNION ALL (SELECT id FROM u OFFSET $4 ROWS FETCH FIRST $5 ROWS ONLY)",
+		);
+
+		expect([...clauses]).toEqual([
+			[2, "LIMIT"],
+			[3, "OFFSET"],
+			[4, "OFFSET"],
+			[5, "LIMIT"],
+		]);
+	});
+});
+
+describe("literalValue", () => {
+	test("a LIMIT gets a page of 10 rows and an OFFSET the first page, whatever their type", () => {
+		expect(literalValue("LIMIT", "bigint")?.text).toBe("10");
+		expect(literalValue("OFFSET", "bigint")?.text).toBe("0");
+	});
+
+	test("a literal pg_stat_statements hid takes Drizzle's: true for a boolean, [] for json and jsonb", () => {
+		expect(literalValue(undefined, "boolean")?.text).toBe("true");
+		expect(literalValue(undefined, "json")?.text).toBe("[]");
+		expect(literalValue(undefined, "jsonb")?.text).toBe("[]");
+	});
+
+	test("any other literal has no value to guess", () => {
+		expect(literalValue(undefined, "integer")).toBeUndefined();
+		expect(literalValue(undefined, "text")).toBeUndefined();
 	});
 });
 

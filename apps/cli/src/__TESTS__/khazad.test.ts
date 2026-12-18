@@ -794,6 +794,25 @@ describe("investigate", () => {
 	);
 
 	test(
+		"a statement normalized by pg_stat_statements gets a page size, its hidden literals and pg_stats values",
+		async () => {
+			const args = ["--setup", join(FIXTURES, "seed-teams.sql"), "--runs", "1"];
+			const file = join(FIXTURES, "normalized-team-for-user.sql");
+			const output = await runJson(investigateCommand, ["--url", url18, ...args, "--file", file]);
+			const hot = listAt(output, "statements", 0, "scenarios", 0, "params");
+
+			expect(hot).toEqual(["10", "10", "4000", "10", "[]", "true", "true", "true"]);
+			expect(at(output, "statements", 0, "scenarios", 0, "values", 3, "operator")).toBe("LIMIT");
+			expect(at(output, "statements", 0, "scenarios", 0, "values", 4, "type")).toBe("json");
+
+			await expect(
+				runJson(investigateCommand, ["--url", url18, ...args, "-e", "SELECT id FROM teams WHERE $1 > 0"]),
+			).rejects.toThrow("$1 (integer) is not compared with a column");
+		},
+		TIMEOUT,
+	);
+
+	test(
 		"--out with --json writes the same envelope as stdout",
 		async () => {
 			const dir = mkdtempSync(join(tmpdir(), "khazad-dossier-"));
