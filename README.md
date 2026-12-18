@@ -48,29 +48,17 @@
 
 **khazad** turns "add an index, it looks right" into a measured verdict. Ask an AI agent to speed up a query and it usually guesses; khazad runs the query for real, tries the candidates, keeps the one the numbers prove and leaves the database exactly as it found it.
 
-```text
-$ khazad advise-index --setup fixtures/seed-orders.sql \
-    -e "SELECT id, note FROM orders WHERE customer_id = \$1 AND status = 'refunded'" --params '[7]'
-
-## Tried
-index                                                         verdict           buffers
-CREATE INDEX ... ON "public"."orders" ("customer_id")           keep              -38.8 %
-CREATE INDEX ... ON "public"."orders" ("customer_id", "status") keep              -94.8 %
-CREATE INDEX ... ON "public"."orders" ("status")                keep (time only)  -4.1 %
-
-## Winner
-CREATE INDEX "khazad_adv_orders_customer_id_status" ON "public"."orders" ("customer_id", "status")
-KEEP: buffers -94.8 %, time -96.4 %
-```
-
-Every candidate was created for real, measured, then rolled back. Nothing was left behind.
-
 <p align="center">
-  <img src="docs/assets/demo.gif" alt="khazad in a terminal: explain finds a seq scan, compare measures an index and prints a green KEEP badge, advise-index screens candidates with hypopg, measures three under a live progress line and boxes the winner" width="100%">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo.png">
+    <img src="docs/assets/demo.gif" alt="khazad advise-index in a terminal on 600,000 orders: hypopg screens the candidate indexes, a live amber progress line measures three of them for real, then the table of tried indexes and the winner, (customer_id, status), with a green KEEP badge: buffers -94.4 %, time -97.9 %" width="100%">
+  </picture>
 </p>
 
+Every candidate above was created for real, measured, then rolled back. Nothing was left behind.
+
 > [!TIP]
-> Already using Claude Code, Codex or OpenCode? Run `khazad install --harness claude` (or `codex`, `opencode`) and ask the `sql-optimizer` agent to look at a slow query, or type `/khazad-slow`. It measures before it claims. On Claude Code only, the plugin marketplace is one step: `claude plugin marketplace add axelhamil/khazad` then `claude plugin install khazad@khazad` (agent and commands, no CLI install).
+> Already using Claude Code, Codex or OpenCode? Run `khazad install --harness claude` (or `codex`, `opencode`) and ask the `sql-optimizer` agent to look at a slow query, or type `/khazad-slow` (`/khazad-autopilot` runs the whole loop to a report). It measures before it claims. On Claude Code only, the plugin marketplace is one step: `claude plugin marketplace add axelhamil/khazad` then `claude plugin install khazad@khazad` (agent and commands, no CLI install).
 
 ## Philosophy
 
@@ -90,11 +78,13 @@ Requires [Bun](https://bun.sh) 1.4.4 or later: the published `khazad` package is
 npx khazad --help                      # or: bunx khazad --help, bun add --global khazad
 ```
 
-One line install of the package plus the agent files (checks Bun, installs `khazad` globally, runs `khazad install`; the script is 20 lines, read it first, the sha256 pins it):
+Install script for the package plus the agent files (checks Bun, installs `khazad` globally, runs `khazad install`; the script is 22 lines, read it first, the sha256 pins it):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/axelhamil/khazad/main/scripts/install.sh -o install.sh
-echo "b13baf9e19b7b89281061565ed44a3b7cec0ba1cdc87d6688fcff9bb4ea1cf53  install.sh" | sha256sum -c - && sh install.sh --harness claude
+curl -fsSL -o install.sh \
+  https://raw.githubusercontent.com/axelhamil/khazad/main/scripts/install.sh
+echo "b13baf9e19b7b89281061565ed44a3b7cec0ba1cdc87d6688fcff9bb4ea1cf53  install.sh" \
+  | sha256sum -c - && sh install.sh --harness claude
 ```
 
 From a checkout (needs [pnpm](https://pnpm.io) too):
@@ -122,7 +112,8 @@ $ khazad migrations lint fixtures/eval/migrations/sec-rls-disabled --fail-on any
 ...
 ## findings
 rls_disabled  fixtures/eval/migrations/sec-rls-disabled/0001_drop_rls.sql:1
-  documents: its policies stop applying, every role that can read it sees every row: keep RLS enabled
+  documents: its policies stop applying, every role that can read it sees every row:
+  keep RLS enabled
 $ echo $?
 1
 ```
@@ -135,14 +126,20 @@ $ echo $?
 export default {
 	schemaVersion: 1,
 	database: { env: "DATABASE_URL" }, // or { url: "postgres://..." }, local only
-	drizzle: { repo: "apps/api", schema: ["apps/api/src/schema.ts"], migrations: "apps/api/drizzle" },
+	drizzle: {
+		repo: "apps/api",
+		schema: ["apps/api/src/schema.ts"],
+		migrations: "apps/api/drizzle",
+	},
 	thresholds: { statementTimeout: "30s", lockTimeout: "2s" },
 	failOn: "none", // none, any, new, or rule ids
 	state: { dir: ".khazad", record: false }, // see Project state below
-	tenantColumns: ["tenant_id"], // verify: largest tenant scenario; security and audit --security: tenant checks
+	// verify: largest tenant scenario; security and audit --security: tenant checks
+	tenantColumns: ["tenant_id"],
 	security: { appRole: "app", sensitiveColumns: ["password", "token"] }, // audit --security
-	seed: { source: "stats.json", scale: 1, seed: "khazad" }, // defaults of khazad seed, see docs/seed.md
-	ignore: [{ rule: "stale_stats" }], // a rule alone drops its findings from --fail-on and --sarif
+	seed: { source: "stats.json", scale: 1, seed: "khazad" }, // defaults of khazad seed
+	// a rule alone drops its findings from --fail-on and --sarif
+	ignore: [{ rule: "stale_stats" }],
 };
 ```
 
@@ -214,12 +211,12 @@ khazad audit --security --tenant-column tenant_id
 ```text
 ## Findings
 at                                rule                      code
-src/security/tenant-missing.ts:9  tenant_predicate_missing  db.select().from(tasks).where(eq(tasks.id, id))
+src/security/tenant-missing.ts:9  tenant_predicate_missing  db.select().from(tasks).where(...)
 
 ## Security (2, no app role)
 rule                      scope   finding
-tenant_table_without_rls  schema  public.projects (tenant_id): a tenant table without row level security: ...
-rls_policy_tenant_drift   schema  public.invoices (tenant_id; policies own_rows): no policy of this tenant table reads a tenant column: ...
+tenant_table_without_rls  schema  public.projects (tenant_id): a tenant table without ...
+rls_policy_tenant_drift   schema  public.invoices (tenant_id; policies own_rows): no ...
 ```
 
 A condition on a joined parent counts, a query on a view is not reported, and a query meant to cross tenants opts out with `// khazad-ignore tenant_predicate_missing` on its line or above its statement. `audit --security` also reports RLS enabled without any policy, on every table.
@@ -291,8 +288,12 @@ export default async ({ db, orm, schema }) =>
 
 ```sh
 khazad drizzle /tmp/orders.ts --repo ./packages/db --schema ./packages/db/src/schema.ts
-khazad drizzle /tmp/orders.ts --repo ./packages/db --run          # real execution, N+1 grouped, rolled back, call sites
-khazad advise-index --drizzle /tmp/orders.ts --repo ./packages/db   # winner as DDL and as a Drizzle index()
+
+# real execution, N+1 grouped, rolled back, call sites
+khazad drizzle /tmp/orders.ts --repo ./packages/db --run
+
+# winner as DDL and as a Drizzle index()
+khazad advise-index --drizzle /tmp/orders.ts --repo ./packages/db
 ```
 
 With `--run`, each statement carries its call site, the `file:line` where its `db` chain starts, in the text, the findings and `--sarif`. To map `pg_stat_statements` rows back to the code, tag queries with Drizzle's `.comment({ caller: "orders.byUser" })` (opt-in, static values only, else the entries split): `khazad statements` shows the decoded tags.
@@ -300,8 +301,9 @@ With `--run`, each statement carries its call site, the `file:line` where its `d
 An N+1 is proven by its growth, not by a repeat: `--scale-setup` (twice or more, smallest data first, usually `khazad seed --scale N --out`) runs the snippet once per script, each rolled back, and flags `n_plus_one_scaling` on every statement whose call count grows with the data, at the file and line of the loop. A loop bounded by a constant stays silent. The snippet must read its loop size from the data.
 
 ```sh
-khazad drizzle /tmp/orders-by-user.ts --repo ./packages/db --run --scale-setup seed-10.sql --scale-setup seed-100.sql
-# 2  10x -> 100x  packages/db/src/orders.repository.ts:12  select ... from "orders" where "orders"."user_id" = $1
+khazad drizzle /tmp/orders-by-user.ts --repo ./packages/db --run \
+  --scale-setup seed-10.sql --scale-setup seed-100.sql
+# 2  10x -> 100x  packages/db/src/orders.repository.ts:12  select ... from "orders" ...
 # N+1 scales with the data
 ```
 
@@ -315,9 +317,14 @@ export default async ({ prisma }) => prisma.order.findMany({ where: { userId: 7 
 ```
 
 ```sh
-khazad prisma /tmp/orders.ts --repo ./packages/db --sql-only        # the exact SQL and params, no database
-khazad prisma /tmp/orders.ts --repo ./packages/db --run             # the repo's @prisma/adapter-pg, N+1 grouped, rolled back
-khazad advise-index --prisma /tmp/orders.ts --repo ./packages/db    # winner as @@index([userId]) and prisma migrate diff SQL
+# the exact SQL and params, no database
+khazad prisma /tmp/orders.ts --repo ./packages/db --sql-only
+
+# the repo's @prisma/adapter-pg, N+1 grouped, rolled back
+khazad prisma /tmp/orders.ts --repo ./packages/db --run
+
+# winner as @@index([userId]) and the prisma migrate diff SQL
+khazad advise-index --prisma /tmp/orders.ts --repo ./packages/db
 ```
 
 `--run` needs `@prisma/adapter-pg` and `pg` in the repo: khazad hands the adapter the one connection it holds inside its transaction, `$transaction` becomes a savepoint, and without the adapter the run is refused.
@@ -342,7 +349,14 @@ codex mcp add khazad -- bun /path/to/khazad/apps/mcp/src/main.ts       # Codex
 OpenCode, in `opencode.json`:
 
 ```json
-{ "mcp": { "khazad": { "type": "local", "command": ["bun", "/path/to/khazad/apps/mcp/src/main.ts"] } } }
+{
+  "mcp": {
+    "khazad": {
+      "type": "local",
+      "command": ["bun", "/path/to/khazad/apps/mcp/src/main.ts"]
+    }
+  }
+}
 ```
 
 ### In CI and scripts
