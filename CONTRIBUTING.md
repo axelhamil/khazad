@@ -46,7 +46,7 @@ The `eval` job of CI adds `pnpm bench:run` (planted defects, see `bench/AGENTS.m
 2. Give it its SARIF level in `packages/contract/src/sarif.ts`.
 3. Implement it in the module that owns the analysis (plan rules: `modules/measure/src/domain/plan-analysis.ts`), test first, one scenario per behavior in that module's `src/__TESTS__/`.
 4. Write its fiche `docs/rules/<rule_id>.md` (copy a neighbor: the title, a one line summary, the six headings in order, a source URL per version claim checked against the PostgreSQL docs); `pnpm check:rules` fails without it.
-5. Plant a defect that triggers it (next section), or say in the pull request why the bench cannot hold one (timing or cache dependent rules go to `NOISY_RULES`).
+5. Plant a defect that triggers it (next section), or say in the pull request why the bench cannot hold one (timing or cache dependent rules go to `NOISY_RULES`), and list its threshold in `FINDING_THRESHOLDS` and `docs/thresholds.md`.
 
 ## Adding a planted defect
 

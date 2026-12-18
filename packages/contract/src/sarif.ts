@@ -43,6 +43,8 @@ export const SARIF_LEVEL: Record<RuleId, SarifLevel> = {
 	invalid_index: "warning",
 	fk_without_index: "warning",
 	bloat: "warning",
+	join_filter_removes_most_rows: "warning",
+	hash_aggregate_spills: "warning",
 };
 
 interface SarifRule {

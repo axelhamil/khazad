@@ -20,7 +20,7 @@ Inline the subquery instead of a CTE when it is used once. Drizzle's `$with` emi
 
 ## Threshold
 
-Fires on every `CTE Scan` node that costs at least 1 % of the execution time. No numeric threshold.
+Fires on every `CTE Scan` node that passes the node gate (at least 1 % of the plan buffers or rows, `NODE_MIN_SHARE`, see `docs/thresholds.md`). No other threshold.
 
 ## Sources
 
