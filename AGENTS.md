@@ -4,7 +4,7 @@ CLI that measures and optimizes PostgreSQL queries on a local database, used by 
 
 ## Layout
 
-- `apps/cli`: the `khazad` binary, composition root.
+- `apps/cli`: the `khazad` binary, composition root. `apps/mcp`: the read-only MCP server (stdio), see its `AGENTS.md`.
 - `modules/<name>` (`@modules/<name>`): one feature each (`measure`, `drizzle`, `health`, `index-advisor`, `report`, `state`); common rules in `modules/AGENTS.md`.
 - `packages/<name>` (`@packages/<name>`): technical kit (`kit`, `pg`, `contract`, `agents`, `test`, `typescript-config`); no command and no module import, but `pg` holds the catalog readers several modules share (see `packages/pg/AGENTS.md`).
 - `fixtures/`: SQL seeds, Drizzle snippets, the Drizzle fixture app and the planted defects of `eval/` (not workspaces: `bun install` in `fixtures/drizzle-app` and `fixtures/eval/drizzle-app`).
@@ -31,6 +31,6 @@ Hooks (husky): `pre-commit` lint-staged (Biome), `commit-msg` commitlint, `pre-p
 
 ## Dependencies
 
-No runtime dependency (Bun.SQL is the driver), except Zod, allowed in `@packages/agents` and `@packages/contract` only.
+No runtime dependency (Bun.SQL is the driver), except Zod, allowed in `@packages/agents` and `@packages/contract` only, and the MCP SDK (`@modelcontextprotocol/server`) with Zod, allowed in `apps/mcp` only (the SDK needs a Zod schema per tool).
 
 npm publish (trusted publishing OIDC) is deferred: no release number or tag by hand.

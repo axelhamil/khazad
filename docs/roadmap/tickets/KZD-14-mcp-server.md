@@ -20,11 +20,11 @@ BugHunter exposes a read-only HackerOne MCP server (gap 7) and the research road
 
 ## Acceptance criteria
 
-- [ ] Test over stdio: `tools/list` returns exactly the five tools; each returns output that validates against the contract schema.
-- [ ] Test: a call with a non-local URL or a write statement returns the typed error, database unchanged.
-- [ ] `pnpm check:boundaries` passes (apps/mcp imports modules only through its composition root).
-- [ ] `SECURITY.md` gains the MCP threat note (a client may be prompt injected: tools are read-only and rolled back).
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] Test over stdio: `tools/list` returns exactly the five tools; each returns output that validates against the contract schema.
+- [x] Test: a call with a non-local URL or a write statement returns the typed error, database unchanged.
+- [x] `pnpm check:boundaries` passes (apps/mcp imports modules only through its composition root).
+- [x] `SECURITY.md` gains the MCP threat note (a client may be prompt injected: tools are read-only and rolled back).
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 
