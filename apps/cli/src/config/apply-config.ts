@@ -25,6 +25,8 @@ export function applyConfig(
 
 	if (declared.includes("schema")) resolved.schema ??= config?.drizzle?.schema;
 
+	if (declared.includes("state-dir")) resolved["state-dir"] ??= config?.state?.dir;
+
 	return Object.fromEntries(Object.entries(resolved).filter(([, value]) => value !== undefined));
 }
 

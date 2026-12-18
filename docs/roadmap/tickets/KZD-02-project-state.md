@@ -22,11 +22,11 @@ khazad forgets everything between runs, so a PR check cannot say what the branch
 
 ## Acceptance criteria
 
-- [ ] A test appends two runs and reads both back; a truncated last line is skipped with a warning.
-- [ ] Fingerprint is identical across two runs of each `bench/` defect (`pnpm bench:run` stays 0 false alarm, 0 false keep).
-- [ ] `baseline accept` then `baseline list` round trips in a temp dir; `prune` removes a fixed finding, tested.
-- [ ] `.khazad/` is in the repo `.gitignore` template that `khazad init` suggests, with the baseline file documented as committable.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] A test appends two runs and reads both back; a truncated last line is skipped with a warning.
+- [x] Fingerprint is identical across two runs of each `bench/` defect (`pnpm bench:run` stays 0 false alarm, 0 false keep).
+- [x] `baseline accept` then `baseline list` round trips in a temp dir; `prune` removes a fixed finding, tested.
+- [x] `.khazad/` is in the repo `.gitignore` template that `khazad init` suggests, with the baseline file documented as committable.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

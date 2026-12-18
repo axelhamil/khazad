@@ -36,6 +36,7 @@
 		"@modules/index-advisor": "workspace:*",
 		"@modules/measure": "workspace:*",
 		"@modules/report": "workspace:*",
+		"@modules/state": "workspace:*",
 		"@packages/agents": "workspace:*",
 		"@packages/contract": "workspace:*",
 		"@packages/kit": "workspace:*",

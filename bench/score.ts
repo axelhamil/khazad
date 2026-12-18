@@ -11,6 +11,7 @@ export interface AdvisorWinner {
 export interface DefectResult {
 	id: string;
 	found: RuleId[];
+	fingerprints?: string[];
 	verdict?: string;
 	winner?: AdvisorWinner;
 	exitCode: number;

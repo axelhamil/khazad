@@ -18,7 +18,7 @@ import {
 } from "../infrastructure/investigate-facts.ts";
 import { analyzeTables, type MeasureInput, measure, runSetups, verbosePlan } from "../infrastructure/measure.ts";
 import { type Scenario, statisticalScenarios } from "../infrastructure/param-mapping.ts";
-import { type MeasureSettings, withLocation } from "./query-input.ts";
+import { type MeasureSettings, stamped } from "./query-input.ts";
 
 const UNDEFINED_OBJECT_SQLSTATES = new Set(["42P01", "42703", "42883", "42704"]);
 const INVESTIGATE_SETTINGS = [
@@ -303,7 +303,7 @@ function findings(
 	const fromTables = tableFindings(tables).map((finding) => ({ ...finding, scenario: "all" }));
 	const all = [...fromPlans, ...genericWorse(measured), ...fromTables, ...nPlusOne(source.calls, position)];
 
-	return withLocation(all, source.location).sort(
+	return stamped(all, source.query.text, source.location).sort(
 		(a, b) => compareFindings(a, b) || compareText(a.scenario, b.scenario),
 	);
 }

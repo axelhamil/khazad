@@ -10,6 +10,7 @@ import {
 	stringOption,
 } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
+import { findingFingerprint, statementFingerprint } from "@packages/kit/fingerprint";
 import { assertMeasurableQuery, type MeasuredQuery } from "@packages/pg/guard";
 import type { Measurement, PlanMode } from "../domain/measurement.ts";
 import type { Finding, SourceLocation } from "../domain/plan-analysis.ts";
@@ -60,16 +61,24 @@ export function fileLocation(values: OptionValues, query: MeasuredQuery): Source
 	return file ? { file, line: query.line } : undefined;
 }
 
-/** The findings, each stamped with the location of the query they were measured on, when known. */
-export function withLocation<T extends Finding>(findings: T[], location: SourceLocation | undefined): T[] {
-	if (!location) return findings;
+/**
+ * The findings of a statement, each stamped with its fingerprint (rule, statement, node) and the
+ * fingerprint of the statement, and with the location of the query when known.
+ */
+export function stamped<T extends Finding>(findings: T[], sql: string, location: SourceLocation | undefined): T[] {
+	const statement = statementFingerprint(sql);
 
-	return findings.map((finding) => ({ ...finding, location }));
+	return findings.map((finding) => ({
+		...finding,
+		...(location ? { location } : {}),
+		fingerprint: findingFingerprint(finding.rule, statement, finding.node),
+		statement,
+	}));
 }
 
-/** The measurement with its findings stamped with the query location, when known. */
-export function located(measurement: Measurement, location: SourceLocation | undefined): Measurement {
-	return { ...measurement, findings: withLocation(measurement.findings, location) };
+/** The measurement with its findings stamped for the query it was measured on. */
+export function located(measurement: Measurement, sql: string, location: SourceLocation | undefined): Measurement {
+	return { ...measurement, findings: stamped(measurement.findings, sql, location) };
 }
 
 /**

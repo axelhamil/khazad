@@ -6,6 +6,7 @@
 	"exports": {
 		"./command": "./src/command.ts",
 		"./errors": "./src/errors.ts",
+		"./fingerprint": "./src/fingerprint.ts",
 		"./format": "./src/format.ts",
 		"./plan-columns": "./src/plan-columns.ts",
 		"./sql-text": "./src/sql-text.ts",

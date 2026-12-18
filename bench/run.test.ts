@@ -135,9 +135,10 @@ describe("runner on the pg18 eval container", () => {
 		server?.stop();
 	});
 
-	test("each defect run twice yields the same set of rule ids", async () => {
+	test("each defect run twice yields the same rule ids and the same finding fingerprints", async () => {
 		const structural = (result: DefectResult) => result.found.filter((rule) => !NOISY_RULES.includes(rule));
 		const differing: string[] = [];
+		let fingerprinted = 0;
 
 		for (const defect of DEFECTS) {
 			const first = await runDefect(defect, url);
@@ -146,11 +147,17 @@ describe("runner on the pg18 eval container", () => {
 			expect(first.pass).toBe(true);
 			expect(second.pass).toBe(true);
 
+			fingerprinted += first.fingerprints?.length ?? 0;
+
+			if (first.fingerprints?.join() !== second.fingerprints?.join())
+				differing.push(`${defect.id}: fingerprints ${first.fingerprints?.join()} then ${second.fingerprints?.join()}`);
+
 			if (structural(first).join() !== structural(second).join())
 				differing.push(`${defect.id}: ${structural(first).join()} then ${structural(second).join()}`);
 		}
 
 		expect(differing).toEqual([]);
+		expect(fingerprinted).toBeGreaterThan(0);
 	}, 120_000);
 
 	test("the eval database is recreated when the bench made it, refused when it did not", async () => {

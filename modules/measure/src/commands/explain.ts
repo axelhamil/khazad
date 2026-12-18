@@ -1,5 +1,6 @@
 import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, type CommandContext, type CommandOutput, flagOption } from "@packages/kit/command";
+import { statementFingerprint } from "@packages/kit/fingerprint";
 import { int, ms, section, table, truncate } from "@packages/kit/format";
 import type { Session } from "@packages/pg/connection";
 import type { MeasuredQuery } from "@packages/pg/guard";
@@ -55,11 +56,13 @@ export async function explainQuery(
 ): Promise<CommandOutput & { json: CommandResult<"explain"> }> {
 	const custom = located(
 		await measure(await context.connect(), measureInput(context.values, context.cwd, query, params, "custom")),
+		query.text,
 		location,
 	);
 	const generic = flagOption(context.values, "generic")
 		? located(
 				await measure(await context.connect(), measureInput(context.values, context.cwd, query, params, "generic")),
+				query.text,
 				location,
 			)
 		: undefined;
@@ -90,6 +93,7 @@ function explainOutput(
 			genericPlanDiffers: generic ? generic.planShape !== custom.planShape : undefined,
 		} satisfies CommandResult<"explain">,
 		findings: [...custom.findings, ...(generic?.findings ?? [])],
+		statements: [statementFingerprint(query.text)],
 	};
 }
 

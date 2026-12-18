@@ -83,6 +83,8 @@ export interface Finding {
 	numbers: Record<string, number>;
 	hint: string;
 	location?: SourceLocation;
+	fingerprint?: string;
+	statement?: string;
 }
 
 export interface TriggerTime {

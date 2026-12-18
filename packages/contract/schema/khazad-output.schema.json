@@ -1513,6 +1513,14 @@
 												"location": {
 													"$ref": "#/$defs/Location"
 												},
+												"fingerprint": {
+													"description": "stable id of the finding, see docs/state.md",
+													"type": "string"
+												},
+												"statement": {
+													"description": "fingerprint of the statement the finding was measured on",
+													"type": "string"
+												},
 												"scenario": {
 													"type": "string"
 												}
@@ -2284,6 +2292,21 @@
 									},
 									"additionalProperties": false
 								},
+								"state": {
+									"type": "object",
+									"properties": {
+										"dir": {
+											"description": "state directory, default .khazad at the git root",
+											"type": "string",
+											"minLength": 1
+										},
+										"record": {
+											"description": "append a ledger line on every run, as --record does",
+											"type": "boolean"
+										}
+									},
+									"additionalProperties": false
+								},
 								"failOn": {
 									"description": "none, any, or rule ids separated by commas",
 									"type": "string",
@@ -2351,9 +2374,16 @@
 							},
 							"required": ["drizzleConfig", "postgresImages"],
 							"additionalProperties": false
+						},
+						"gitignore": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"description": "lines to add to .gitignore: ignore the state, keep the baseline"
 						}
 					},
-					"required": ["path", "config", "detected"],
+					"required": ["path", "config", "detected", "gitignore"],
 					"additionalProperties": false
 				}
 			},
@@ -2370,6 +2400,164 @@
 				"command": {
 					"type": "string",
 					"const": "init"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "baseline"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"action": {
+							"type": "string",
+							"enum": ["accept", "list", "prune"]
+						},
+						"dir": {
+							"type": "string"
+						},
+						"changed": {
+							"type": "integer",
+							"minimum": -9007199254740991,
+							"maximum": 9007199254740991,
+							"description": "entries added (accept) or dropped (prune), 0 for list"
+						},
+						"baseline": {
+							"type": "object",
+							"properties": {
+								"schemaVersion": {
+									"type": "number",
+									"const": 1
+								},
+								"findings": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"fingerprint": {
+												"type": "string",
+												"pattern": "^[fs][0-9]+:[0-9a-f]{16}$"
+											},
+											"rule": {
+												"type": "string",
+												"enum": [
+													"seq_scan_selective_filter",
+													"index_filter_removes_most_rows",
+													"estimate_off",
+													"nested_loop_many_inner_loops",
+													"sort_spills_to_disk",
+													"hash_multiple_batches",
+													"bitmap_lossy_blocks",
+													"index_only_scan_heap_fetches",
+													"memoize_low_hit_ratio",
+													"cte_materialized",
+													"jit_on_short_query",
+													"planning_exceeds_execution",
+													"trigger_time",
+													"shared_read_on_warm_runs",
+													"serialize_heavy",
+													"stale_stats",
+													"small_data",
+													"generic_plan_worse",
+													"n_plus_one",
+													"deep_offset"
+												]
+											},
+											"acceptedAt": {
+												"type": "string",
+												"format": "date-time",
+												"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+											}
+										},
+										"required": ["fingerprint", "rule", "acceptedAt"],
+										"additionalProperties": false
+									}
+								},
+								"fine": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"fingerprint": {
+												"type": "string",
+												"pattern": "^[fs][0-9]+:[0-9a-f]{16}$",
+												"description": "statement fingerprint"
+											},
+											"checkedAt": {
+												"type": "string",
+												"format": "date-time",
+												"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+											}
+										},
+										"required": ["fingerprint", "checkedAt"],
+										"additionalProperties": false
+									}
+								}
+							},
+							"required": ["schemaVersion", "findings", "fine"],
+							"additionalProperties": false
+						},
+						"warnings": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"description": "ledger lines skipped as unreadable"
+						}
+					},
+					"required": ["action", "dir", "changed", "baseline", "warnings"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "baseline"
 				},
 				"connection": {
 					"$ref": "#/$defs/Connection"
@@ -2880,6 +3068,14 @@
 				},
 				"location": {
 					"$ref": "#/$defs/Location"
+				},
+				"fingerprint": {
+					"description": "stable id of the finding, see docs/state.md",
+					"type": "string"
+				},
+				"statement": {
+					"description": "fingerprint of the statement the finding was measured on",
+					"type": "string"
 				}
 			},
 			"required": ["rule", "node", "path", "costMs", "buffers", "numbers", "hint"]

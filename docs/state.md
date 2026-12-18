@@ -1,0 +1,38 @@
+# Project state `.khazad/`
+
+khazad is stateless by default. With `--record` (or `state.record: true` in `khazad.config.ts`) a run leaves a trace in `.khazad/` at the git root, and `khazad baseline` keeps the findings a team accepted. Only fingerprints, rule ids and decisions are stored: never a query text, a parameter or a result.
+
+| File | Content | Git |
+| --- | --- | --- |
+| `.khazad/baseline.json` | accepted findings (fingerprint, rule, date) and statements checked fine | commit it |
+| `.khazad/runs.jsonl` | append-only run ledger, one JSON line per recorded run | ignore it |
+
+`khazad init` prints the `.gitignore` lines: `.khazad/*` then `!.khazad/baseline.json`. The directory is `state.dir` of the config or `--state-dir` (a relative path resolves against the git root).
+
+## Ledger line
+
+`schemaVersion`, `id`, `at` (UTC ISO), `command`, `rules` (distinct rule ids), `findings` (`rule`, `fingerprint`, `statement`), `statements` (every statement measured) and `verdicts` (`keep` or `reject` decisions of `compare`). Schema: `LedgerLineSchema` in `@packages/contract/state`. A command is recorded only when its output reports findings, statements or verdicts (`explain`, `compare`, `investigate`, `drizzle`); a finding with no fingerprint (`audit` rows) is left out.
+
+A truncated or unreadable line is skipped and reported as a warning by `khazad baseline`, never fatal; a run recorded after a truncated line starts on its own line.
+
+## Fingerprint contract
+
+Both are `<kind><version>:<16 hex>` (`f1:...` finding, `s1:...` statement), SHA-256 prefixes.
+
+- Statement (`s1`): the SQL tokenized (comments and blanks dropped, keywords and unquoted names uppercased), string literals and numbers replaced by `?`; `$n` parameters and quoted identifiers kept. The same statement shape gives the same id whatever its values.
+- Finding (`f1`): hash of the rule id, the statement fingerprint and the plan node label (`Seq Scan on orders`, or the table name for a table finding). The plan path, time, buffers and hints are not part of it: they move between runs.
+
+Any change to the recipe bumps `FINGERPRINT_VERSION` (`@packages/kit/fingerprint`), so an old baseline matches nothing instead of the wrong finding. `bench:run`'s test checks that two runs of each planted defect give the same fingerprints.
+
+Known edges: a renamed table, alias or index changes the node label and so the fingerprint; two statements differing only by an `IN (...)` list length are two statements.
+
+## Concurrency
+
+A ledger line is one `O_APPEND` write: concurrent runs never interleave. `baseline.json` is written to a temp file then renamed (atomic); two concurrent `baseline` writes are last writer wins, there is no lock file.
+
+## `khazad baseline`
+
+- `accept <fingerprint>`: accept one finding of the last recorded run (a fingerprint it does not hold is a usage error).
+- `accept --all-current`: accept every finding of the last recorded run and mark the statements it measured with no finding as checked fine.
+- `list`: print the baseline.
+- `prune`: drop the entries the last recorded run no longer reproduces; record that run over the same scope as the baseline first.

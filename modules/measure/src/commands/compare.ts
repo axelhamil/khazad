@@ -1,6 +1,7 @@
 import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, type CommandContext, flagOption, listOption, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
+import { statementFingerprint } from "@packages/kit/fingerprint";
 import { delta, int, ms, section, table, truncate } from "@packages/kit/format";
 import type { Session } from "@packages/pg/connection";
 import { assertMeasurableQuery, type MeasuredQuery } from "@packages/pg/guard";
@@ -85,8 +86,8 @@ export async function runComparison(
 		setups: [...baselineInput.setups, ...setupScripts(candidate.setupPaths, "after-setup", context.cwd)],
 	};
 	const compared = await compareCandidate(await context.connect(), baselineInput, candidateInput);
-	const before = located(compared.before, location);
-	const afterMeasurement = located(compared.after, candidate.location);
+	const before = located(compared.before, query.text, location);
+	const afterMeasurement = located(compared.after, candidate.query.text, candidate.location);
 	const { verdict, hypothetical } = compared;
 	const full = flagOption(context.values, "full");
 
@@ -102,6 +103,8 @@ export async function runComparison(
 			verdict,
 		} satisfies CommandResult<"compare">,
 		findings: afterMeasurement.findings,
+		statements: [statementFingerprint(query.text)],
+		verdicts: [verdict.decision],
 	};
 }
 

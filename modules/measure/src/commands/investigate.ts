@@ -4,6 +4,7 @@ import { successEnvelope } from "@packages/contract/envelope";
 import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, type CommandContext, flagOption, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
+import { statementFingerprint } from "@packages/kit/fingerprint";
 import type { Session } from "@packages/pg/connection";
 import { assertMeasurableQuery } from "@packages/pg/guard";
 import { resolveRepo } from "@packages/pg/repo-images";
@@ -74,6 +75,7 @@ export function createInvestigateCommand(emittedQueries: EmittedQuerySource): Co
 				investigated.push(await investigateStatement(session, settings, source, index + 1));
 
 			const dossier = { environment, statements: investigated };
+			const statementFingerprints = statements.map((source) => statementFingerprint(source.query.text));
 			const text = investigationText(dossier, flagOption(context.values, "run"));
 
 			if (out) writeFileSync(out, dossierFile(dossier, text, flagOption(context.values, "json"), session));
@@ -82,6 +84,7 @@ export function createInvestigateCommand(emittedQueries: EmittedQuerySource): Co
 				text: out ? `dossier written to ${out}\n${text}` : text,
 				json: dossier satisfies CommandResult<"investigate">,
 				findings: investigated.flatMap((statement) => statement.findings),
+				statements: statementFingerprints,
 			};
 		},
 	};

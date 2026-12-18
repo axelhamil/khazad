@@ -9,7 +9,7 @@ import { describeError, errorKind, UsageError } from "@packages/kit/errors";
 import { isObject } from "@packages/kit/values";
 import { assertLocalDatabase } from "@packages/pg/guard";
 import { startHypopgContainer } from "@packages/test/hypopg-server";
-import { DEFECTS, type Defect } from "./defects.ts";
+import { DEFECTS, type Defect, NOISY_RULES } from "./defects.ts";
 import { loadEvalDatabase } from "./eval-database.ts";
 import { type AdvisorWinner, type DefectResult, score } from "./score.ts";
 
@@ -62,7 +62,16 @@ export function judge(defect: Defect, exitCode: number, stdout: string): DefectR
 		...(result === undefined ? [] : locationReasons(defect, findings)),
 	];
 
-	return { id: defect.id, found, verdict, winner, exitCode, pass: reasons.length === 0, reasons };
+	return {
+		id: defect.id,
+		found,
+		fingerprints: fingerprintsIn(findings),
+		verdict,
+		winner,
+		exitCode,
+		pass: reasons.length === 0,
+		reasons,
+	};
 }
 
 /** The lines the runner prints, `PASS id` or `FAIL id: reasons` then the score, and its exit code. */
@@ -148,6 +157,14 @@ function locationReasons(defect: Defect, findings: Finding[]): string[] {
 	);
 
 	return located ? [] : [`no ${expected.rule} finding at ${relative(ROOT, expected.file)}:${expected.line}`];
+}
+
+function fingerprintsIn(findings: Finding[]): string[] {
+	const fingerprints = findings
+		.filter((finding) => !NOISY_RULES.includes(finding.rule))
+		.flatMap((finding) => (finding.fingerprint ? [finding.fingerprint] : []));
+
+	return [...new Set(fingerprints)].sort();
 }
 
 /** Every finding under a `findings` array of the result. */

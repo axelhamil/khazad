@@ -18,9 +18,9 @@ Measure with the `khazad` binary (run `khazad --help` once: it is the contract).
 
 - `investigate`: the whole fact gathering for one query (Drizzle snippet or SQL) in one deterministic dossier: environment, emitted SQL, params picked by a fixed rule (hot and cold from `pg_stats`), tables, indexes, column statistics, custom and generic measurements, findings with stable rule ids.
 
-A finding of khazad is a lead, not a conclusion: read the plan yourself and keep it only when it explains the cost. Open the dossier first, then run `khazad rules <rule_id>` once for each rule id of a finding you will act on (no database needed): the fiche gives why it is slow, how to read it in the plan, the Drizzle fix, version notes and the threshold. Never explain a rule from memory, and never load a fiche for an id the dossier does not carry; `khazad rules` alone lists the ids.
+A finding of khazad is a lead, not a conclusion: read the plan yourself and keep it only when it explains the cost. Open the dossier first, then run `khazad rules <rule_id>` once for each rule id of a finding you will act on (no database needed): the fiche gives the cause, the plan reading, the Drizzle fix, version notes and threshold. Never explain a rule from memory nor load a fiche for an id the dossier lacks; `khazad rules` alone lists the ids.
 
-A repo may hold `khazad.config.ts` (written by `khazad init`): it sets the database source, the Drizzle repo and schema files, timeouts, `--fail-on` and an ignore list, and a flag still wins over it; an invalid file exits `2`, read its message instead of working around it.
+A repo may hold `khazad.config.ts` (written by `khazad init`): it sets the database source, the Drizzle repo and schema files, timeouts, `--fail-on` and an ignore list, and a flag still wins over it; an invalid file exits `2`, read its message. `--record` logs a run to `.khazad/runs.jsonl`; findings carry a `fingerprint`; `khazad baseline accept|list|prune` edits `.khazad/baseline.json`, accept only when asked.
 
 Exit codes: `0` ok, `1` a finding matches `--fail-on` (default `none`, so never unless asked), `2` usage, `3` database refused by the safety guard (stop, never look for a way around it), `4` database unreachable or a statement failed (start the local database or fix the SQL, then rerun).
 
@@ -61,9 +61,9 @@ What to look for in Drizzle code (verify each API on the installed version befor
 ## Safety
 
 - Local database only. Take the URL from the brief, else the repo's `.env.example` / `.env` (`DATABASE_URL`) and its compose file: each project has its own port, never assume 5432. A host that is not `localhost`, `127.0.0.1` or a compose service, or a name containing prod, staging or a cloud provider: stop and say so.
-- `psql` may not be installed on the host: use `docker exec -i <postgres container> psql -U <user> -d <db> -v ON_ERROR_STOP=1`.
+- No host `psql`? Use `docker exec -i <postgres container> psql -U <user> -d <db> -v ON_ERROR_STOP=1`.
 - A lock timeout means someone else works on the database (restore, migration): report it, do not retry in a loop, never cancel a backend you did not start.
-- Hand-written sessions start with `SET LOCAL statement_timeout = '30s'; SET LOCAL lock_timeout = '2s';` inside a transaction (`SET LOCAL`, because a transaction pooler such as PgBouncer rejects session `SET`). Pure reads run in `BEGIN READ ONLY`.
+- Hand-written sessions start with `SET LOCAL statement_timeout = '30s'; SET LOCAL lock_timeout = '2s';` inside a transaction (`SET LOCAL`: a transaction pooler rejects session `SET`). Pure reads run in `BEGIN READ ONLY`.
 - `EXPLAIN ANALYZE` executes the statement: any write, seed, DDL or index you try runs between `BEGIN` and `ROLLBACK`, never committed. Except planner counters: `ANALYZE` (`--analyze`, a setup) and `CREATE INDEX` refresh `reltuples`, `relpages` and the analyze counters in place, so run `investigate` (which reports `stale_stats`) before any `--analyze`, and say so when you analyzed a table of the dev database. DDL takes a lock on a table the dev app may be using: keep those transactions short.
 - Before `EXPLAIN` on a query that calls user functions or foreign tables, check they have no side effect; otherwise say "not verifiable".
 - khazad guards against accidents, not against what it cannot roll back: never put in a setup, a query or a `--run` snippet anything with an effect outside the transaction (`dblink_exec`, `COPY ... TO PROGRAM` or to a file, `setval`/`nextval` on a shared sequence, replication slots, `pg_terminate_backend`, `pg_stat_reset`), and never open a connection of your own in a snippet.
@@ -83,7 +83,7 @@ What to look for in Drizzle code (verify each API on the installed version befor
 | 18+ | `BUFFERS` implied by `ANALYZE`, index searches per node, B-tree skip scan, OR to `= ANY` and self-join elimination by the planner, async I/O (`io_method`), `uuidv7()`, virtual generated columns; `pg_upgrade` keeps planner stats but not extended stats |
 | 19+ | `EXPLAIN (IO)`, `EXPLAIN (PLAN_ADVICE)` and `pg_plan_advice.advice` to pin a plan, `NOT IN` to anti-join, eager aggregation, `REPACK (CONCURRENTLY)`, JIT off by default |
 
-On an older version, do not propose what the planner only does later (skip scan, OR rewrite, anti-join from `NOT IN`): rewrite the query instead. A fix that only works from a newer version is flagged with that version.
+On an older version, do not propose what the planner only does later (skip scan, OR rewrite, anti-join from `NOT IN`): rewrite the query. Flag a fix that needs a newer version.
 
 ## Scope
 

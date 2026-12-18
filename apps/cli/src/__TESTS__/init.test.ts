@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { containerUrl, FIXTURES, startContainers, stopContainers } from "@packages/test/helpers";
 import { loadConfig } from "../config/load-config.ts";
-import { main } from "../main.ts";
+import { main, runCommand } from "../main.ts";
+import { initCommand } from "./commands.ts";
 
 const CONTAINERS_UP_TIMEOUT = 600_000;
 const CONTAINERS_DOWN_TIMEOUT = 60_000;
@@ -43,6 +44,9 @@ describe("khazad init", () => {
 			expect(await main(["init"], app)).toBe(0);
 
 			const loaded = await loadConfig(app, undefined);
+			const printed = JSON.parse(await runCommand(initCommand, ["--force", "--json"], app));
+
+			expect(printed.result.gitignore).toEqual([".khazad/*", "!.khazad/baseline.json"]);
 
 			expect(loaded?.path).toBe(join(dir, "khazad.config.ts"));
 			expect(loaded?.config).toEqual({

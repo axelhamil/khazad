@@ -38,6 +38,12 @@ export const ConfigSchema = z.strictObject({
 			lockTimeout: z.string().min(1).optional(),
 		})
 		.optional(),
+	state: z
+		.strictObject({
+			dir: z.string().min(1).optional().describe("state directory, default .khazad at the git root"),
+			record: z.boolean().optional().describe("append a ledger line on every run, as --record does"),
+		})
+		.optional(),
 	failOn: z.string().min(1).optional().describe("none, any, or rule ids separated by commas"),
 	ignore: z.array(IgnoreSchema).optional(),
 });
