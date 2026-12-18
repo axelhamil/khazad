@@ -11,7 +11,7 @@ export function createSecurityCommand(packages: RepoPackages): Command<unknown> 
 	return {
 		name: "security",
 		usage: USAGE,
-		summary: "Drizzle injection routes in the code and drizzle-orm CVEs, read from files (no database)",
+		summary: "Drizzle injection routes and footguns in the code and drizzle-orm CVEs, read from files (no database)",
 		options: {
 			repo: { type: "string" },
 			path: { type: "string", multiple: true },
@@ -24,8 +24,11 @@ export function createSecurityCommand(packages: RepoPackages): Command<unknown> 
 			"                  dot directories are skipped",
 			"  rules           sql_raw_dynamic, sql_identifier_dynamic (sql.raw/sql.identifier of a non constant),",
 			"                  execute_dynamic_string (execute of a built string), sql_string_concatenation,",
-			"                  drizzle_orm_vulnerable_version, tenant_predicate_missing; each finding carries file:line",
-			"                  (--sarif); a rule that cannot run is listed under Not checked, never a silent pass",
+			"                  drizzle_orm_vulnerable_version, tenant_predicate_missing; footguns: where_may_be_undefined (and()/or() of optional",
+			"                  filters, the where vanishes), write_without_where, mass_assignment (request body to",
+			"                  values()/set() with no schema parse), like_unescaped_input, limit_from_input; each finding",
+			"                  carries file:line (--sarif); a rule that cannot run is listed under Not checked, never a",
+			"                  silent pass",
 			"  --tenant-column C  tenant column, `col`, `table.col` or `schema.table.col`, repeatable (config tenantColumns):",
 			"                  a select, update, delete or db.query read of a pgTable of --repo carrying it, whose where",
 			"                  and join conditions name no tenant column, is reported; a predicate it cannot read (a",

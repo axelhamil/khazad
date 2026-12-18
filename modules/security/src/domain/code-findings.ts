@@ -1,4 +1,5 @@
 import type { RuleId } from "@packages/contract/rule-ids";
+import { type FootgunRuleId, footgunHint, isFootgunRule } from "./footgun-findings.ts";
 
 export type CodeRuleId = Extract<
 	RuleId,
@@ -13,7 +14,7 @@ export const CODE_RULES: readonly CodeRuleId[] = [
 ];
 
 export interface CodeHit {
-	rule: CodeRuleId;
+	rule: CodeRuleId | FootgunRuleId;
 	line: number;
 	excerpt: string;
 }
@@ -38,8 +39,8 @@ const SQL_SHAPES = [
 	/\border\s+by\s+["\w.]+/i,
 ];
 
-export function codeHint(rule: CodeRuleId): string {
-	return HINTS[rule];
+export function codeHint(rule: CodeHit["rule"]): string {
+	return isFootgunRule(rule) ? footgunHint(rule) : HINTS[rule];
 }
 
 export function looksLikeSql(text: string): boolean {

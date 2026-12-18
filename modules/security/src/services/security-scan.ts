@@ -3,6 +3,7 @@ import type { CommandResult } from "@packages/contract/outputs";
 import type { RepoPackage, RepoPackages } from "../application/ports/repo-packages.port.ts";
 import { CODE_RULES, codeHint } from "../domain/code-findings.ts";
 import { type Advisory, DRIZZLE_ORM_ADVISORIES } from "../domain/drizzle-orm-advisories.ts";
+import { FOOTGUN_RULES } from "../domain/footgun-findings.ts";
 import { TENANT_RULE, type TenantTable, tenantHint } from "../domain/tenant-findings.ts";
 import { dependencyLine, readSource, sourceFiles } from "../infrastructure/source-files.ts";
 import { matchingAdvisories } from "./advisories.ts";
@@ -107,7 +108,7 @@ function notChecked(
 
 	if (!ts)
 		entries.push({
-			rules: [...CODE_RULES, TENANT_RULE],
+			rules: [...CODE_RULES, TENANT_RULE, ...FOOTGUN_RULES],
 			reason: `no typescript resolves from ${repo}: the code rules parse with the repo's own typescript, install it`,
 		});
 

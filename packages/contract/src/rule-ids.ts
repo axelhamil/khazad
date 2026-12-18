@@ -16,6 +16,19 @@ export const CATALOG_SECURITY_RULE_IDS = [
 	"rls_policy_tenant_drift",
 ] as const;
 
+/**
+ * The Drizzle footgun rule ids of `security`, scope and input mistakes rather than injections: a filter
+ * that can vanish, a write with no where, a request body written as is, unescaped LIKE input, an uncapped
+ * limit. Plain data, part of `CODE_SECURITY_RULE_IDS`.
+ */
+export const DRIZZLE_FOOTGUN_RULE_IDS = [
+	"where_may_be_undefined",
+	"write_without_where",
+	"mass_assignment",
+	"like_unescaped_input",
+	"limit_from_input",
+] as const;
+
 /** The security rule ids of `security`, read from the code and the installed drizzle-orm. */
 export const CODE_SECURITY_RULE_IDS = [
 	"sql_raw_dynamic",
@@ -24,6 +37,7 @@ export const CODE_SECURITY_RULE_IDS = [
 	"sql_string_concatenation",
 	"drizzle_orm_vulnerable_version",
 	"tenant_predicate_missing",
+	...DRIZZLE_FOOTGUN_RULE_IDS,
 ] as const;
 
 /**

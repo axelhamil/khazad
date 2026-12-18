@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { CommandResult } from "@packages/contract/outputs";
-import type { RuleId } from "@packages/contract/rule-ids";
+import { DRIZZLE_FOOTGUN_RULE_IDS, type RuleId } from "@packages/contract/rule-ids";
 
 const EVAL = join(import.meta.dir, "..", "fixtures", "eval");
 const DEFECTS_DIR = join(EVAL, "defects");
@@ -29,6 +29,7 @@ const CODE_SECURITY_RULES: RuleId[] = [
 	"sql_identifier_dynamic",
 	"execute_dynamic_string",
 	"sql_string_concatenation",
+	...DRIZZLE_FOOTGUN_RULE_IDS,
 ];
 const EVAL_DRIZZLE_SCHEMA = ["--repo", EVAL_DRIZZLE_APP, "--schema", join(EVAL_DRIZZLE_APP, "src", "schema.ts")];
 const PRISMA_APP = join(EVAL, "..", "prisma-app");
@@ -445,6 +446,16 @@ export const DEFECTS: readonly Defect[] = [
 	securityControl("execute-safe", "execute-safe.ts"),
 	securityDefect("sql-string-concatenation", "concatenated-query.ts", "sql_string_concatenation", 8),
 	securityControl("sql-concatenation-safe", "concatenated-safe.ts"),
+	securityDefect("where-may-be-undefined", "lost-filter.ts", "where_may_be_undefined", 14),
+	securityControl("where-guarded", "lost-filter-safe.ts"),
+	securityDefect("write-without-where", "write-without-where.ts", "write_without_where", 8),
+	securityControl("write-with-where", "write-safe.ts"),
+	securityDefect("mass-assignment", "mass-assignment.ts", "mass_assignment", 12),
+	securityControl("mass-assignment-parsed", "mass-assignment-safe.ts"),
+	securityDefect("like-unescaped-input", "like-unescaped.ts", "like_unescaped_input", 12),
+	securityControl("like-escaped", "like-safe.ts"),
+	securityDefect("limit-from-input", "limit-from-input.ts", "limit_from_input", 12),
+	securityControl("limit-capped", "limit-safe.ts"),
 	{
 		id: "tenant-predicate-missing",
 		command: "security",
