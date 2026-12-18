@@ -8,16 +8,11 @@ const FIXTURES = join(import.meta.dir, "..", "..", "..", "..", "packages", "cont
 const RUN = join(FIXTURES, "investigate-run.json");
 
 describe("khazad report", () => {
-	test("renders the markdown report of a saved run without a database", async () => {
-		const text = await runCommand(reportCommand, [RUN], FIXTURES);
-
-		expect(text).toContain("# khazad report: investigate");
-	});
-
-	test("--format pr-comment starts with the upsert marker", async () => {
-		const text = await runCommand(reportCommand, [RUN, "--format", "pr-comment"], FIXTURES);
-
-		expect(text.startsWith("<!-- khazad-report -->")).toBe(true);
+	test("prints the full report by default, the pull request comment with --format pr-comment", async () => {
+		expect(await runCommand(reportCommand, [RUN], FIXTURES)).toStartWith("# khazad report: investigate");
+		expect(await runCommand(reportCommand, [RUN, "--format", "pr-comment"], FIXTURES)).toStartWith(
+			"<!-- khazad-report -->",
+		);
 	});
 
 	test("--json is a report envelope that validates against the contract", async () => {

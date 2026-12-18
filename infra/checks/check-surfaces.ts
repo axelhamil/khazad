@@ -4,8 +4,9 @@ import { COMMANDS } from "../../apps/cli/src/cli.container.ts";
 import { GLOBAL_OPTIONS } from "../../apps/cli/src/main.ts";
 import { TOOLS, type ToolSpec } from "../../apps/mcp/src/tools.ts";
 import { UNCHECKED_DOCS } from "./check-docs-count.ts";
+import { failOnProblems } from "./fail-on-problems.ts";
 import { EXCLUSIONS, type Exclusions } from "./surface-exclusions.ts";
-import { trackedFiles } from "./tracked-files.ts";
+import { type Doc, trackedDocs } from "./tracked-files.ts";
 
 /** A CLI command as the registry of `apps/cli` holds it. */
 export interface CliCommand {
@@ -20,11 +21,6 @@ export interface ToolSurface {
 	command: string;
 	options: readonly string[];
 	positionals: readonly string[];
-}
-
-interface Doc {
-	path: string;
-	text: string;
 }
 
 /** Everything that must agree: the CLI, the MCP tools, what they leave out and the docs that quote them. */
@@ -286,16 +282,14 @@ export function htmlAsMarkdown(source: string): string {
  * The surfaces of the checkout at `root`, read from the CLI registry, the MCP tool list, the tracked markdown and the
  * landing page of the site.
  */
-export function realSurfaces(root: string): Surfaces {
-	const paths = trackedFiles(root, ["*.md"]).filter((path) => !UNCHECKED_DOCS.test(path) && !COPIES.test(path));
-
+function realSurfaces(root: string): Surfaces {
 	return {
 		commands: COMMANDS,
 		globalOptions: Object.keys(GLOBAL_OPTIONS),
 		tools: TOOLS.map(toolSurface),
 		exclusions: EXCLUSIONS,
 		docs: [
-			...paths.map((path) => ({ path, text: readFileSync(join(root, path), "utf8") })),
+			...trackedDocs(root, (path) => !UNCHECKED_DOCS.test(path) && !COPIES.test(path)),
 			{ path: LANDING, text: htmlAsMarkdown(readFileSync(join(root, LANDING), "utf8")) },
 		],
 	};
@@ -316,12 +310,6 @@ function toolSurface({ name, command, inputs, write }: ToolSpec): ToolSurface {
 if (import.meta.main) {
 	const problems = surfaceProblems(realSurfaces(join(import.meta.dir, "..", "..")));
 
-	for (const problem of problems) console.error(problem);
-
-	if (problems.length > 0) {
-		console.error(`check:surfaces: ${problems.length} gaps between the CLI, the MCP server and the docs`);
-		process.exit(1);
-	}
-
-	console.log("check:surfaces: the CLI, the MCP server and the docs agree");
+	failOnProblems("check:surfaces", problems, "gaps between the CLI, the MCP server and the docs");
+	process.stdout.write("check:surfaces: the CLI, the MCP server and the docs agree\n");
 }

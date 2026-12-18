@@ -6,7 +6,7 @@ Workspace `@infra/checks`: repo check scripts (`checks/`), the docs site generat
 - `checks/__fixtures__/` is data: excluded from the infra tsconfig, knip and jscpd.
 - `check-kit-jsdoc.ts` uses the TypeScript 5 compiler API, one program per workspace whose `exports` name TS files.
 - `check-leaks.ts` scans `git ls-files`: private names live only as salted hashes in `checks/leaks.sha256` (`--hash <term>`), and its test assembles seeded leaks at runtime so the test file passes the check itself.
-- `check-rules.ts` reads `docs/rules/` and runs `ficheProblems` from `@packages/contract/rule-fiches`; its test builds temp directories (fake id, stray fiche), never edits the real catalog.
+- `check-rules.ts` runs `ficheProblems` of `@packages/contract/rule-fiches`, tested there, on `docs/rules/`. The state of the repo itself is proved by the `check:*` scripts and `docs:build`, never by a test here that runs them again.
 - `check-docs-count.ts` imports `COMMANDS` from `apps/cli` and `RULE_IDS`, `HARNESSES` from their packages: the counts come from the code, never a copy.
 - `check-surfaces.ts` compares the CLI registry (`COMMANDS`, `GLOBAL_OPTIONS`), the MCP `TOOLS`, the tracked markdown and the `<code>` of the landing (`site/home.ts`); `surface-exclusions.ts` holds what the server leaves out, each with its reason, and a line that excludes nothing fails. A quoted command is read where a shell would run it, not in prose.
 - `mcp-smoke.ts` drives the installed package with the MCP client, no database (`scripts/install-smoke.sh`).

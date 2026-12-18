@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { RULE_IDS } from "@packages/contract/rule-ids";
 import { spawnSync } from "bun";
+import { failOnProblems } from "../checks/fail-on-problems.ts";
 import { buildSite } from "./build-site.ts";
 
 const ROOT = join(import.meta.dir, "..", "..");
@@ -18,13 +19,7 @@ function cliHelp(): string {
 if (import.meta.main) {
 	const { files, problems } = buildSite(ROOT, cliHelp(), RULE_IDS);
 
-	for (const problem of problems) process.stderr.write(`${problem}\n`);
-
-	if (problems.length > 0) {
-		process.stderr.write(`docs:build: ${problems.length} problems, nothing written\n`);
-		process.exit(1);
-	}
-
+	failOnProblems("docs:build", problems, "problems, nothing written");
 	rmSync(OUT, { recursive: true, force: true });
 
 	for (const [path, content] of files) {

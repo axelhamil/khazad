@@ -7,7 +7,7 @@ import {
 	type SecuritySeverity,
 	securitySeverityOf,
 } from "@packages/contract/sarif";
-import type { CommandFinding, CommandOutput } from "@packages/kit/command";
+import type { CommandFinding } from "@packages/kit/command";
 import { errorKind, UsageError } from "@packages/kit/errors";
 
 /** The findings of a run that the baseline does not cover, as `--fail-on new` judges them. */
@@ -54,11 +54,6 @@ function reaches(finding: CommandFinding, floor: SecuritySeverity): boolean {
 	const band = securitySeverityOf(finding.rule);
 
 	return band !== undefined && SECURITY_SEVERITY_FLOOR[band] >= SECURITY_SEVERITY_FLOOR[floor];
-}
-
-/** Every finding a command output reports, the only ones `--fail-on` sees. */
-export function findingsOf(output: CommandOutput): readonly CommandFinding[] {
-	return output.findings ?? [];
 }
 
 /** The findings of a run with a known rule id, in the shape `toSarif` reads. */

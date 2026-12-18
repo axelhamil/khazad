@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { HARNESSES } from "@packages/agents/generate";
 import { RULE_IDS } from "@packages/contract/rule-ids";
 import { COMMANDS } from "../../apps/cli/src/cli.container.ts";
+import { failOnProblems } from "./fail-on-problems.ts";
 import { trackedFiles } from "./tracked-files.ts";
 
 /** The nouns a doc may quote a count of, each with the number the code holds. */
@@ -110,7 +111,7 @@ function countEntries(dir: string, keep: (name: string, isDirectory: boolean) =>
  * The counts the code holds: harnesses (`HARNESSES`), agent sources (`tools/agents/*`, generated
  * adapters and `commands/` aside), rule ids (`RULE_IDS`), CLI commands (`COMMANDS` of `apps/cli`) and roadmap tickets.
  */
-export function codeCounts(root: string): DocCounts {
+function codeCounts(root: string): DocCounts {
 	return {
 		harnesses: HARNESSES.length,
 		agents: countEntries(
@@ -127,14 +128,12 @@ if (import.meta.main) {
 	const root = join(import.meta.dir, "..", "..");
 	const wrong = findWrongCounts(root, trackedFiles(root, ["*.md"]), codeCounts(root));
 
-	for (const { file, line, noun, quoted, actual } of wrong) {
-		process.stderr.write(`${file}:${line} quotes ${quoted} ${noun}, the code has ${actual}\n`);
-	}
-
-	if (wrong.length > 0) {
-		process.stderr.write(`check:docs-count: ${wrong.length} counts in docs differ from the code\n`);
-		process.exit(1);
-	}
-
+	failOnProblems(
+		"check:docs-count",
+		wrong.map(
+			({ file, line, noun, quoted, actual }) => `${file}:${line} quotes ${quoted} ${noun}, the code has ${actual}`,
+		),
+		"counts in docs differ from the code",
+	);
 	process.stdout.write("check:docs-count: every count quoted in docs matches the code\n");
 }

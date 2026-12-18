@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
+import { failOnProblems } from "./fail-on-problems.ts";
 
 /** One undocumented public export: where it is declared and under which name it is exported. */
 export interface MissingJsDoc {
@@ -138,14 +139,10 @@ if (import.meta.main) {
 	const root = join(import.meta.dir, "..", "..");
 	const missing = findUndocumented(root);
 
-	for (const { file, line, symbol } of missing) {
-		process.stderr.write(`${file.slice(root.length + 1)}:${line} ${symbol}\n`);
-	}
-
-	if (missing.length > 0) {
-		process.stderr.write(`check:kit-jsdoc: ${missing.length} public exports without JSDoc\n`);
-		process.exit(1);
-	}
-
+	failOnProblems(
+		"check:kit-jsdoc",
+		missing.map(({ file, line, symbol }) => `${file.slice(root.length + 1)}:${line} ${symbol}`),
+		"public exports without JSDoc",
+	);
 	process.stdout.write("check:kit-jsdoc: every public export of packages/* and modules/* documented\n");
 }

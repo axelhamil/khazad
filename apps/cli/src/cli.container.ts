@@ -92,7 +92,8 @@ const autopilot: AutopilotDeps = {
 	},
 };
 
-function commandNamed(name: string): Command<Session> {
+/** The command named `name`. Contract: throws when the container has none, a wiring bug rather than bad input. */
+export function commandNamed(name: string): Command<Session> {
 	const command = COMMANDS.find((candidate) => candidate.name === name);
 
 	if (!command) throw new Error(`no command ${name} in the container`);

@@ -1,13 +1,12 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
-import { commitSql, containerUrl, startContainers, stopContainers } from "@packages/test/helpers";
+import { commitSql, containerUrl } from "@packages/test/helpers";
 import { SQL } from "bun";
 import { main } from "../main.ts";
+import { useContainers } from "./containers.ts";
 
-const CONTAINERS_UP_TIMEOUT = 600_000;
 const TIMEOUT = 180_000;
 const SECRET = "needle@secret.example";
 const ROWS = 40_000;
@@ -35,15 +34,10 @@ ANALYZE seed_tenants, seed_events;
 let url = "";
 let dir = "";
 
-beforeAll(async () => {
-	startContainers();
+useContainers(async () => {
 	url = containerUrl(18) ?? "";
 	await commitSql(url, SCHEMA);
-}, CONTAINERS_UP_TIMEOUT);
-
-afterAll(() => {
-	stopContainers();
-}, CONTAINER_STOP_TIMEOUT);
+});
 
 beforeEach(() => {
 	dir = mkdtempSync(join(tmpdir(), "khazad-seed-"));

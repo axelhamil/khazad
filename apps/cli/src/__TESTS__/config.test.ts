@@ -67,8 +67,7 @@ describe("loadConfig", () => {
 
 		const loaded = await loadConfig(join(dir, "apps", "api"), undefined);
 
-		expect(loaded?.path).toBe(join(dir, "khazad.config.ts"));
-		expect(loaded?.config.failOn).toBe("any");
+		expect(loaded?.failOn).toBe("any");
 	});
 
 	test("returns nothing when there is no config file", async () => {
@@ -80,7 +79,7 @@ describe("loadConfig", () => {
 
 		const loaded = await loadConfig(dir, "ci.config.ts");
 
-		expect(loaded?.config.failOn).toBe("any");
+		expect(loaded?.failOn).toBe("any");
 	});
 
 	test("--config on a missing file is a typed error", async () => {
@@ -114,13 +113,13 @@ describe("loadConfig", () => {
 	test("a local literal URL and an env name are accepted", async () => {
 		writeConfig('export default { schemaVersion: 1, database: { url: "postgres://u:p@localhost:5432/app" } };');
 
-		expect((await loadConfig(dir, undefined))?.config.database).toEqual({
+		expect((await loadConfig(dir, undefined))?.database).toEqual({
 			url: "postgres://u:p@localhost:5432/app",
 		});
 
 		const named = await loadFresh('export default { schemaVersion: 1, database: { env: "LOCAL_DB" } };');
 
-		expect(named?.config.database).toEqual({ env: "LOCAL_DB" });
+		expect(named?.database).toEqual({ env: "LOCAL_DB" });
 	});
 
 	test("a missing or unsupported schemaVersion is a typed error", async () => {

@@ -3,12 +3,10 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { FICHE_HEADINGS } from "@packages/contract/rule-fiches";
-import { RULE_IDS } from "@packages/contract/rule-ids";
 import { write } from "bun";
 import { buildSite } from "./build-site.ts";
 import { brokenLinks } from "./links.ts";
 
-const REPO = join(import.meta.dir, "..", "..");
 const IDS = ["alpha_rule", "beta_rule"];
 const VIDEO = "https://github.com/user-attachments/assets/f5d78c2e-cdbb-43c5-acae-58ffdb69cf2b";
 const GUIDE_SECTIONS = [
@@ -239,15 +237,5 @@ describe("brokenLinks", () => {
 		const seeded = new Map(pages).set("index.html", '<a href="other.html#nope">x</a>');
 
 		expect(brokenLinks(seeded)).toEqual(["index.html: href other.html#nope has no anchor nope in other.html"]);
-	});
-});
-
-describe("the real site", () => {
-	test("has one page per RULE_IDS entry and no broken link", () => {
-		const { files, problems } = buildSite(REPO, "khazad: help text", RULE_IDS);
-		const rulePages = [...files.keys()].filter((path) => path.startsWith("rules/") && path !== "rules/index.html");
-
-		expect(problems).toEqual([]);
-		expect(rulePages.length).toBe(RULE_IDS.length);
 	});
 });

@@ -6,7 +6,7 @@ import manifest from "../../.release-please-manifest.json";
 import releaseConfig from "../../release-please-config.json";
 import { actionPinProblems } from "./action-pins.ts";
 import { buildPackage } from "./build-package.ts";
-import { trackedFiles } from "./tracked-files.ts";
+import { trackedDocs } from "./tracked-files.ts";
 
 const REQUIRED_DIRS = ["tools/agents/generated", "docs/rules", "licenses"];
 const REQUIRED_FILES = ["mcp.js", "opencode-plugin.js", "bin/khazad"];
@@ -46,9 +46,7 @@ export function installScriptProblems(readme: string, scriptSha256: string): str
 }
 
 function docPinProblems(root: string): string[] {
-	const docs = trackedFiles(root, ["*.md"])
-		.filter((path) => path !== RELEASE_HISTORY)
-		.map((path) => ({ path, text: readFileSync(join(root, path), "utf8") }));
+	const docs = trackedDocs(root, (path) => path !== RELEASE_HISTORY);
 	const bumpedPaths = releaseConfig.packages["."]["extra-files"].map((file) => file.path);
 
 	return actionPinProblems(docs, manifest["."], bumpedPaths);

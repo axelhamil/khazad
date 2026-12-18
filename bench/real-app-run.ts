@@ -1,13 +1,11 @@
 #!/usr/bin/env bun
 import { parseArgs } from "node:util";
-import { parseEnvelope } from "@packages/contract/envelope";
 import { EXIT, type ExitCode } from "@packages/contract/exit-codes";
 import { describeError, UsageError } from "@packages/kit/errors";
-import { assertLocalDatabase } from "@packages/pg/guard";
-import { startHypopgContainer } from "@packages/test/hypopg-server";
 import { NOISY_RULES } from "./defects.ts";
+import { evalServer } from "./eval-server.ts";
 import { type Finding, findingsIn } from "./findings.ts";
-import { spawnKhazad } from "./khazad-process.ts";
+import { readEnvelope, spawnKhazad } from "./khazad-process.ts";
 import { defaultAppDir, loadRealAppDatabase, prepareApp, REAL_APP, type RealAppRun, realAppRuns } from "./real-app.ts";
 import { REAL_APP_LABELS } from "./real-app-labels.ts";
 import { type ObservedFinding, scoreRealApp, summarizeRealApp } from "./real-app-score.ts";
@@ -36,25 +34,15 @@ function objectOf(finding: Finding): string {
 	return finding.location ? `${finding.location.file}:${finding.location.line}` : finding.node;
 }
 
-function readEnvelope(stdout: string): ReturnType<typeof parseEnvelope> | undefined {
-	try {
-		return parseEnvelope(JSON.parse(stdout));
-	} catch {
-		return undefined;
-	}
-}
-
 async function main(argv: string[]): Promise<ExitCode> {
 	const { url, dir = defaultAppDir() } = parseOptions(argv);
 
-	if (url) assertLocalDatabase(url);
-
-	process.stdout.write(`app: ${REAL_APP.repository} at ${REAL_APP.commit} (${REAL_APP.license}) in ${dir}\n`);
-	prepareApp(dir);
-
-	const server = url ? { url, stop: () => {} } : startHypopgContainer(CONTAINER);
+	const server = evalServer(url, CONTAINER);
 
 	try {
+		process.stdout.write(`app: ${REAL_APP.repository} at ${REAL_APP.commit} (${REAL_APP.license}) in ${dir}\n`);
+		prepareApp(dir);
+
 		const appUrl = await loadRealAppDatabase(server.url, dir);
 		const observed: ObservedFinding[] = [];
 
