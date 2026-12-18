@@ -30,7 +30,6 @@ const CONNECTION_INFO = { supportsRelationJoins: true };
 export const recordingQueryable: Queryable = {
 	queryRaw: async () => NO_ROWS,
 	executeRaw: async () => 0,
-	getConnectionInfo: () => CONNECTION_INFO,
 };
 
 type Constructor = Parameters<typeof Reflect.construct>[0];
@@ -94,29 +93,20 @@ export function khazadAdapterFactory(inner: Queryable, capture: Capture): object
 
 function khazadAdapter(inner: Queryable, capture: Capture): object {
 	const queryable = capturing(inner, capture);
+	const savepoint: RunSavepoint = (text) => inner.executeRaw({ sql: text, args: [], argTypes: [] });
 	let depth = 0;
 
-	const savepoint = (text: string) => inner.executeRaw({ sql: text, args: [], argTypes: [] });
+	const onEnd = () => {
+		depth -= 1;
+	};
 	const startTransaction = async () => {
 		depth += 1;
 
 		const name = `khazad_user_${depth}`;
-		const end = async (text: string) => {
-			depth -= 1;
-			await savepoint(text);
-		};
 
 		await savepoint(`SAVEPOINT ${name}`);
 
-		return {
-			...queryable,
-			options: { usePhantomQuery: true },
-			commit: () => end(`RELEASE SAVEPOINT ${name}`),
-			rollback: () => end(`ROLLBACK TO SAVEPOINT ${name}`),
-			createSavepoint: (nested: string) => savepoint(`SAVEPOINT ${nested}`),
-			rollbackToSavepoint: (nested: string) => savepoint(`ROLLBACK TO SAVEPOINT ${nested}`),
-			releaseSavepoint: (nested: string) => savepoint(`RELEASE SAVEPOINT ${nested}`),
-		};
+		return { ...queryable, ...savepointTransaction(name, savepoint, onEnd) };
 	};
 
 	return {
@@ -127,6 +117,24 @@ function khazadAdapter(inner: Queryable, capture: Capture): object {
 		},
 		getConnectionInfo: () => inner.getConnectionInfo?.() ?? CONNECTION_INFO,
 		dispose: async () => undefined,
+	};
+}
+
+type RunSavepoint = (text: string) => Promise<unknown>;
+
+function savepointTransaction(name: string, savepoint: RunSavepoint, onEnd: () => void) {
+	const end = async (text: string) => {
+		onEnd();
+		await savepoint(text);
+	};
+
+	return {
+		options: { usePhantomQuery: true },
+		commit: () => end(`RELEASE SAVEPOINT ${name}`),
+		rollback: () => end(`ROLLBACK TO SAVEPOINT ${name}`),
+		createSavepoint: (nested: string) => savepoint(`SAVEPOINT ${nested}`),
+		rollbackToSavepoint: (nested: string) => savepoint(`ROLLBACK TO SAVEPOINT ${nested}`),
+		releaseSavepoint: (nested: string) => savepoint(`RELEASE SAVEPOINT ${nested}`),
 	};
 }
 

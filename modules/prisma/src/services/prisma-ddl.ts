@@ -65,16 +65,16 @@ async function migrateDiff(repo: string, located: LocatedSchema, after: SchemaFi
 
 function writeSchema(temp: string, located: LocatedSchema, files: SchemaFile[]): string {
 	const isFolder = statSync(located.path).isDirectory();
-	const target = join(temp, "schema");
+	const target = join(temp, isFolder ? "schema" : "schema.prisma");
 
 	for (const file of files) {
-		const path = isFolder ? join(target, relative(located.path, file.path)) : join(temp, "schema.prisma");
+		const path = isFolder ? join(target, relative(located.path, file.path)) : target;
 
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, file.text);
 	}
 
-	return isFolder ? target : join(temp, "schema.prisma");
+	return target;
 }
 
 function diffArgs(version: string, paths: { from: string; to: string; output: string; temp: string }): string[] {

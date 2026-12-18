@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { describeError, KhazadError } from "@packages/kit/errors";
+import type { CommandResult } from "@packages/contract/outputs";
+import { describeError } from "@packages/kit/errors";
 import { migrationFolders } from "@packages/kit/migrations-dir";
 import {
 	clientGenerator,
@@ -8,30 +9,15 @@ import {
 	type InstalledPackage,
 	type LocatedSchema,
 	locateSchema,
+	requirePrismaClient,
 	resolvePrismaPackage,
 	supportsAdapters,
 } from "./prisma-runtime.ts";
 
-export interface PrismaEnv {
-	client: InstalledPackage;
-	cli: InstalledPackage | undefined;
-	adapter: InstalledPackage | undefined;
-	pg: InstalledPackage | undefined;
-	provider: string | null;
-	schema: { path: string; config: string | null; files: number; models: number };
-	generator: { provider: string; output: string | null; client: string };
-	migrations: { dir: string; count: number; latest?: string };
-	run: { supported: boolean; reason: string };
-}
+export type PrismaEnv = CommandResult<"prisma-env">;
 
 export function readPrismaEnv(packageDir: string, schemaOverride?: string): PrismaEnv {
-	const client = resolvePrismaPackage("@prisma/client", packageDir);
-
-	if (!client)
-		throw new KhazadError(
-			`cannot resolve @prisma/client from ${packageDir}: run the repo's install, or point --repo at the package using Prisma.`,
-		);
-
+	const client = requirePrismaClient(packageDir);
 	const schema = locateSchema(packageDir, schemaOverride);
 	const adapter = resolvePrismaPackage("@prisma/adapter-pg", packageDir);
 	const pg = resolvePrismaPackage("pg", packageDir);
