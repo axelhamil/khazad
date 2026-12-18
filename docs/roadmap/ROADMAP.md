@@ -38,7 +38,7 @@ Phases P0 (done) then waves 1 to 5. 32 tickets in `tickets/`, each gets its own 
 | KZD-07 | [khazad autopilot: resumable deterministic pipeline](tickets/KZD-07-autopilot.md) | E3 | L | KZD-01, KZD-02, KZD-06, KZD-08, KZD-09, KZD-26 | 4 | todo |
 | KZD-08 | [khazad verify: deterministic checks on a proposed fix](tickets/KZD-08-verify-deterministic.md) | E4 | L | KZD-01 | 2 | done |
 | KZD-09 | [Report templates: markdown report and PR comment](tickets/KZD-09-report-templates.md) | E5 | M | none | 1 | done |
-| KZD-10 | [GitHub Action: PR check against a service Postgres](tickets/KZD-10-github-action.md) | E5 | M | KZD-03, KZD-09, KZD-12 | 4 | todo |
+| KZD-10 | [GitHub Action: PR check against a service Postgres](tickets/KZD-10-github-action.md) | E5 | M | KZD-03, KZD-09, KZD-12 | 4 | done |
 | KZD-11 | [Claude Code plugin marketplace manifest](tickets/KZD-11-claude-plugin-marketplace.md) | E6 | S | KZD-06 | 2 | done |
 | KZD-12 | [npm trusted publishing of the CLI, npx and install script](tickets/KZD-12-npm-publish.md) | E6 | M | KZD-23 | 2 | done |
 | KZD-13 | [Docs site (GitHub Pages) from docs/ and the rule catalog](tickets/KZD-13-docs-site.md) | E6 | M | KZD-04, KZD-23 | 2 | done |

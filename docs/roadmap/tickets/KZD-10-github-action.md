@@ -20,11 +20,11 @@ The PR check is the adoption path (gap 6): a team adds one step and gets SARIF i
 
 ## Acceptance criteria
 
-- [ ] A workflow in this repo uses the action against `fixtures/drizzle-app` and passes (`act` or a CI job on a test PR).
-- [ ] Test of the shell wrapper with a fake `khazad` (bats or bun test): exit code mapping and comment marker.
-- [ ] SARIF produced validates (existing ajv test) and has `uriBaseId` locations (KZD-19).
-- [ ] Action inputs documented, `pnpm check` clean.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] A workflow in this repo uses the action against `fixtures/drizzle-app` and passes (`act` or a CI job on a test PR).
+- [x] Test of the shell wrapper with a fake `khazad` (bats or bun test): exit code mapping and comment marker.
+- [x] SARIF produced validates (existing ajv test) and has `uriBaseId` locations (KZD-19).
+- [x] Action inputs documented, `pnpm check` clean.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

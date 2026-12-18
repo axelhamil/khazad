@@ -17,6 +17,8 @@
 		{ "type": "ci", "section": "CI", "hidden": true }
 	],
 	"packages": {
-		".": {}
+		".": {
+			"extra-files": [{ "type": "generic", "path": "action.yml" }]
+		}
 	}
 }

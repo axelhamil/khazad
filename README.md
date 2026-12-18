@@ -312,6 +312,17 @@ OpenCode, in `opencode.json`:
 
 `--json` prints machine output with a versioned schema, `--sarif` writes a SARIF 2.1.0 log for code scanning (uris relative to `%SRCROOT%`, the git root), and `--fail-on any` (or a list of rule ids) turns findings into a failing exit code.
 
+#### GitHub Action
+
+`axelhamil/khazad` checks the queries of a pull request on the service Postgres of your job, uploads SARIF to code scanning, keeps one comment up to date and fails on new findings only (`--fail-on new`, against the committed baseline). It runs the khazad version it pins from npm; inputs, the fork pull request limits and a full workflow: [docs/github-action.md](docs/github-action.md).
+
+```yaml
+- uses: axelhamil/khazad@v1
+  with:
+    setup-command: psql "$DATABASE_URL" -f db/schema.sql
+    snippets: khazad/orders-list.ts
+```
+
 In a terminal khazad draws colors, a live progress line on stderr while it measures, and a closing recap. Piped, in CI, with `NO_COLOR` or `TERM=dumb` it prints plain text with no escape sequence; `FORCE_COLOR=1` forces colors (never the progress line), `FORCE_COLOR=0` turns them off. `--json` and `--sarif` are never styled.
 
 | Exit code | Meaning |
@@ -334,7 +345,8 @@ khazad guards against accidents in good-faith SQL and ORM code, not against adve
 | [docs site](https://axelhamil.github.io/khazad/) | the same docs, with each rule fiche at `rules/<rule_id>.html` |
 | [SECURITY.md](SECURITY.md) | the threat model: what is guaranteed, what is not, how to report a vulnerability |
 | [known limitations](docs/known-limitations.md) | the gaps khazad knows about, each with its reason |
-| [roadmap](docs/roadmap/ROADMAP.md) | what comes next (N+1 by data scale shipped): project config and baseline, rule catalog, `verify`, GitHub Action, npm, MCP, Prisma |
+| [GitHub Action](docs/github-action.md) | run khazad on pull requests: inputs, SARIF, comment, fork limits |
+| [roadmap](docs/roadmap/ROADMAP.md) | what comes next (N+1 by data scale shipped): autopilot, tenant and RLS checks, `khazad security`, Prisma |
 | [research](docs/research/report.md) | why khazad exists and how it compares with existing tools |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | setup, the checks, adding a rule or a planted defect |
 
