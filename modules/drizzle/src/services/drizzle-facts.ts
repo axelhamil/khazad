@@ -1,67 +1,29 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import type { CommandResult } from "@packages/contract/outputs";
 import { KhazadError } from "@packages/kit/errors";
 import { journalTags, migrationFolders } from "@packages/kit/migrations-dir";
 import { importObject, type PackageRoot, packageRoot, tryResolve } from "@packages/kit/repo-modules";
 import type { JsonObject } from "@packages/kit/values";
+import type { RepoDriver } from "@packages/pg/repo-driver";
 import { findGitRoot } from "@packages/pg/url";
-import { type DrizzleDriver, detectDriver } from "./drizzle-runtime.ts";
+import { type InstalledPackage, installedPackage } from "../installed-packages.ts";
+import { detectDriver } from "./drizzle-runtime.ts";
 
 const CONFIG_NAMES = ["drizzle.config.ts", "drizzle.config.js", "drizzle.config.mjs", "drizzle.config.json"];
 const INDEX_METHODS = ["concurrently", "using", "where", "with", "include", "nullsFirst", "op"];
 const INDEX_DECLARATIONS = ["pg-core/indexes.d.ts", "pg-core/columns/common.d.ts"];
 const SKIPPED_DIRS = new Set(["node_modules", "dist", ".git"]);
-const DRIVER_PACKAGES: Record<DrizzleDriver, string> = {
+const DRIVER_PACKAGES: Record<RepoDriver, string> = {
 	"node-postgres": "pg",
 	"postgres-js": "postgres",
 	"bun-sql": "bun",
 };
 
-export type MigratorTransaction = "one transaction for all pending migrations" | "not wrapped" | "unknown";
+export type DrizzleEnv = CommandResult<"drizzle-env">;
 
-interface InstalledPackage {
-	version: string;
-	path: string;
-}
+export type DrizzleConfigFacts = DrizzleEnv["configs"][number];
 
-export interface DrizzleConfigFacts {
-	path: string;
-	dialect?: string;
-	schema?: string;
-	out?: string;
-	casing?: string;
-	migrationsTable?: string;
-	migrationsSchema?: string;
-}
-
-interface MigrationsFacts {
-	dir: string;
-	format: "journal" | "folders" | "none" | "missing";
-	count: number;
-	latest?: string;
-}
-
-export interface DrizzleEnv {
-	drizzleOrm: InstalledPackage & { line: string };
-	drizzleKit: InstalledPackage | undefined;
-	driver: { name: DrizzleDriver; package: string; version: string };
-	configs: DrizzleConfigFacts[];
-	migrations: MigrationsFacts;
-	relations: { defineRelations: number; relations: number; api: string };
-	capabilities: {
-		indexMethods: Record<string, boolean>;
-		migratorTransaction: MigratorTransaction;
-		kitApi: { generateDrizzleJson: boolean; generateMigration: boolean } | undefined;
-	};
-	docs: string[];
-}
-
-/**
- * Drizzle facts of a package read from its installed files, never from its code at runtime
- * (drizzle configs are parsed by regex, not imported). Only drizzle-kit/api is imported, to list its exports.
- * Contract: throws a KhazadError only when drizzle-orm cannot be resolved from the package; any other
- * missing piece is reported as absent.
- */
 export async function readDrizzleEnv(packageDir: string): Promise<DrizzleEnv> {
 	const orm = resolveDrizzleOrm(packageDir);
 	const kit = resolveDrizzleKit(packageDir);
@@ -84,20 +46,15 @@ export async function readDrizzleEnv(packageDir: string): Promise<DrizzleEnv> {
 	};
 }
 
-/**
- * Root of the drizzle-orm the package resolves.
- * Contract: throws a KhazadError when it cannot be resolved.
- */
-export function resolveDrizzleOrm(packageDir: string): PackageRoot {
-	const entry = tryResolve("drizzle-orm", packageDir);
-	const root = entry ? packageRoot(entry, "drizzle-orm") : undefined;
+export function resolveDrizzleOrm(packageDir: string): InstalledPackage {
+	const orm = installedPackage("drizzle-orm", packageDir);
 
-	if (!root)
+	if (!orm)
 		throw new KhazadError(
 			`cannot resolve drizzle-orm from ${packageDir}: run the repo's install, or point --repo at the package using Drizzle.`,
 		);
 
-	return root;
+	return orm;
 }
 
 export interface ResolvedKit {
@@ -105,10 +62,6 @@ export interface ResolvedKit {
 	apiPath: string | undefined;
 }
 
-/**
- * drizzle-kit resolved from the package, else from the git root (monorepos keep it there).
- * Contract: undefined when drizzle-kit is not installed; apiPath undefined when it exports no `./api`.
- */
 export function resolveDrizzleKit(packageDir: string): ResolvedKit | undefined {
 	const gitRoot = findGitRoot(packageDir);
 	const origins = gitRoot && gitRoot !== packageDir ? [packageDir, gitRoot] : [packageDir];
@@ -124,7 +77,6 @@ export function resolveDrizzleKit(packageDir: string): ResolvedKit | undefined {
 	return undefined;
 }
 
-/** "0.x", "1.x" and the prerelease tag when there is one ("1.0.0-rc.6" gives "1.x rc"). */
 function versionLine(version: string): string {
 	const major = version.split(".")[0] ?? "?";
 	const tag = /-([a-z]+)/i.exec(version)?.[1];
@@ -132,34 +84,30 @@ function versionLine(version: string): string {
 	return tag ? `${major}.x ${tag}` : `${major}.x`;
 }
 
-function driverVersion(driver: DrizzleDriver, packageDir: string): string {
+function driverVersion(driver: RepoDriver, packageDir: string): string {
 	if (driver === "bun-sql") return Bun.version;
 
-	const name = DRIVER_PACKAGES[driver];
-	const entry = tryResolve(name, packageDir);
-
-	return (entry ? packageRoot(entry, name)?.version : undefined) ?? "not installed";
+	return installedPackage(DRIVER_PACKAGES[driver], packageDir)?.version ?? "not installed";
 }
 
-/**
- * Every drizzle config from the package up to the git root, closest first, values extracted by regex.
- */
 export function findDrizzleConfigs(packageDir: string): DrizzleConfigFacts[] {
 	const stop = findGitRoot(packageDir) ?? packageDir;
 	const configs: DrizzleConfigFacts[] = [];
 	let current = packageDir;
 
 	while (true) {
-		for (const name of CONFIG_NAMES) {
-			const path = join(current, name);
-
-			if (existsSync(path)) configs.push(parseConfig(path, readFileSync(path, "utf8")));
-		}
+		configs.push(...configsIn(current));
 
 		if (current === stop || dirname(current) === current) return configs;
 
 		current = dirname(current);
 	}
+}
+
+function configsIn(dir: string): DrizzleConfigFacts[] {
+	return CONFIG_NAMES.map((name) => join(dir, name))
+		.filter((path) => existsSync(path))
+		.map((path) => parseConfig(path, readFileSync(path, "utf8")));
 }
 
 function parseConfig(path: string, text: string): DrizzleConfigFacts {
@@ -191,7 +139,7 @@ function rawValue(text: string, key: string): string | undefined {
 	return value.replace(/\s+/g, " ");
 }
 
-function readMigrations(packageDir: string, config: DrizzleConfigFacts | undefined): MigrationsFacts {
+function readMigrations(packageDir: string, config: DrizzleConfigFacts | undefined): DrizzleEnv["migrations"] {
 	const literalOut =
 		config?.out && !config.out.startsWith("[") && !config.out.includes("process.") ? config.out : undefined;
 	const dir = config && literalOut ? resolve(dirname(config.path), literalOut) : join(packageDir, "drizzle");
@@ -252,11 +200,7 @@ function indexMethods(ormDir: string): Record<string, boolean> {
 	);
 }
 
-/**
- * Whether the pg migrator of the installed drizzle-orm runs all pending migrations inside one
- * `session.transaction(...)`, read from `pg-core/dialect.js`; "unknown" when the file or method is not found.
- */
-export function migratorTransaction(ormDir: string): MigratorTransaction {
+export function migratorTransaction(ormDir: string): DrizzleEnv["capabilities"]["migratorTransaction"] {
 	const path = join(ormDir, "pg-core", "dialect.js");
 
 	if (!existsSync(path)) return "unknown";

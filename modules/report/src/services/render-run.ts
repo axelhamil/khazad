@@ -6,14 +6,8 @@ import { modelOf } from "./report-model.ts";
 
 export type ReportFormat = CommandResult<"report">["format"];
 
-/** The formats `khazad report --format` accepts, the first one the default. */
 export const REPORT_FORMATS: readonly ReportFormat[] = ["report", "pr-comment"];
 
-/**
- * Renders a run envelope as markdown in one format.
- * Contract: deterministic, the same envelope gives the same bytes; `omitted` counts the findings the
- * PR comment size cap left out (always 0 for the full report); throws `UsageError` like `modelOf`.
- */
 export function renderRun(envelope: Envelope, format: ReportFormat): CommandResult<"report"> {
 	const model = modelOf(envelope);
 	const base = { format, command: model.command, findings: model.findings.length };

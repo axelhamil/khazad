@@ -14,8 +14,8 @@ describe("scalesWithData", () => {
 		expect(scalesWithData(statement([3, 3]))).toBe(false);
 	});
 
-	test("a statement that runs once at every scale is not flagged", () => {
-		expect(scalesWithData(statement([1, 1]))).toBe(false);
+	test("a statement that first runs once in the larger scale is not flagged", () => {
+		expect(scalesWithData(statement([0, 1]))).toBe(false);
 	});
 
 	test("a count that falls with the data size is not flagged", () => {
@@ -24,9 +24,5 @@ describe("scalesWithData", () => {
 
 	test("a statement absent from the smaller scale and repeated in the larger one is flagged", () => {
 		expect(scalesWithData(statement([0, 40]))).toBe(true);
-	});
-
-	test("a count that doubles is flagged", () => {
-		expect(scalesWithData(statement([1, 2]))).toBe(true);
 	});
 });

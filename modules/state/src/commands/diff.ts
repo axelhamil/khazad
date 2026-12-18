@@ -5,10 +5,6 @@ import { DEFAULT_TOLERANCE_PERCENT } from "../domain/diff.ts";
 import { resolveStateDir } from "../infrastructure/state-dir.ts";
 import { diffRuns, type RunDiff } from "../services/run-diff.ts";
 
-/**
- * `khazad diff <from> <to>`: what changed between two recorded runs, by fingerprint. Its findings are
- * the new and worsened ones, so `--fail-on` gates on them. Reads files only, never opens a session.
- */
 export const diffCommand: Command<unknown> = {
 	name: "diff",
 	usage: "diff <from> <to> [--tolerance PERCENT] [--state-dir DIR]",

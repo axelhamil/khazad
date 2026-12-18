@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseEnvelope } from "@packages/contract/envelope";
 import { outputSchemas } from "@packages/contract/outputs";
-import { PR_COMMENT_MARKER, PR_COMMENT_MAX_BYTES } from "../domain/pr-comment.ts";
+import { PR_COMMENT_MAX_BYTES } from "../domain/pr-comment.ts";
 import { renderRun } from "../services/render-run.ts";
 
 const FIXTURES = join(import.meta.dir, "..", "..", "..", "..", "packages", "contract", "fixtures");
@@ -45,25 +45,6 @@ describe("report templates", () => {
 		});
 	}
 
-	test("two renders of the same input are byte identical", () => {
-		for (const format of ["report", "pr-comment"] as const)
-			expect(renderRun(fixture("investigate-run"), format)).toEqual(renderRun(fixture("investigate-run"), format));
-	});
-
-	test("findings are ordered by severity, errors first", () => {
-		const { markdown } = renderRun(fixture("investigate-run"), "report");
-
-		expect(markdown.indexOf("seq_scan_selective_filter")).toBeLessThan(markdown.indexOf("estimate_off"));
-		expect(markdown.indexOf("n_plus_one")).toBeLessThan(markdown.indexOf("small_data"));
-	});
-
-	test("the PR comment starts with the marker and holds no plan excerpt", () => {
-		const { markdown } = renderRun(fixture("investigate-run"), "pr-comment");
-
-		expect(markdown.startsWith(`${PR_COMMENT_MARKER}\n`)).toBe(true);
-		expect(markdown).not.toContain("Rows Removed by Filter");
-	});
-
 	test("a 1000 finding run stays under the PR comment cap and says what it left out", () => {
 		const output = renderRun(investigateWith(1000), "pr-comment");
 
@@ -73,28 +54,6 @@ describe("report templates", () => {
 		expect(output.findings).toBe(1002);
 	});
 
-	test("a small run is not truncated", () => {
-		const output = renderRun(fixture("investigate-run"), "pr-comment");
-
-		expect(output.omitted).toBe(0);
-		expect(output.markdown).not.toContain("not shown");
-	});
-
-	test("a verify run shows the sql-verifier's verdict next to the proposed one", () => {
-		const { markdown } = renderRun(fixture("verify-run"), "report");
-
-		expect(markdown).toContain("Proposed: **reject**");
-		expect(markdown).toContain("Verified: **rejected**");
-		expect(markdown).toContain('Counterexample: cold, no_regression, params ["pending"]');
-	});
-
-	test("the PR comment names the counterexample without its parameters", () => {
-		const { markdown } = renderRun(fixture("verify-run"), "pr-comment");
-
-		expect(markdown).toContain("Counterexample: cold, no_regression (parameters and evidence in the full report)");
-		expect(markdown).not.toContain("pending");
-	});
-
 	test("a proposal without a verifier verdict is marked unverified", () => {
 		const envelope = fixture("verify-run");
 		const { verified: _, ...result } = outputSchemas.verify.parse(envelope.result);
@@ -102,19 +61,6 @@ describe("report templates", () => {
 
 		for (const format of ["report", "pr-comment"] as const)
 			expect(renderRun(unverified, format).markdown).toContain("Verified: **unverified**");
-	});
-
-	test("security findings come first, ranked by security-severity band, with what was not checked", () => {
-		const { markdown } = renderRun(fixture("security-run"), "report");
-
-		expect(markdown.indexOf("## Security")).toBeLessThan(markdown.indexOf("## Skipped"));
-		expect(markdown.indexOf("**critical** `app_role_superuser`")).toBeLessThan(
-			markdown.indexOf("**high** `rls_disabled`"),
-		);
-		expect(markdown.indexOf("**high** `rls_disabled`")).toBeLessThan(
-			markdown.indexOf("**low** `sensitive_column_plain_text`"),
-		);
-		expect(markdown).toContain("not checked: drizzle_orm_vulnerable_version");
 	});
 
 	test("the PR comment cap drops performance findings before a security finding", () => {

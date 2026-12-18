@@ -1,9 +1,9 @@
+import type { CommandResult } from "@packages/contract/outputs";
 import { BASELINE_FILE, STATE_VERSION } from "@packages/contract/state";
 import { UsageError } from "@packages/kit/errors";
-import { diffFindings, type FindingsDiff, type TrackedFinding, verdictsWorsened } from "../domain/diff.ts";
+import { diffFindings, type TrackedFinding, verdictsWorsened } from "../domain/diff.ts";
 import { readBaseline, readLedger } from "../infrastructure/state-files.ts";
 
-/** A run as `diff` compares it: where it came from, its findings, and its verdicts when it has some. */
 interface RunView {
 	ref: string;
 	id: string;
@@ -11,20 +11,8 @@ interface RunView {
 	verdicts?: string[];
 }
 
-/** What `diff` reports: both sides, the finding changes, the verdict trend, ledger warnings. */
-export interface RunDiff extends FindingsDiff {
-	from: Pick<RunView, "ref" | "id">;
-	to: Pick<RunView, "ref" | "id">;
-	tolerancePercent: number;
-	verdicts: { before: string[]; after: string[]; worsened: boolean };
-	warnings: string[];
-}
+export type RunDiff = CommandResult<"diff">;
 
-/**
- * Compares two runs of the ledger, each given as a run id, `last` (the last line) or `baseline`
- * (the accepted findings of baseline.json). Contract: an unknown ref is a UsageError naming the
- * valid ones; findings match by fingerprint, so only a finding with a fingerprint is compared.
- */
 export function diffRuns(dir: string, from: string, to: string, tolerancePercent: number): RunDiff {
 	const { runs, warnings } = readLedger(dir);
 	const before = resolveRun(dir, runs, from);
@@ -58,7 +46,7 @@ function resolveRun(dir: string, runs: ReturnType<typeof readLedger>["runs"], re
 	return {
 		ref,
 		id: run.id,
-		findings: run.findings.map(({ fingerprint, rule, buffers }) => ({ fingerprint, rule, buffers })),
+		findings: run.findings.map(tracked),
 		verdicts: run.verdicts,
 	};
 }
@@ -69,6 +57,10 @@ function baselineView(dir: string): RunView {
 	return {
 		ref: "baseline",
 		id: `${BASELINE_FILE} v${STATE_VERSION}`,
-		findings: baseline.findings.map(({ fingerprint, rule, buffers }) => ({ fingerprint, rule, buffers })),
+		findings: baseline.findings.map(tracked),
 	};
+}
+
+function tracked({ fingerprint, rule, buffers }: TrackedFinding): TrackedFinding {
+	return { fingerprint, rule, buffers };
 }

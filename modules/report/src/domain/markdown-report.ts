@@ -19,10 +19,6 @@ const QUERY_MAX_CHARS = 600;
 const LITERALS_NOTICE =
 	"Queries and plan excerpts are copied from the run as recorded: they can contain query literals, review before sharing.";
 
-/**
- * The full markdown report of a run: summary, security findings first (by security-severity band), the
- * other findings by severity, statements with plan excerpts, proposals with verdicts.
- */
 export function renderReport(model: ReportModel): string {
 	const sections = [
 		`# khazad report: ${model.command}`,
@@ -103,7 +99,6 @@ function proposalsSection(proposals: readonly ReportProposal[]): string {
 	return `## Proposals\n\n${proposals.map(proposalBlock).join("\n\n")}`;
 }
 
-/** One proposal as markdown lines: its label, verdict, DDL and Drizzle fix line. */
 function proposalBlock(proposal: ReportProposal): string {
 	const title = `### ${proposal.label}${proposal.chosen ? " (winner)" : ""}`;
 	const parts = [title, ...proposalVerdictLines(proposal.verdict, true), fenced("sql", proposal.ddl)];

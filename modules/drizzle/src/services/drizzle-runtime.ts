@@ -9,45 +9,29 @@ import {
 import type { JsonObject } from "@packages/kit/values";
 import type { RepoDriver } from "@packages/pg/repo-driver";
 
-export type DrizzleDriver = RepoDriver;
-
-export interface RepoDrizzle {
+interface RepoOrm {
 	version: string;
-	driver: DrizzleDriver;
 	orm: JsonObject;
 	pgCore: JsonObject;
+}
+
+export interface RepoDrizzle extends RepoOrm {
+	driver: RepoDriver;
 	drizzle: (config: JsonObject) => unknown;
 	mock: ((config: JsonObject) => unknown) | undefined;
 	packageDir: string;
 }
 
-export interface RepoOrm {
-	version: string;
-	entryPath: string;
-	orm: JsonObject;
-	pgCore: JsonObject;
-}
-
-/**
- * Loads the repo's own drizzle-orm and pg-core, resolved from the package directory (never from khazad).
- * Contract: throws a KhazadError when drizzle-orm cannot be resolved.
- */
 export async function loadRepoOrm(packageDir: string): Promise<RepoOrm> {
 	const entryPath = resolveFrom("drizzle-orm", packageDir);
 
 	return {
 		version: packageRoot(entryPath, "drizzle-orm")?.version ?? "unknown",
-		entryPath,
 		orm: await importObject(entryPath),
 		pgCore: await importObject(resolveFrom("drizzle-orm/pg-core", packageDir)),
 	};
 }
 
-/**
- * Loads the repo's own drizzle-orm (resolved from the package directory, never from khazad), its
- * pg-core and the driver entry the package depends on (pg, postgres or Bun SQL).
- * Contract: throws a KhazadError when drizzle-orm or the driver entry cannot be resolved.
- */
 export async function loadRepoDrizzle(packageDir: string, forcedDriver: string | undefined): Promise<RepoDrizzle> {
 	const driver = forcedDriver ? parseDriver(forcedDriver) : detectDriver(packageDir);
 	const { version, orm, pgCore } = await loadRepoOrm(packageDir);
@@ -69,17 +53,13 @@ export async function loadRepoDrizzle(packageDir: string, forcedDriver: string |
 	};
 }
 
-function parseDriver(value: string): DrizzleDriver {
+function parseDriver(value: string): RepoDriver {
 	if (value === "node-postgres" || value === "postgres-js" || value === "bun-sql") return value;
 
 	throw new UsageError(`--driver expects node-postgres, postgres-js or bun-sql (got "${value}").`);
 }
 
-/**
- * Driver the package uses, read from its package.json: pg, then postgres, else Bun SQL.
- * Contract: throws a UsageError when the directory has no package.json.
- */
-export function detectDriver(packageDir: string): DrizzleDriver {
+export function detectDriver(packageDir: string): RepoDriver {
 	const dependencies = dependencyNames(packageDir, "drizzle-orm");
 
 	if (dependencies.includes("pg")) return "node-postgres";
@@ -89,9 +69,6 @@ export function detectDriver(packageDir: string): DrizzleDriver {
 	return "bun-sql";
 }
 
-/**
- * Imports and merges the exports of the schema modules given with `--schema`, for `db.query.*`.
- */
 export async function loadSchema(paths: string[], cwd: string): Promise<JsonObject | undefined> {
 	if (paths.length === 0) return undefined;
 

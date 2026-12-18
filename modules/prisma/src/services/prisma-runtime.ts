@@ -30,7 +30,6 @@ export interface LocatedSchema {
 export interface RepoPrisma {
 	packageDir: string;
 	client: InstalledPackage;
-	schema: LocatedSchema;
 	generator: PrismaGenerator;
 	clientModule: string;
 }
@@ -92,7 +91,7 @@ export function resolvePrismaPackage(name: string, packageDir: string): Installe
 	return root ? { version: root.version, path: root.dir } : undefined;
 }
 
-export function loadRepoPrisma(packageDir: string, schemaOverride?: string): RepoPrisma {
+export function requirePrismaClient(packageDir: string): InstalledPackage {
 	const client = resolvePrismaPackage("@prisma/client", packageDir);
 
 	if (!client)
@@ -100,12 +99,17 @@ export function loadRepoPrisma(packageDir: string, schemaOverride?: string): Rep
 			`cannot resolve @prisma/client from ${packageDir}: run the repo's install, or point --repo at the package using Prisma.`,
 		);
 
+	return client;
+}
+
+export function loadRepoPrisma(packageDir: string, schemaOverride?: string): RepoPrisma {
+	const client = requirePrismaClient(packageDir);
+
 	assertAdapterEra(client.version);
 
-	const schema = locateSchema(packageDir, schemaOverride);
-	const generator = clientGenerator(schema);
+	const generator = clientGenerator(locateSchema(packageDir, schemaOverride));
 
-	return { packageDir, client, schema, generator, clientModule: clientModule(generator, packageDir) };
+	return { packageDir, client, generator, clientModule: clientModule(generator, packageDir) };
 }
 
 export function supportsAdapters(version: string): boolean {

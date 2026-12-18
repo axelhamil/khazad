@@ -3,10 +3,6 @@ import { resolve } from "node:path";
 import { type Envelope, parseEnvelope } from "@packages/contract/envelope";
 import { describeError, UsageError } from "@packages/kit/errors";
 
-/**
- * Reads a `khazad --json` run file and validates it against the contract.
- * Contract: throws `UsageError` for a missing file, invalid JSON or a document off the contract.
- */
 export function readRunFile(path: string, cwd: string): Envelope {
 	const file = resolve(cwd, path);
 

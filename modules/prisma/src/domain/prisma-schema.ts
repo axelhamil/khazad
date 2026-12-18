@@ -53,18 +53,15 @@ const SCHEMA = QUOTED("@@schema");
 
 export type UrlEnvironment = Record<string, string | undefined>;
 
-/**
- * Parses the models, generators and datasource provider of Prisma schema files. A model with no `@@schema`
- * sits in the `?schema=` of the datasource url, a literal or the `env("NAME")` read from `env`, else `public`.
- */
 export function parsePrismaSchema(files: SchemaFile[], env: UrlEnvironment = {}): PrismaSchema {
 	const blocks = files.flatMap(blocksOf);
-	const modelNames = new Set(blocks.filter((block) => block.kind === "model").map((block) => block.name));
+	const models = blocks.filter((block) => block.kind === "model");
+	const modelNames = new Set(models.map((block) => block.name));
 	const datasource = blocks.find((block) => block.kind === "datasource");
 	const defaultSchema = datasource ? urlSchema(datasource.body, env) : "public";
 
 	return {
-		models: blocks.filter((block) => block.kind === "model").map((block) => modelOf(block, modelNames, defaultSchema)),
+		models: models.map((block) => modelOf(block, modelNames, defaultSchema)),
 		generators: blocks.filter((block) => block.kind === "generator").map(generatorOf),
 		provider: datasource ? setting(datasource.body, "provider") : undefined,
 	};

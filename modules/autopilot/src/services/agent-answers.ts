@@ -11,7 +11,6 @@ import type { AgentHooks } from "../application/ports/agent-hooks.port.ts";
 import { analysisPrompt, answerJson, verdictPrompt } from "../domain/agent-request.ts";
 import { appendAgentCall, type RunDir, writeJson } from "../infrastructure/run-files.ts";
 
-/** Where the answers of a hook come from: the file an agent wrote, else the agent CLI the engine spawns. */
 export interface HookContext {
 	files: AgentHooks;
 	cli?: AgentCli;
@@ -20,7 +19,6 @@ export interface HookContext {
 	answered(hook: "analysis" | "verdict"): void;
 }
 
-/** The query a hook is about: its fingerprint, its text and its stage directory. */
 export interface HookQuery {
 	statement: string;
 	query: string;
@@ -36,7 +34,6 @@ interface HookRequest<T> {
 
 const ANSWER_CHARS = 300;
 
-/** The proposal for a query: `analysis.json` when written, else the `sql-optimizer` answer, else `undefined`. */
 export async function analysisOf(context: HookContext, query: HookQuery): Promise<Analysis | undefined> {
 	const written = context.files.analysis(query);
 
@@ -55,7 +52,6 @@ export async function analysisOf(context: HookContext, query: HookQuery): Promis
 	});
 }
 
-/** The verifier's verdict: `verdict.json` when written, else the `sql-verifier` answer, else `undefined`. */
 export async function verdictOf(context: HookContext, query: HookQuery): Promise<VerifierVerdict | undefined> {
 	const written = context.files.verdict(query);
 

@@ -72,7 +72,11 @@ function shellQuote(arg: string): string {
 	return `'${arg.replaceAll("'", `'\\''`)}'`;
 }
 
-async function ask(options: AgentProcessOptions, agentsFile: string | undefined, question: AgentQuestion) {
+async function ask(
+	options: AgentProcessOptions,
+	agentsFile: string | undefined,
+	question: AgentQuestion,
+): Promise<AgentReply> {
 	const call = headlessCommand({
 		cli: options.cli,
 		agent: question.agent,
@@ -89,7 +93,15 @@ async function ask(options: AgentProcessOptions, agentsFile: string | undefined,
 		stdout: "pipe",
 		stderr: "pipe",
 	});
-	const stopTicking = ticking(question.onTick);
+
+	return replyOf(options.cli, question.agent, await finished(child, question.onTick));
+}
+
+async function finished(
+	child: Bun.Subprocess<"ignore", "pipe", "pipe">,
+	onTick: AgentQuestion["onTick"],
+): Promise<Finished> {
+	const stopTicking = ticking(onTick);
 	const deadline = { passed: false };
 	const timer = setTimeout(() => {
 		deadline.passed = true;
@@ -103,7 +115,7 @@ async function ask(options: AgentProcessOptions, agentsFile: string | undefined,
 			child.exited,
 		]);
 
-		return replyOf(options.cli, question.agent, { stdout, stderr, code, timedOut: deadline.passed });
+		return { stdout, stderr, code, timedOut: deadline.passed };
 	} finally {
 		clearTimeout(timer);
 		stopTicking();
@@ -129,15 +141,15 @@ function ticking(onTick: (seconds: number) => void): () => void {
 	return () => clearInterval(timer);
 }
 
-function replyOf(cli: HeadlessCli, agent: HeadlessAgent, finished: Finished): AgentReply {
-	if (finished.timedOut)
+function replyOf(cli: HeadlessCli, agent: HeadlessAgent, run: Finished): AgentReply {
+	if (run.timedOut)
 		throw new KhazadError(`${cli} ${agent} gave no answer within ${TIMEOUT_MINUTES} min and was stopped.`);
 
-	const answer = parseHeadlessOutput(cli, finished.stdout);
+	const answer = parseHeadlessOutput(cli, run.stdout);
 
-	if (finished.code === 0 && !answer.error) return { text: answer.text, usage: answer.usage };
+	if (run.code === 0 && !answer.error) return { text: answer.text, usage: answer.usage };
 
-	const detail = [finished.stderr.trim().slice(-STDERR_CHARS), answer.error].filter(Boolean).join("; ");
+	const detail = [run.stderr.trim().slice(-STDERR_CHARS), answer.error].filter(Boolean).join("; ");
 
-	throw new KhazadError(`${cli} ${agent} failed (exit ${finished.code}): ${detail}`);
+	throw new KhazadError(`${cli} ${agent} failed (exit ${run.code}): ${detail}`);
 }

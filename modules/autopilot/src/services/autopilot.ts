@@ -32,14 +32,8 @@ export type AutopilotResult = CommandResult<"autopilot">;
 
 type QueryOutcome = AutopilotResult["queries"][number];
 
-/** Runs a khazad command and returns its `--json` result, bound to the autopilot's session. */
 type RunCommand = (name: StageCommand, args: string[]) => Promise<unknown>;
 
-/**
- * What the pipeline calls: other khazad commands, the agent files, the agent CLI it spawns at a hook when
- * a file is missing (none: the engine waits for the file), the `.khazad/` ledger, and `announceWrites`, called
- * once before the first statement that writes is measured (it runs for real, rolled back).
- */
 export interface AutopilotPorts {
 	run: RunCommand;
 	agents: AgentHooks;
@@ -48,7 +42,6 @@ export interface AutopilotPorts {
 	announceWrites: (count: number) => Promise<void>;
 }
 
-/** One invocation: a new run of the `top` statements, reads only or not, or `resume` of the latest one. */
 export interface AutopilotInput {
 	stateDir: string;
 	top: number;
@@ -60,7 +53,6 @@ export interface AutopilotInput {
 	noAgentReason?: string;
 }
 
-/** The options the stages forward to the commands they run. */
 export interface MeasureArgs {
 	repo?: string;
 	schema: string[];
@@ -84,12 +76,6 @@ interface Pipeline {
 
 const STATEMENT_ROWS = "100";
 
-/**
- * The autopilot pipeline: statements, then per query investigate, advise-index, the agent's analysis,
- * verify and the sql-verifier's verdict, then the report once no query waits for an agent.
- * Contract: a stage whose file parses is skipped (resume); a failing query writes its typed failure and
- * never stops the others, and is retried on resume; only the statements stage throws (no query to work on).
- */
 export async function runAutopilot(ports: AutopilotPorts, input: AutopilotInput): Promise<AutopilotResult> {
 	const run = input.resume ? latestRun(input.stateDir) : createRun(input.stateDir, pickOf(input), input.now);
 	const pipeline: Pipeline = { ports, input, run, tally: stageTally() };

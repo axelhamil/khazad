@@ -8,10 +8,8 @@ import {
 	securityFindings,
 } from "./report-model.ts";
 
-/** First line of every PR comment: what an upsert looks for to update the comment instead of adding one. */
-export const PR_COMMENT_MARKER = "<!-- khazad-report -->";
+const PR_COMMENT_MARKER = "<!-- khazad-report -->";
 
-/** Byte cap of a PR comment, under GitHub's 65 536 character limit with room for the notice. */
 export const PR_COMMENT_MAX_BYTES = 60_000;
 
 const PROPOSALS_MAX_BYTES = 12_000;
@@ -26,20 +24,14 @@ function size(text: string): number {
 	return new TextEncoder().encode(text).length;
 }
 
-/**
- * The short PR comment of a run: marker, one headline, security findings (open), then collapsible
- * findings and proposals. Contract: never exceeds `cap` bytes; security lines take the budget first,
- * so the cap drops other findings before them; what does not fit is counted in `omitted` and named in
- * a notice. It carries no plan excerpt and no parameter, only hints and verdicts.
- */
-export function renderPrComment(model: ReportModel, cap: number = PR_COMMENT_MAX_BYTES): PrComment {
+export function renderPrComment(model: ReportModel): PrComment {
 	const head = `${PR_COMMENT_MARKER}\n## khazad: ${headline(model)}\n`;
 	const proposals = proposalsDetails(model.proposals);
 	const security = securityFindings(model.findings).map(
 		(finding) => `- **${finding.security}** ${findingLine(finding)}`,
 	);
 	const findings = otherFindings(model.findings).map((finding) => `- **${finding.severity}** ${findingLine(finding)}`);
-	const budget = cap - size(head) - size(proposals) - FRAME_BYTES;
+	const budget = PR_COMMENT_MAX_BYTES - size(head) - size(proposals) - FRAME_BYTES;
 	const fittedSecurity = fit(security, budget);
 	const fitted = fit(findings, budget - size(fittedSecurity.lines.join("\n")) - FRAME_BYTES);
 	const omitted = fittedSecurity.omitted + fitted.omitted;

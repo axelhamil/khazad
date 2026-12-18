@@ -3,10 +3,6 @@ import { resolve } from "node:path";
 import { type StatsSnapshot, StatsSnapshotSchema } from "@packages/contract/stats-snapshot";
 import { UsageError } from "@packages/kit/errors";
 
-/**
- * Reads and validates a snapshot written by `khazad stats --snapshot`.
- * Contract: a missing file, invalid JSON or a snapshot of another version is a UsageError naming the problem.
- */
 export function readSnapshotFile(path: string, cwd: string): StatsSnapshot {
 	const file = resolve(cwd, path);
 	const text = readText(file, path);

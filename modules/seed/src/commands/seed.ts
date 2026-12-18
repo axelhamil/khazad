@@ -11,10 +11,6 @@ import { buildSeedScript, SEED_GENERATOR_VERSION, type SnapshotTable } from "../
 const CURRENT = "current";
 const DEFAULT_SEED = "khazad";
 
-/**
- * `khazad seed --from-stats FILE|current`: the SQL that fills a database with data shaped like a statistics
- * snapshot. It only prints or writes the script; run it with `--setup` (rolled back) or any SQL client.
- */
 export const seedCommand: Command<Session> = {
 	name: "seed",
 	usage: "seed --from-stats <snapshot.json|current> [table...] [--scale N] [--seed S] [--with-mcv] [--out FILE]",
