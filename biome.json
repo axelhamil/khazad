@@ -12,6 +12,7 @@
 			"!**/bun.lock",
 			"!**/.turbo",
 			"!.superpowers",
+			"!fixtures/prisma-app/src/generated",
 			"!!.worktrees",
 			"!packages/contract/src/__TESTS__/sarif-schema-2.1.0.json"
 		]

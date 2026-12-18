@@ -8,7 +8,7 @@ Response within one week (best effort, solo maintainer); confirmed issues are fi
 
 ## Threat model
 
-khazad guards against accidents: SQL written in good faith, and the side effects of ORM code, run on a developer's own local database. It does not defend against adversarial input. A `--setup` file, a query or a Drizzle `--run` snippet is code you chose to run with your own credentials, and a `--run` snippet is arbitrary TypeScript.
+khazad guards against accidents: SQL written in good faith, and the side effects of ORM code, run on a developer's own local database. It does not defend against adversarial input. A `--setup` file, a query or a Drizzle or Prisma `--run` snippet is code you chose to run with your own credentials, and a `--run` snippet is arbitrary TypeScript.
 
 ### Guaranteed
 
@@ -23,6 +23,13 @@ khazad guards against accidents: SQL written in good faith, and the side effects
 - With the `bun-sql` driver (the default), khazad hands Drizzle a Bun.SQL connection whose parameterless `unsafe` (a `db.execute` without parameters) goes as one extended-protocol query, like the statements with parameters. The server therefore refuses a text with two commands even when the guard misread it.
 - With `node-postgres` or `postgres-js`, khazad does not wrap the driver client. A text the guard misreads goes in the driver's own protocol, and a commit it hides is only detected: the check after the snippet fails the run (exit 4) once the transaction has ended. What ran before it may be committed.
 - Code that bypasses `db` (`db.$client`, a connection of its own, `psql`) is not checked. Only a commit on khazad's connection is detected afterwards (exit 4).
+
+### Prisma `--run` snippets, exactly
+
+- khazad opens one `pg` connection with the repo's `pg`, starts its transaction on it, and hands the repo's own `@prisma/adapter-pg` a pool that can only reach that connection (asking it for another one fails the run). Without that adapter in the repo, or with a client that refuses a driver adapter (Prisma before 6.16), `--run` is refused (exit 2) before connecting.
+- Every statement the client sends goes through khazad's adapter, checked by the same guard before it leaves. `$transaction` becomes a savepoint (the client is told the transaction is phantom, so it sends no `BEGIN` or `COMMIT`), and accidental transaction control is refused (exit 2).
+- The `pg` client is not wrapped: a parameterless statement the guard misreads goes in the simple protocol, and a commit it hides is only detected: the check after the snippet fails the run (exit 4). What ran before it may be committed.
+- A `PrismaClient` the snippet builds itself (a repo module that creates its own client) has its own connection and is not checked. Hand the injected `prisma` to the repo code instead.
 
 ### Project config
 
@@ -45,7 +52,7 @@ khazad guards against accidents: SQL written in good faith, and the side effects
 ### Not guaranteed
 
 - Effects outside the transaction, which no rollback undoes. Explicit SQL can still cause them: `dblink_exec`, `COPY ... TO PROGRAM` or `COPY ... TO '<file>'`, replication slots (`pg_create_*_replication_slot`), `pg_terminate_backend` and `pg_cancel_backend`, `setval` and `nextval`, `pg_stat_reset*`, `lo_export`, `pg_reload_conf`. The same goes for planner counters refreshed by `ANALYZE` and `CREATE INDEX`.
-- Adversarial SQL or snippets built to slip past the guard. A Drizzle `--run` snippet is arbitrary TypeScript run with your credentials: see the section above for what is checked on that path.
+- Adversarial SQL or snippets built to slip past the guard. A Drizzle or Prisma `--run` snippet is arbitrary TypeScript run with your credentials: see the sections above for what is checked on those paths.
 
 ### In scope
 

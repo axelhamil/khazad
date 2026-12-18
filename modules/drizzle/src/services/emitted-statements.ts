@@ -1,9 +1,10 @@
+import type { CallSite } from "@packages/kit/call-sites";
 import type { CommandContext } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
+import { groupQueries } from "@packages/kit/query-groups";
 import type { Session } from "@packages/pg/connection";
 import type { QueryMeasurer } from "../application/ports/query-measurer.port.ts";
-import type { CallSite } from "../domain/call-site.ts";
-import { captureDrizzle, groupQueries } from "./drizzle-capture.ts";
+import { captureDrizzle } from "./drizzle-capture.ts";
 import { readDrizzleEnv } from "./drizzle-facts.ts";
 
 /**

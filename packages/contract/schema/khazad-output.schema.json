@@ -1266,6 +1266,290 @@
 				},
 				"command": {
 					"type": "string",
+					"const": "prisma"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"anyOf": [
+						{
+							"type": "object",
+							"properties": {
+								"prisma": {
+									"$ref": "#/$defs/PrismaInfo"
+								},
+								"captured": {
+									"type": "number"
+								},
+								"groups": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/QueryGroup"
+									}
+								},
+								"measurements": {
+									"type": "array",
+									"items": {
+										"anyOf": [
+											{
+												"type": "object",
+												"properties": {
+													"sql": {
+														"type": "string"
+													},
+													"explain": {
+														"$ref": "#/$defs/ExplainOutput"
+													}
+												},
+												"required": ["sql", "explain"],
+												"additionalProperties": false
+											},
+											{
+												"type": "object",
+												"properties": {
+													"sql": {
+														"type": "string"
+													},
+													"compare": {
+														"$ref": "#/$defs/CompareOutput"
+													}
+												},
+												"required": ["sql", "compare"],
+												"additionalProperties": false
+											},
+											{
+												"type": "object",
+												"properties": {
+													"sql": {
+														"type": "string"
+													},
+													"skipped": {
+														"type": "string"
+													}
+												},
+												"required": ["sql", "skipped"],
+												"additionalProperties": false
+											}
+										]
+									}
+								}
+							},
+							"required": ["prisma", "captured", "groups", "measurements"],
+							"additionalProperties": false
+						},
+						{
+							"type": "object",
+							"properties": {
+								"prisma": {
+									"$ref": "#/$defs/PrismaInfo"
+								},
+								"groups": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/QueryGroup"
+									}
+								}
+							},
+							"required": ["prisma", "groups"],
+							"additionalProperties": false
+						}
+					]
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "prisma"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "prisma-env"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"client": {
+							"$ref": "#/$defs/InstalledPackage"
+						},
+						"cli": {
+							"$ref": "#/$defs/InstalledPackage"
+						},
+						"adapter": {
+							"description": "@prisma/adapter-pg, which prisma --run needs",
+							"$ref": "#/$defs/InstalledPackage"
+						},
+						"pg": {
+							"$ref": "#/$defs/InstalledPackage"
+						},
+						"provider": {
+							"type": ["string", "null"]
+						},
+						"schema": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string"
+								},
+								"config": {
+									"type": ["string", "null"]
+								},
+								"files": {
+									"type": "number"
+								},
+								"models": {
+									"type": "number"
+								}
+							},
+							"required": ["path", "config", "files", "models"],
+							"additionalProperties": false
+						},
+						"generator": {
+							"type": "object",
+							"properties": {
+								"provider": {
+									"type": "string"
+								},
+								"output": {
+									"type": ["string", "null"]
+								},
+								"client": {
+									"type": "string"
+								}
+							},
+							"required": ["provider", "output", "client"],
+							"additionalProperties": false
+						},
+						"migrations": {
+							"type": "object",
+							"properties": {
+								"dir": {
+									"type": "string"
+								},
+								"count": {
+									"type": "number"
+								},
+								"latest": {
+									"type": "string"
+								}
+							},
+							"required": ["dir", "count"],
+							"additionalProperties": false
+						},
+						"run": {
+							"type": "object",
+							"properties": {
+								"supported": {
+									"type": "boolean"
+								},
+								"reason": {
+									"type": "string"
+								}
+							},
+							"required": ["supported", "reason"],
+							"additionalProperties": false
+						}
+					},
+					"required": ["client", "provider", "schema", "generator", "migrations", "run"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "prisma-env"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
 					"const": "investigate"
 				},
 				"connection": {
@@ -1922,11 +2206,15 @@
 								"drizzleLine": {
 									"type": ["string", "null"]
 								},
+								"prismaLine": {
+									"description": "the @@index line on the Prisma model, field names (not @map columns), with --prisma",
+									"type": "string"
+								},
 								"verdict": {
 									"$ref": "#/$defs/Verdict"
 								},
 								"renderError": {
-									"description": "why the repo's drizzle-kit could not render the winner: ddl is then the raw SQL",
+									"description": "why the repo's drizzle-kit (or prisma migrate diff with --prisma) could not render the winner: ddl is then the raw SQL",
 									"type": "string"
 								},
 								"rollout": {
@@ -5087,6 +5375,22 @@
 			},
 			"required": ["rules", "reason"],
 			"additionalProperties": false
+		},
+		"PrismaInfo": {
+			"type": "object",
+			"properties": {
+				"version": {
+					"type": "string"
+				},
+				"generator": {
+					"type": "string"
+				},
+				"mode": {
+					"type": "string",
+					"enum": ["record", "run"]
+				}
+			},
+			"required": ["version", "generator", "mode"]
 		},
 		"Spread": {
 			"type": "object",

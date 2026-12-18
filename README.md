@@ -78,7 +78,7 @@ Every candidate was created for real, measured, then rolled back. Nothing was le
 - **Real plans, real data shape.** Custom and generic plans, cold run apart from warm medians; `investigate` picks hot and cold parameters from `pg_stats` when you give none.
 - **Leaves no trace.** Each unit of work is `BEGIN ... ROLLBACK` on one reserved connection. Seeds, candidate indexes and `--write` queries all vanish.
 - **Local databases only.** Production, staging and cloud hosts are refused, with no override flag.
-- **Speaks your ORM.** khazad captures the SQL Drizzle really emits (N+1 loops included) and renders the winning index as a Drizzle `index()` line and your repo's own drizzle-kit migration.
+- **Speaks your ORM.** khazad captures the SQL Drizzle or Prisma really emits (N+1 loops included) and renders the winning index as a Drizzle `index()` line or a Prisma `@@index`, with your repo's own drizzle-kit or `prisma migrate diff` migration.
 - **The agent proposes, khazad disposes.** The LLM may suggest anything; only a measured `keep` verdict ships.
 
 ## Quick start
@@ -169,6 +169,8 @@ Measure on data shaped like production without copying it. `khazad stats --snaps
 | `khazad drizzle-ddl` | The migration SQL the repo's own drizzle-kit generates between two schema states |
 | `khazad migrations lint [dir]` | Lint drizzle-kit SQL migrations: lock, rewrite and full read of each change from a lock table traced on PostgreSQL 13 to 19, safer SQL for each finding, no database |
 | `khazad security --repo DIR` | Drizzle injection routes in the code (`sql.raw`, `sql.identifier` of a variable, `execute` of a built string, concatenated SQL) and drizzle-orm CVEs, each at its file:line, no database |
+| `khazad prisma` | The SQL a Prisma snippet sends through the repo's client, then explain or compare it |
+| `khazad prisma-env` | Prisma facts of a package: versions, schema, generator, adapter, migrations |
 | `khazad report <run.json>` | Render a saved `--json` run as a markdown report or a short PR comment (`--format pr-comment`), no database |
 | `khazad rules [rule_id]` | Every finding rule id with one line, or the fiche of one: why it is slow (or a risk), how to read it, the fix, version notes, threshold |
 | `khazad diff <from> <to>` | new, fixed, worsened and unchanged findings between two recorded runs (id, `last`, `baseline`); `--fail-on new` fails only on what the baseline does not hold, no database |
@@ -195,6 +197,23 @@ khazad advise-index --drizzle /tmp/orders.ts --repo ./packages/db   # winner as 
 ```
 
 With `--run`, each statement carries its call site, the `file:line` where its `db` chain starts, in the text, the findings and `--sarif`. To map `pg_stat_statements` rows back to the code, tag queries with Drizzle's `.comment({ caller: "orders.byUser" })` (opt-in, static values only, else the entries split): `khazad statements` shows the decoded tags.
+
+### Prisma
+
+Point `--repo` at the package with the Prisma schema and its generated client (Prisma 6.16+). The snippet gets the repo's own `PrismaClient`, built with a khazad driver adapter that sees every statement.
+
+```ts
+// /tmp/orders.ts
+export default async ({ prisma }) => prisma.order.findMany({ where: { userId: 7 } });
+```
+
+```sh
+khazad prisma /tmp/orders.ts --repo ./packages/db --sql-only        # the exact SQL and params, no database
+khazad prisma /tmp/orders.ts --repo ./packages/db --run             # the repo's @prisma/adapter-pg, N+1 grouped, rolled back
+khazad advise-index --prisma /tmp/orders.ts --repo ./packages/db    # winner as @@index([userId]) and prisma migrate diff SQL
+```
+
+`--run` needs `@prisma/adapter-pg` and `pg` in the repo: khazad hands the adapter the one connection it holds inside its transaction, `$transaction` becomes a savepoint, and without the adapter the run is refused.
 
 ### With an AI agent
 

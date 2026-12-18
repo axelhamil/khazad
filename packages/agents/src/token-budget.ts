@@ -3,7 +3,7 @@
  * ratchet: lower it when the prompt shrinks, raise it only with a reason in the commit, since
  * every session pays for the whole prompt and fiches are loaded on demand with `khazad rules`.
  */
-export const TOKEN_BUDGET = 6500;
+export const TOKEN_BUDGET = 6550;
 
 const CHARACTERS_PER_TOKEN = 4;
 

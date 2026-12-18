@@ -9,6 +9,9 @@ import { indexMeasurer } from "@modules/measure/index-measurer";
 import { createMeasureCommands } from "@modules/measure/measure.module";
 import { queryMeasurer } from "@modules/measure/query-measurer";
 import { createMigrationLintCommands } from "@modules/migration-lint/migration-lint.module";
+import { createPrismaCommands } from "@modules/prisma/prisma.module";
+import { capturePrismaStatements } from "@modules/prisma/services/emitted-statements";
+import { renderPrismaIndex } from "@modules/prisma/services/prisma-ddl";
 import { createReportCommands } from "@modules/report/report.module";
 import { createSecurityCommands } from "@modules/security/security.module";
 import { createSeedCommands } from "@modules/seed/seed.module";
@@ -31,6 +34,8 @@ const HELP_ORDER = [
 	"drizzle-env",
 	"drizzle-ddl",
 	"security",
+	"prisma",
+	"prisma-env",
 	"investigate",
 	"advise-index",
 	"verify",
@@ -56,8 +61,11 @@ const indexAdvisor: IndexAdvisorDeps = {
 		list: (session, tables) => session.transaction("read", (tx) => readIndexKeys(tx, tables)),
 		partitionRoots: (session, tables) => session.transaction("read", (tx) => readPartitionRoots(tx, tables)),
 	},
-	renderer: { render: renderIndexDdl },
-	emittedQueries,
+	renderers: { drizzle: { render: renderIndexDdl }, prisma: { render: renderPrismaIndex } },
+	emittedQueries: {
+		drizzle: emittedQueries,
+		prisma: { capture: (input) => capturePrismaStatements(queryMeasurer, input) },
+	},
 };
 
 /**
@@ -84,6 +92,7 @@ export const COMMANDS: Command<Session>[] = orderForHelp(
 		...createMeasureCommands({ emittedQueries }),
 		...createDrizzleCommands({ measurer: queryMeasurer }),
 		...createSecurityCommands({ packages: { resolve: installedPackage } }),
+		...createPrismaCommands({ measurer: queryMeasurer }),
 		...createIndexAdvisorCommands(indexAdvisor),
 		...createMigrationLintCommands(),
 		...createReportCommands(),

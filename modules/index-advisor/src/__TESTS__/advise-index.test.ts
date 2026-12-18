@@ -8,7 +8,7 @@ import { plainUi } from "@packages/tui/ui";
 import type { AdviceQuery, HypotheticalCost, Verdict } from "../application/ports/index-measurer.port.ts";
 import type { ExistingIndex } from "../domain/candidates.ts";
 import { indexDdl, indexName } from "../domain/index-ddl.ts";
-import { type AdviceDeps, adviseIndex } from "../services/index-advice.ts";
+import { type AdviceDeps, type AdviceInput, adviseIndex } from "../services/index-advice.ts";
 
 const TENANT_PLAN: JsonObject = {
 	Plan: {
@@ -98,8 +98,9 @@ function deps(scenario: Scenario) {
 	const render = mock(async () => {
 		if (scenario.renderFails) throw new Error("no pgTable for public.events in /s.ts");
 
-		return { ddl: "CREATE INDEX from drizzle-kit;", drizzleLine: "index(...)" };
+		return { ddl: "CREATE INDEX from drizzle-kit;", line: "index(...)" };
 	});
+	const renderPrisma = mock(async () => ({ ddl: "CREATE INDEX from prisma migrate diff;", line: "@@index([...])" }));
 	const dependencies: AdviceDeps = {
 		measurer: {
 			options: {},
@@ -116,15 +117,17 @@ function deps(scenario: Scenario) {
 			partitionRoots: async (_session: Session, tables: string[]) =>
 				(scenario.roots ?? []).filter(({ table }) => tables.includes(table)),
 		},
-		renderer: { render },
+		renderers: { drizzle: { render }, prisma: { render: renderPrisma } },
 	};
 
 	return { dependencies, withIndexes, render };
 }
 
-function input(overrides: { top?: number; drizzle?: { repo: string; schema: string[] } } = {}) {
-	return { query: QUERY, maxKeyColumns: 3, top: overrides.top ?? 3, drizzle: overrides.drizzle };
+function input(overrides: { top?: number; render?: AdviceInput["render"] } = {}) {
+	return { query: QUERY, maxKeyColumns: 3, top: overrides.top ?? 3, render: overrides.render };
 }
+
+const DRIZZLE_REPO: AdviceInput["render"] = { orm: "drizzle", repo: "/repo", schema: ["/s.ts"] };
 
 function triedDdls(calls: unknown[][]): unknown[] {
 	return calls.map((call) => (Array.isArray(call[2]) ? call[2][0] : undefined));
@@ -204,7 +207,7 @@ describe("advise-index use case", () => {
 	test("with a repo the winner's DDL and Drizzle line come from the renderer", async () => {
 		const { dependencies, render } = deps({ measured: { [TENANT]: { verdict: verdict("keep", -0.5), size: 1 } } });
 
-		const result = await adviseIndex(dependencies, SESSION, input({ drizzle: { repo: "/repo", schema: ["/s.ts"] } }));
+		const result = await adviseIndex(dependencies, SESSION, input({ render: DRIZZLE_REPO }));
 
 		expect(result.winner).toMatchObject({ ddl: "CREATE INDEX from drizzle-kit;", drizzleLine: "index(...)" });
 		expect(render).toHaveBeenCalledWith({
@@ -215,13 +218,29 @@ describe("advise-index use case", () => {
 		});
 	});
 
+	test("with --prisma the winner's line is the Prisma @@index line and the Drizzle line stays null", async () => {
+		const { dependencies } = deps({ measured: { [TENANT]: { verdict: verdict("keep", -0.5), size: 1 } } });
+
+		const result = await adviseIndex(
+			dependencies,
+			SESSION,
+			input({ render: { orm: "prisma", repo: "/repo", schema: [] } }),
+		);
+
+		expect(result.winner).toMatchObject({
+			ddl: "CREATE INDEX from prisma migrate diff;",
+			drizzleLine: null,
+			prismaLine: "@@index([...])",
+		});
+	});
+
 	test("a renderer failure keeps the measured winner with its raw DDL, a null Drizzle line and the reason", async () => {
 		const { dependencies } = deps({
 			measured: { [TENANT]: { verdict: verdict("keep", -0.5), size: 1 } },
 			renderFails: true,
 		});
 
-		const result = await adviseIndex(dependencies, SESSION, input({ drizzle: { repo: "/repo", schema: ["/s.ts"] } }));
+		const result = await adviseIndex(dependencies, SESSION, input({ render: DRIZZLE_REPO }));
 
 		expect(result.winner).toMatchObject({
 			ddl: TENANT,

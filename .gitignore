@@ -3,6 +3,7 @@
 
 # Build
 **/dist
+fixtures/prisma-app/src/generated/
 **/*.tsbuildinfo
 
 # Turbo

@@ -46,7 +46,7 @@ export const explainCommand: Command<Session> = {
 
 /**
  * Measures the custom plan (and the generic one with --generic) of a validated query, then renders it.
- * Shared with the drizzle command through the QueryMeasurer port. `location` (the `--file` line) is
+ * Shared with the ORM commands through the QueryMeasurer port. `location` (the `--file` line) is
  * stamped on every finding when known.
  */
 export async function explainQuery(

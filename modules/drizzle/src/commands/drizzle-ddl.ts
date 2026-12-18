@@ -2,13 +2,13 @@ import { resolve } from "node:path";
 import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
-
+import { importUserFile } from "@packages/kit/repo-modules";
 import { isObject, type JsonObject } from "@packages/kit/values";
 import type { Session } from "@packages/pg/connection";
 import type { Ui } from "@packages/tui/ui";
 import { generateStatements, type KitApi, loadKitApi, resolveCasing } from "../services/drizzle-ddl.ts";
 import { migratorTransaction, resolveDrizzleOrm } from "../services/drizzle-facts.ts";
-import { importUserFile, loadRepoOrm } from "../services/drizzle-runtime.ts";
+import { loadRepoOrm } from "../services/drizzle-runtime.ts";
 
 export const drizzleDdlCommand: Command<Session> = {
 	name: "drizzle-ddl",

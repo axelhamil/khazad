@@ -1,0 +1,40 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        Int      @id
+  email     String
+  name      String
+  createdAt DateTime @map("created_at") @db.Timestamptz
+  orders    Order[]
+
+  @@index([email], map: "users_email_idx")
+  @@map("users")
+}
+
+model Order {
+  id        Int      @id
+  userId    Int      @map("user_id")
+  status    String
+  total     Decimal  @db.Decimal(10, 2)
+  createdAt DateTime @map("created_at") @db.Timestamptz
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([status], map: "orders_status_idx")
+  @@map("orders")
+}
+
+model Event {
+  id        Int      @id
+  tenantId  Int      @map("tenant_id")
+  kind      String
+  createdAt DateTime @map("created_at") @db.Timestamptz
+
+  @@map("events")
+}

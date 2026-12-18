@@ -11,5 +11,5 @@ interface DdlRequest {
  * Contract: throws a KhazadError when the repo has no such table or column.
  */
 export interface DdlRenderer {
-	render(input: DdlRequest): Promise<{ ddl: string; drizzleLine: string | null }>;
+	render(input: DdlRequest): Promise<{ ddl: string; line: string | null }>;
 }

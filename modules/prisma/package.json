@@ -1,0 +1,25 @@
+{
+	"name": "@modules/prisma",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./prisma.module": "./src/prisma.module.ts",
+		"./services/emitted-statements": "./src/services/emitted-statements.ts",
+		"./services/prisma-ddl": "./src/services/prisma-ddl.ts"
+	},
+	"scripts": {
+		"type-check": "tsc --noEmit",
+		"test": "bun test --isolate"
+	},
+	"dependencies": {
+		"@packages/contract": "workspace:*",
+		"@packages/kit": "workspace:*",
+		"@packages/pg": "workspace:*"
+	},
+	"devDependencies": {
+		"@packages/typescript-config": "workspace:*",
+		"@types/bun": "^1.4.4",
+		"typescript": "^5"
+	}
+}
