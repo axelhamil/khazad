@@ -1,12 +1,16 @@
-khazad agents install --harness claude|codex|opencode [--dir D] [--commands-dir C] [--copy] [--force]
+khazad agents install --harness claude|codex|opencode [--dir D] [--commands-dir C] [--model M] [--copy] [--force] [--uninstall]
   alias of install
   --dir D           agents directory (default ~/.claude/agents, ~/.config/opencode/agents, ~/.codex/agents);
                     also the commands directory when --commands-dir is not given
   --commands-dir C  commands directory (default ~/.claude/commands, ~/.config/opencode/commands, and for Codex
                     skills in $HOME/.agents/skills): /khazad-audit, /khazad-pr, /khazad-security, /khazad-slow, /khazad-autopilot
                     ($khazad-audit... on Codex)
+  --model M         OpenCode only: provider/model[#variant] written in the agents, which are then copied; without it
+                    they run on the model of the session that calls them; pass it again on a reinstall
   --copy            copy the files instead of linking them to tools/agents/generated (default outside a checkout)
   --force           replace a file khazad did not write; without it such a file is skipped and reported
+  --uninstall       remove the files khazad installed there (links and generated copies, never yours), to switch
+                    to the Claude Code or OpenCode plugin
   no database: nothing is measured or opened
 
 Global options:
