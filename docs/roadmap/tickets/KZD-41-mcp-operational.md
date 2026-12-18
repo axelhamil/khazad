@@ -29,7 +29,7 @@ The server of KZD-14 starts from a checkout only, with five read only tools: nob
 - [x] The `install-smoke` job of CI drives the installed server with an MCP client.
 - [x] One real Claude Code session diagnoses a slow query with the tools alone.
 - [x] README, docs site, `SECURITY.md`, `CONTRIBUTING.md`, the pull request template and the `AGENTS.md` files updated.
-- [ ] `verify` on a statement that writes, with `--allow-writes`: waits for KZD-38, which teaches `khazad verify` to do it.
+- [x] `verify` on a statement that writes, with `--allow-writes` (KZD-38): refused by default, the database unchanged either way.
 
 ## Depends on
 

@@ -41,7 +41,7 @@ khazad guards against accidents: SQL written in good faith, and the side effects
 ### MCP server
 
 - `khazad mcp` exposes the measuring and review commands as tools over stdio ([the list](docs/mcp.md#tools)), each by running the khazad CLI as a child process: the same guard, the same `BEGIN READ ONLY ... ROLLBACK`, the same exit codes, with no second implementation to drift.
-- Assume the MCP client can be prompt injected: its tool arguments are untrusted text. No tool input names a database URL, a file, a setup, `--write`, `--analyze`, an `--out` path or an ORM snippet, and an unknown input is refused. The database is the one the CLI resolves (the server's `--url`, config, `DATABASE_URL`, `.env`) and it goes through the URL guard.
+- Assume the MCP client can be prompt injected: its tool arguments are untrusted text. No tool input names a database URL, a file, a setup, `--write`, `--analyze`, an `--out` path or an ORM snippet, and an unknown input is refused. The database is the one the CLI resolves (the server's `--url`, config, `DATABASE_URL`, `.env`) and it goes through the URL guard and the server check.
 - A directory given to a tool must be inside the project of the server (its git root, links resolved): `khazad security` runs the TypeScript installed there, so a client must not choose another tree.
 - A statement that writes is refused before it runs. Only the person who starts the server can allow it, with `--allow-writes`; it then runs in the same rolled back transaction, and the tools that take it are marked destructive. If the check misreads a write as a read, the read only transaction refuses it.
 - SQL goes to the CLI on stdin or in files only your user can read, deleted after the run, never on a command line other users could list.

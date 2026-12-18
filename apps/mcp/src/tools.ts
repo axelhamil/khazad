@@ -28,7 +28,7 @@ export interface ToolSpec {
 	description: string;
 	inputs: Readonly<Record<string, ToolInput>>;
 	builds?: boolean;
-	write?: "with --allow-writes" | { refused: string };
+	write?: "with --allow-writes";
 	oneOf?: readonly string[];
 }
 
@@ -180,10 +180,10 @@ export const TOOLS: readonly ToolSpec[] = [
 		title: "Verify a fix",
 		command: ["verify"],
 		description:
-			"Last check before you recommend a fix to a read query: same rows, no regression on hot, cold and largest tenant values, generic plan, write cost of the index. Recommend it only on keep.",
+			"Last check before you recommend a fix: same rows read, or changed to the same content by a write, no regression on hot, cold and largest tenant values, generic plan, write cost of the index. Recommend it only on keep.",
 		inputs: { sql, params: mappedParams, runs, candidateSql, indexes, tenantColumns },
 		builds: true,
-		write: { refused: "verify proves fixes of read queries only: measure a write with compare." },
+		write: "with --allow-writes",
 		oneOf: ["candidateSql", "indexes"],
 	},
 	{
