@@ -7,10 +7,11 @@ import { storedVerdict } from "@packages/contract/verifier";
 import { describeError, errorKind, KhazadError } from "@packages/kit/errors";
 import { statementFingerprint } from "@packages/kit/fingerprint";
 import type { Progress } from "@packages/tui/progress";
+import type { AgentCli } from "../application/ports/agent-cli.port.ts";
 import type { AgentHooks } from "../application/ports/agent-hooks.port.ts";
 import type { StageCommand } from "../application/ports/khazad-commands.port.ts";
 import type { ProjectState } from "../application/ports/project-state.port.ts";
-import { renderAutopilotReport } from "../domain/autopilot-report.ts";
+import { type AgentSummary, agentSummary, renderAutopilotReport } from "../domain/autopilot-report.ts";
 import { pickStatements } from "../domain/statement-pick.ts";
 import {
 	clearFailure,
@@ -18,11 +19,13 @@ import {
 	latestRun,
 	queryDir,
 	type RunDir,
+	readAgentCalls,
 	readEnvelopeFile,
 	writeFailure,
 	writeJson,
 	writeText,
 } from "../infrastructure/run-files.ts";
+import { analysisOf, type HookContext, verdictOf } from "./agent-answers.ts";
 import { type StageTally, stageTally } from "./stage-tally.ts";
 
 export type AutopilotResult = CommandResult<"autopilot">;
@@ -32,10 +35,14 @@ type QueryOutcome = AutopilotResult["queries"][number];
 /** Runs a khazad command and returns its `--json` result, bound to the autopilot's session. */
 type RunCommand = (name: StageCommand, args: string[]) => Promise<unknown>;
 
-/** What the pipeline calls: other khazad commands, the agents, the `.khazad/` ledger. */
+/**
+ * What the pipeline calls: other khazad commands, the agent files, the agent CLI it spawns at a hook when
+ * a file is missing (none: the engine waits for the file), the `.khazad/` ledger.
+ */
 export interface AutopilotPorts {
 	run: RunCommand;
 	agents: AgentHooks;
+	cli?: AgentCli;
 	state: Pick<ProjectState, "recordVerdict">;
 }
 
@@ -47,6 +54,7 @@ export interface AutopilotInput {
 	now: Date;
 	measure: MeasureArgs;
 	progress: Progress;
+	noAgentReason?: string;
 }
 
 /** The options the stages forward to the commands they run. */
@@ -61,6 +69,7 @@ interface QueryWork {
 	statement: string;
 	query: string;
 	dir: string;
+	progress: Progress;
 }
 
 interface Pipeline {
@@ -85,12 +94,15 @@ export async function runAutopilot(ports: AutopilotPorts, input: AutopilotInput)
 	const queries: QueryOutcome[] = [];
 
 	for (const [index, query] of statements.entries()) {
-		input.progress.step(`query ${index + 1}/${statements.length}`, { done: index, total: statements.length });
-		queries.push(await advanceQuery(pipeline, workOf(run, query)));
+		const label = `query ${index + 1}/${statements.length}`;
+
+		input.progress.step(label, { done: index, total: statements.length });
+		queries.push(await advanceQuery(pipeline, workOf(run, query, input.progress.within(label))));
 	}
 
 	const pending = pendingHooks(queries);
-	const report = pending.length === 0 ? await reportStage(pipeline, queries) : undefined;
+	const agent = agentOf(pipeline);
+	const report = pending.length === 0 ? await reportStage(pipeline, queries, agent) : undefined;
 
 	return {
 		run: run.manifest.id,
@@ -101,13 +113,35 @@ export async function runAutopilot(ports: AutopilotPorts, input: AutopilotInput)
 		queries,
 		pending,
 		...(report ? { report } : {}),
+		agent,
 	};
 }
 
-function workOf(run: RunDir, query: string): QueryWork {
+function workOf(run: RunDir, query: string, progress: Progress): QueryWork {
 	const statement = statementFingerprint(query);
 
-	return { statement, query, dir: queryDir(run, statement) };
+	return { statement, query, dir: queryDir(run, statement), progress };
+}
+
+function agentOf({ ports, input, run }: Pipeline): AgentSummary {
+	const { cli } = ports;
+	const who = cli
+		? { cli: cli.name, ...(cli.model ? { model: cli.model } : {}) }
+		: { cli: null, ...(input.noAgentReason ? { reason: input.noAgentReason } : {}) };
+
+	return agentSummary(who, readAgentCalls(run));
+}
+
+function hookContext({ ports, run, tally }: Pipeline, work: QueryWork): HookContext {
+	return {
+		files: ports.agents,
+		cli: ports.cli,
+		progress: work.progress,
+		run,
+		answered: (hook) => {
+			if (hook === "analysis") tally.ran("analysis");
+		},
+	};
 }
 
 async function statementsStage(pipeline: Pipeline): Promise<string[]> {
@@ -151,7 +185,7 @@ async function queryPipeline(
 	work: QueryWork,
 	current: { stage: AutopilotStage },
 ): Promise<QueryOutcome> {
-	const { ports, input } = pipeline;
+	const { input } = pipeline;
 	const dossier = await commandStage(
 		pipeline,
 		"investigate",
@@ -164,7 +198,7 @@ async function queryPipeline(
 
 	current.stage = "analysis";
 
-	const analysis = ports.agents.analysis(work);
+	const analysis = await analysisOf(hookContext(pipeline, work), work);
 
 	if (!analysis) return { ...base(work), status: "awaiting_analysis" };
 
@@ -175,7 +209,7 @@ async function queryPipeline(
 
 	current.stage = "verdict";
 
-	const verdict = storeVerdict(pipeline, work);
+	const verdict = await storeVerdict(pipeline, work);
 
 	return verdict ? { ...base(work), status: "verified", verdict } : { ...base(work), status: "awaiting_verdict" };
 }
@@ -265,7 +299,7 @@ function runsArgs(measure: MeasureArgs): string[] {
 	return measure.runs ? ["--runs", measure.runs] : [];
 }
 
-function storeVerdict(pipeline: Pipeline, work: QueryWork): QueryOutcome["verdict"] {
+async function storeVerdict(pipeline: Pipeline, work: QueryWork): Promise<QueryOutcome["verdict"]> {
 	const file = stageFile(work, "verifiedRun");
 	const stored = readEnvelopeFile(file);
 
@@ -275,7 +309,7 @@ function storeVerdict(pipeline: Pipeline, work: QueryWork): QueryOutcome["verdic
 		return storedVerdict(outputSchemas.verify.parse(stored.result).verified);
 	}
 
-	const verified = pipeline.ports.agents.verdict(work);
+	const verified = await verdictOf(hookContext(pipeline, work), work);
 
 	if (!verified) return undefined;
 
@@ -302,7 +336,7 @@ function pendingHooks(queries: readonly QueryOutcome[]): AutopilotResult["pendin
 	});
 }
 
-async function reportStage(pipeline: Pipeline, queries: readonly QueryOutcome[]): Promise<string> {
+async function reportStage(pipeline: Pipeline, queries: readonly QueryOutcome[], agent: AgentSummary): Promise<string> {
 	const { run, tally } = pipeline;
 	const file = join(run.dir, AUTOPILOT_FILES.report);
 
@@ -314,7 +348,7 @@ async function reportStage(pipeline: Pipeline, queries: readonly QueryOutcome[])
 
 	const documents = await queryDocuments(pipeline, queries);
 
-	writeText(file, renderAutopilotReport({ run: run.manifest.id, top: run.manifest.top, queries, documents }));
+	writeText(file, renderAutopilotReport({ run: run.manifest.id, top: run.manifest.top, queries, documents, agent }));
 	tally.ran("report");
 
 	return file;

@@ -27,6 +27,7 @@ import type { Session } from "@packages/pg/connection";
 import { initCommand } from "./commands/init.ts";
 import { agentsInstallCommand, installCommand } from "./commands/install.ts";
 import { rulesCommand } from "./commands/rules.ts";
+import { KHAZAD_ARGV } from "./package-root.ts";
 import { runSubcommand } from "./subcommand.ts";
 
 const HELP_ORDER = [
@@ -83,6 +84,7 @@ const autopilot: AutopilotDeps = {
 			recordRun(dir, { command: "autopilot", findings: [], statements: [statement], verdicts: [verdict] });
 		},
 	},
+	host: { env: process.env, khazad: KHAZAD_ARGV },
 };
 
 function commandNamed(name: string): Command<Session> {

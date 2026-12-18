@@ -44,6 +44,12 @@ khazad guards against accidents: SQL written in good faith, and the side effects
 - What stays unguaranteed is the same as for the CLI: effects outside the transaction that explicit SQL can still cause (`dblink_exec`, `setval`, `pg_terminate_backend`, `pg_stat_reset`, see below). A client can send such a query: run the server only against a database where that does not matter, and only for clients you trust with the credentials of the resolved URL.
 - No HTTP transport: the server is a local process of the client.
 
+### Autopilot and the agent CLI it spawns
+
+- At a hook with no agent file, `khazad autopilot` spawns `claude` or `opencode` headless with the installed `sql-optimizer` or `sql-verifier`. The agent's only shell command is `khazad`, it has no tool that writes or edits a file, no web tool and no MCP server. Claude Code loads no settings file (your allow rules would widen its shell): the agents come inline from your installed files. OpenCode runs `--standalone` with those permissions passed in `OPENCODE_CONFIG_CONTENT`.
+- The agent writes nothing: khazad validates its JSON answer against the schema and writes `analysis.json` or `verdict.json` itself, in the run directory. Its `khazad` is a shim in `<state dir>/agent/`, first on its PATH, that runs this khazad with your `--url` forced, so every measure it takes goes through the same guard and rollback. The stored verdict is still the verifier's, and `verify` still measures every proposal.
+- Not guaranteed: the agent reads files in the working directory (Claude Code confines its file tools there and to the state directory, OpenCode does not), and it runs with your agent CLI's credentials. An agent CLI that ignores its own permission flags is outside khazad's control. Codex is not driven: its sandbox refuses the database socket, and `codex exec` cannot select an installed agent.
+
 ### Statistics snapshots and seeds
 
 - `khazad stats --snapshot` reads `pg_class` and `pg_stats` only: numbers (row estimate, null fraction, n_distinct, correlation, frequencies) and foreign keys, never a table row. The most common values are row content and may be personal data, so they are left out unless you pass `--with-mcv`; the file then says `withMcv: true`. Review a snapshot before you commit or share it.

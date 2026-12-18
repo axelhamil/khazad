@@ -1,3 +1,4 @@
+import type { AgentUsage } from "@packages/agents/headless";
 import { isObject } from "@packages/kit/values";
 
 /** A fix the labeled set accepts for a query: an index on `table` whose first key column is `leadingColumn`. */
@@ -22,16 +23,6 @@ export interface AgentEvalQuery {
 	verifier: (typeof VERIFIER)[number];
 	expected: (typeof EXPECTED)[number];
 	correct: (typeof CORRECT)[number];
-}
-
-/** Tokens and cost of the whole agent run, as the harness reported them (sub agents included). */
-export interface AgentUsage {
-	inputTokens: number;
-	outputTokens: number;
-	cacheReadTokens: number;
-	cacheWriteTokens: number;
-	costUsd: number;
-	durationMs: number;
 }
 
 /**

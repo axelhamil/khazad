@@ -1,8 +1,19 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import {
+	type AgentCall,
 	AUTOPILOT_DIR,
 	AUTOPILOT_FILES,
+	parseAgentCall,
 	parseRunManifest,
 	type RunManifest,
 	type StageFailure,
@@ -60,6 +71,24 @@ export function writeFailure(dir: string, failure: StageFailure): void {
 
 export function clearFailure(dir: string): void {
 	rmSync(join(dir, AUTOPILOT_FILES.failure), { force: true });
+}
+
+export function appendAgentCall(run: RunDir, call: AgentCall): void {
+	appendFileSync(join(run.dir, AUTOPILOT_FILES.agentCalls), `${JSON.stringify(call)}\n`);
+}
+
+export function readAgentCalls(run: RunDir): AgentCall[] {
+	const path = join(run.dir, AUTOPILOT_FILES.agentCalls);
+
+	if (!existsSync(path)) return [];
+
+	return readFileSync(path, "utf8")
+		.split("\n")
+		.flatMap((line) => {
+			const parsed = line === "" ? undefined : parseAgentCall(line);
+
+			return parsed?.ok ? [parsed.value] : [];
+		});
 }
 
 export function writeJson(path: string, value: unknown): void {

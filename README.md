@@ -329,22 +329,38 @@ claude mcp add khazad -- bun /path/to/khazad/apps/mcp/src/main.ts    # or: codex
 
 **Problem.** A real app, [nextjs/saas-starter](https://github.com/nextjs/saas-starter), seeded at mid size SaaS scale: its 5 costliest statements are team and activity lookups that read the whole table. Which index fixes each one, and does it hold on the parameters nobody tried?
 
-**khazad.** `khazad autopilot` runs a fixed pipeline on the top statements and stops where judgment is needed:
+**khazad.** `khazad autopilot` runs a fixed pipeline on the top statements and hands each judgment to an agent:
 
 1. **statements**: the top reads of `pg_stat_statements`
 2. **investigate**: one dossier per statement, hot and cold parameters from `pg_stats`
 3. **advise-index**: the measured index candidates, on the hot and the cold parameters
-4. **propose**: an agent (or you) writes `analysis.json`: indexes, a rewrite or `no_fix`
+4. **propose**: `sql-optimizer` answers `analysis.json`: indexes, a rewrite or `no_fix`
 5. **verify**: khazad runs `verify` on the proposal
-6. **verdict**: the read only `sql-verifier` writes `verdict.json`, then khazad writes `report.md`
+6. **verdict**: the read only `sql-verifier` answers `verdict.json`, then khazad writes `report.md`
 
 Every step lands under `.khazad/autopilot/<run>/`, so `khazad autopilot --resume` continues after each hook, skips what is done and retries what failed. khazad never applies a fix.
+
+**One command.** With `claude` (or `opencode`) on your PATH and the agents installed (`khazad install --harness claude`), `khazad autopilot` asks the agent itself at each hook: it spawns the CLI headless with the installed agent, `khazad` as its only shell command and no tool that writes a file, validates the JSON answer, writes the file and goes on to the report. The progress line shows the query, the hook, the agent and the seconds it has been thinking; the tokens and cost the CLI reported land in `report.md`. A real run on the seeded `users` table, 105 s of agent time in all:
+
+```text
+$ khazad autopilot --top 3 --agent claude --model sonnet
+agent: claude sonnet, 5 calls, $0.52
+
+## Queries
+statement            outcome
+s1:4d31e5bf83d74f92  verified: downgraded
+s1:2491e8854759eecd  verified: confirmed
+s1:37f2c3bf8d616a02  no fix: Unfiltered exact count(*) on users (200000 rows) ...
+report: .khazad/autopilot/2026-12-18T20-54-51-759Z/report.md
+```
+
+`--agent auto` (the default) takes `claude`, else `opencode`; `--agent none`, no agent CLI on PATH, or a run from inside a Claude Code, Codex or OpenCode session stops at the first missing file and names the ways on. Codex is not driven headless: `codex exec` cannot pick an installed agent and its sandbox refuses the database socket, so on Codex use the `$khazad-autopilot` skill.
 
 https://github.com/user-attachments/assets/cb7cfa1d-13e9-4574-94bb-3405a478447c
 
 <sub>Video not playing? The <a href="docs/assets/autopilot-cli.png">final frame</a> or the <a href="https://axelhamil.github.io/khazad/demos.html#autopilot-in-the-terminal">demos page</a>.</sub>
 
-**In your agent.** `/khazad-autopilot 5` hands each dossier to `sql-optimizer`, writes its proposal, resumes, hands each `verify.json` to `sql-verifier`, writes its verdict unchanged and resumes to the report. The agent eval runs exactly that on saas-starter (`pnpm eval:agent --model claude-sonnet-5-5 --top 5`); last run, Claude Code with Sonnet:
+**In your agent.** `/khazad-autopilot 5` runs `khazad autopilot --agent none`, hands each dossier to `sql-optimizer`, writes its proposal, resumes, hands each `verify.json` to `sql-verifier`, writes its verdict unchanged and resumes to the report. The agent eval runs exactly that on saas-starter (`pnpm eval:agent --model claude-sonnet-5-5 --top 5`); last run, Claude Code with Sonnet:
 
 | Query | Proposal | `verify` | `sql-verifier` | Label |
 | --- | --- | --- | --- | --- |
@@ -384,7 +400,7 @@ On Codex the same loop is the `$khazad-autopilot` skill; on OpenCode, the `/khaz
 | `verify` | A proposed fix checked on hot, cold and largest tenant values |
 | `investigate` | One deterministic dossier on a query before any change |
 | `advise-index` | Candidate indexes screened by HypoPG, measured for real on each param set, one winner |
-| `autopilot` | Resumable pipeline from the top statements to a verified report |
+| `autopilot` | Resumable pipeline from the top statements to a verified report, asking Claude Code or OpenCode at each hook |
 | `audit` | Index and table health; `--security` adds the catalog posture |
 | `statements` | Top of `pg_stat_statements` with the age of its counters, khazad's own statements left out |
 | `drizzle` | The SQL a Drizzle snippet sends, explained or compared; N+1 by scale |
@@ -442,7 +458,7 @@ The one false alarm left is `tenant_predicate_missing` on the sign up invitation
 | [known limitations](docs/known-limitations.md) | the gaps khazad knows about, with their reason |
 | [GitHub Action](docs/github-action.md) | inputs, SARIF, the PR comment, fork limits |
 | [real app eval](docs/eval/real-app.md) | misses, false alarms and agent precision on a real open source Drizzle app |
-| [roadmap](docs/roadmap/ROADMAP.md) | every ticket is done; the gaps the real app eval found are in the known limitations or closed by KZD-34 |
+| [roadmap](docs/roadmap/ROADMAP.md) | every ticket is done, the last one KZD-36 (autopilot drives the agent CLI); the gaps the real app eval found are in the known limitations or closed by KZD-34 |
 | [research](docs/research/report.md) | why khazad exists and how it compares with other tools |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | setup, the checks, adding a rule or a planted defect |
 

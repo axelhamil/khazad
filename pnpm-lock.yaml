@@ -294,6 +294,9 @@ importers:
 
   bench:
     dependencies:
+      '@packages/agents':
+        specifier: workspace:*
+        version: link:../packages/agents
       '@packages/contract':
         specifier: workspace:*
         version: link:../packages/contract
@@ -338,6 +341,9 @@ importers:
 
   modules/autopilot:
     dependencies:
+      '@packages/agents':
+        specifier: workspace:*
+        version: link:../../packages/agents
       '@packages/contract':
         specifier: workspace:*
         version: link:../../packages/contract
