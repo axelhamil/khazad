@@ -8,9 +8,10 @@ import {
 	stringOption,
 } from "@packages/kit/command";
 import { describeError, UsageError } from "@packages/kit/errors";
-import { section, table, truncate } from "@packages/kit/format";
+import { truncate } from "@packages/kit/format";
 import type { Session } from "@packages/pg/connection";
 import { assertMeasurableQuery, type MeasuredQuery } from "@packages/pg/guard";
+import type { Ui } from "@packages/tui/ui";
 import type { QueryMeasurer } from "../application/ports/query-measurer.port.ts";
 import type { CallSite } from "../domain/call-site.ts";
 import { type Captured, captureDrizzle, groupQueries, type QueryGroup } from "../services/drizzle-capture.ts";
@@ -58,7 +59,7 @@ export function createDrizzleCommand(measurer: QueryMeasurer): Command<Session> 
 
 			const { repo, captured } = await captureDrizzle(measurer, context, snippetPath, repoDir);
 
-			if (flagOption(context.values, "sql-only")) return emittedOnly(repo, captured);
+			if (flagOption(context.values, "sql-only")) return emittedOnly(repo, captured, context.ui);
 
 			return measureCaptured(measurer, context, repo, captured);
 		},
@@ -71,7 +72,8 @@ async function measureCaptured(
 	repo: RepoDrizzle,
 	captured: Captured,
 ) {
-	const header = headerText(repo, captured);
+	const { ui } = context;
+	const header = headerText(repo, captured, ui);
 
 	if (captured.before && captured.after)
 		return compareCaptured(measurer, context, header, captured.before, captured.after);
@@ -81,7 +83,8 @@ async function measureCaptured(
 	const json: MeasuredStatement[] = [];
 	const findings: CommandFinding[] = [];
 
-	if (captured.mode === "run") reports.push(section("Captured queries", capturedText(captured.queries.length, groups)));
+	if (captured.mode === "run")
+		reports.push(ui.section("Captured queries", capturedText(captured.queries.length, groups, ui)));
 
 	for (const group of groups) {
 		const report = await measureGroup(measurer, context, group);
@@ -111,22 +114,22 @@ function groupJson(group: QueryGroup) {
 	return { sql: group.sql, count: group.count, params: group.first.params, location: group.first.location };
 }
 
-function headerText(repo: RepoDrizzle, captured: Captured): string {
+function headerText(repo: RepoDrizzle, captured: Captured, ui: Ui): string {
 	const rcNote = repo.version.startsWith("1.")
-		? "\nwarning: drizzle-orm 1.x: .toSQL() may drop casts, prefer --run (logger) for the exact SQL"
+		? `\n${ui.tone("warning: drizzle-orm 1.x: .toSQL() may drop casts, prefer --run (logger) for the exact SQL", "warn")}`
 		: "";
 
 	return `drizzle-orm ${repo.version} (${repo.driver}), ${captured.mode} mode${rcNote}`;
 }
 
-function capturedText(total: number, groups: QueryGroup[]): string {
+function capturedText(total: number, groups: QueryGroup[], ui: Ui): string {
 	const repeated = groups.filter((group) => group.count > 1);
 	const warning =
 		repeated.length > 0
-			? `\nN+1 suspect: ${repeated.map((group) => `${group.count}x "${truncate(group.sql, 60)}"`).join("; ")}`
+			? `\n${ui.tone("N+1 suspect", "bad")}: ${repeated.map((group) => `${group.count}x "${truncate(group.sql, 60)}"`).join("; ")}`
 			: "";
 
-	return `${total} queries, ${groups.length} distinct${warning}\n${table(
+	return `${total} queries, ${groups.length} distinct${warning}\n${ui.table(
 		["#", "count", "call site", "sql"],
 		groups.map((group, index) => [
 			String(index + 1),
@@ -146,9 +149,10 @@ async function measureGroup(
 	context: CommandContext<Session>,
 	group: QueryGroup,
 ): Promise<{ text: string; json: MeasuredStatement; findings?: readonly CommandFinding[] }> {
+	const { ui } = context;
 	const location = group.first.location;
-	const site = location ? `\ncall site: ${siteText(location)}` : "";
-	const emitted = `emitted SQL: ${group.first.sql}\nparams: ${JSON.stringify(group.first.params)}${site}`;
+	const site = location ? `\n${ui.field("call site", siteText(location))}` : "";
+	const emitted = `${ui.field("emitted SQL", group.first.sql)}\n${ui.field("params", JSON.stringify(group.first.params))}${site}`;
 	let query: MeasuredQuery;
 
 	try {
@@ -157,7 +161,7 @@ async function measureGroup(
 		const reason = describeError(error);
 
 		return {
-			text: section("Skipped", `${emitted}\n${reason}`),
+			text: ui.section("Skipped", `${emitted}\n${reason}`),
 			json: { sql: group.first.sql, skipped: reason } satisfies MeasuredStatement,
 		};
 	}
@@ -178,7 +182,7 @@ async function measureGroup(
 		);
 
 		return {
-			text: `${section("Statement", emitted)}\n${result.text}`,
+			text: `${ui.section("Statement", emitted)}\n${result.text}`,
 			json: { sql: group.first.sql, compare: result.json } satisfies MeasuredStatement,
 			findings: result.findings,
 		};
@@ -187,7 +191,7 @@ async function measureGroup(
 	const output = await measurer.explain(context, query, group.first.params, location);
 
 	return {
-		text: `${section("Statement", emitted)}\n${output.text}`,
+		text: `${ui.section("Statement", emitted)}\n${output.text}`,
 		json: { sql: group.first.sql, explain: output.json } satisfies MeasuredStatement,
 		findings: output.findings,
 	};
@@ -203,7 +207,13 @@ async function compareCaptured(
 	const write = flagOption(context.values, "write");
 	const beforeQuery = assertMeasurableQuery(before.sql, "drizzle before", write);
 	const afterQuery = assertMeasurableQuery(after.sql, "drizzle after", write);
-	const emitted = `before SQL: ${before.sql}\nbefore params: ${JSON.stringify(before.params)}\nafter SQL: ${after.sql}\nafter params: ${JSON.stringify(after.params)}`;
+	const { ui } = context;
+	const emitted = [
+		ui.field("before SQL", before.sql),
+		ui.field("before params", JSON.stringify(before.params)),
+		ui.field("after SQL", after.sql),
+		ui.field("after params", JSON.stringify(after.params)),
+	].join("\n");
 	const result = await measurer.compare(context, beforeQuery, before.params, {
 		query: afterQuery,
 		params: after.params,
@@ -212,13 +222,13 @@ async function compareCaptured(
 	});
 
 	return {
-		text: `${header}\n${section("Statements", emitted)}\n${result.text}`,
+		text: `${header}\n${ui.section("Statements", emitted)}\n${result.text}`,
 		json: result.json satisfies CommandResult<"drizzle">,
 		findings: result.findings,
 	};
 }
 
-function emittedOnly(repo: RepoDrizzle, captured: Captured) {
+function emittedOnly(repo: RepoDrizzle, captured: Captured, ui: Ui) {
 	const queries = captured.before && captured.after ? [captured.before, captured.after] : captured.queries;
 	const groups = groupQueries(queries);
 	const statements = groups.map(
@@ -227,7 +237,7 @@ function emittedOnly(repo: RepoDrizzle, captured: Captured) {
 	);
 
 	return {
-		text: `${headerText(repo, captured)}\n${section("Emitted SQL", statements.join("\n"))}`,
+		text: `${headerText(repo, captured, ui)}\n${ui.section("Emitted SQL", statements.join("\n"))}`,
 		json: {
 			drizzle: { version: repo.version, driver: repo.driver, mode: captured.mode },
 			groups: groups.map(groupJson),

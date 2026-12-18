@@ -4,11 +4,12 @@ import { outputSchemas } from "@packages/contract/outputs";
 import { STATS_SNAPSHOT_VERSION, StatsSnapshotSchema } from "@packages/contract/stats-snapshot";
 import { type Command, type CommandContext, csvOption, flagOption, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
-import { bytes, int, section, table, truncate } from "@packages/kit/format";
+import { bytes, int, truncate } from "@packages/kit/format";
 import { type JsonObject, num, numList, optNum, str, strList } from "@packages/kit/values";
 import type { TableIndex } from "@packages/pg/catalog";
 import type { Session } from "@packages/pg/connection";
 import { readStatsSnapshot } from "@packages/pg/stats-snapshot";
+import type { Ui } from "@packages/tui/ui";
 import { readTableStats, type TableStats } from "../infrastructure/table-stats.ts";
 
 const VALUE_WIDTH = 24;
@@ -42,7 +43,7 @@ export const statsCommand: Command<Session> = {
 		const columns = csvOption(context.values, "columns");
 		const stats = await (await context.connect()).transaction("read", (tx) => readTableStats(tx, tableName, columns));
 
-		return { text: statsText(stats), json: outputSchemas.stats.parse(statsJson(stats)) };
+		return { text: statsText(stats, context.ui), json: outputSchemas.stats.parse(statsJson(stats)) };
 	},
 };
 
@@ -79,25 +80,25 @@ function statsJson(stats: TableStats) {
 	};
 }
 
-function statsText(stats: TableStats): string {
+function statsText(stats: TableStats, ui: Ui): string {
 	const header = `${stats.table}: ${int(num(stats.rows, "reltuples"))} rows (reltuples), ${int(num(stats.rows, "pages"))} pages, ${bytes(num(stats.rows, "total_bytes"))} total`;
 	const noStats =
 		stats.columns.length === 0
 			? "no pg_stats rows: run ANALYZE (or --analyze in explain) first"
-			: columnsText(stats.columns);
+			: columnsText(stats.columns, ui);
 
 	return [
 		header,
-		section("Indexes", indexesText(stats.indexes)),
-		section("Columns (pg_stats)", noStats),
-		section("Extended statistics", stats.extended.map((row) => `- ${str(row, "definition")}`).join("\n") || "none"),
+		ui.section("Indexes", indexesText(stats.indexes, ui)),
+		ui.section("Columns (pg_stats)", noStats),
+		ui.section("Extended statistics", stats.extended.map((row) => `- ${str(row, "definition")}`).join("\n") || "none"),
 	].join("\n");
 }
 
-function indexesText(indexes: TableIndex[]): string {
+function indexesText(indexes: TableIndex[], ui: Ui): string {
 	if (indexes.length === 0) return "none";
 
-	return table(
+	return ui.table(
 		["index", "size", "idx_scan", "valid", "unique", "partial", "definition"],
 		indexes.map((index) => [
 			index.name,
@@ -111,8 +112,8 @@ function indexesText(indexes: TableIndex[]): string {
 	);
 }
 
-function columnsText(columns: JsonObject[]): string {
-	return table(
+function columnsText(columns: JsonObject[], ui: Ui): string {
+	return ui.table(
 		["column", "null_frac", "n_distinct", "correlation", "avg_width", "most common values (freq)"],
 		columns.map((row) => [
 			str(row, "column_name"),

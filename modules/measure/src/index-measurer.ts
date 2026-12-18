@@ -84,5 +84,5 @@ export const indexMeasurer: IndexMeasurerService = {
 };
 
 function inputOf(input: IndexMeasureRequest): MeasureInput {
-	return measureInput(input.context.values, input.context.cwd, input.query, input.params, "custom");
+	return measureInput(input.context, input.query, input.params, "custom");
 }

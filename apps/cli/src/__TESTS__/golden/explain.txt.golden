@@ -1,0 +1,39 @@
+db: postgres://postgres:***@127.0.0.1:PORT/khazad_test (from --url) · PostgreSQL V
+query: SELECT id, created_at FROM events WHERE tenant_id = 8 ORDER BY created_at DESC LIMIT 20
+params: []
+
+## Custom plan (real parameter values), EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SERIALIZE, MEMORY)
+metric  cold (run 1)  median runs 2..3
+execution T
+planning T
+shared hit  1,112  1,112
+shared read T
+shared dirtied  0  0
+shared written  0  0
+temp read  0  0
+temp written  0  0
+jit T
+serialize T
+rows  20  20
+
+## Findings (1)
+- seq_scan_selective_filter: Seq Scan on events [0.0.0] at ../apps/cli/src/__TESTS__/golden/events-tenant.sql:1 pages=1112 rows_per_loop=200 removed_per_loop=29800 filtered_pct=T=T
+  seq scan reads 1112 pages to keep D of rows: an index on the filter columns ((tenant_id = 8)) should serve it
+
+## Plan
+Limit  (cost=1492.32..1492.37 rows=20 width=12) (actual time=T rows=20.00 loops=1)
+  Buffers: shared hit=1112
+  ->  Sort  (cost=1492.32..1492.82 rows=200 width=12) (actual time=T rows=20.00 loops=1)
+  Sort Key: created_at DESC
+  Sort Method: top-N heapsort  Memory: M
+  Buffers: shared hit=1112
+  ->  Seq Scan on events  (cost=0.00..1487.00 rows=200 width=12) (actual time=T rows=200.00 loops=1)
+  Filter: (tenant_id = 8)
+  Rows Removed by Filter: 29800
+  Buffers: shared hit=1112
+Settings: max_parallel_workers_per_gather = '0', plan_cache_mode = 'force_custom_plan'
+Planning:
+  Memory: used=1kB  allocated=8kB
+Planning Time=T
+Serialization: time=T  output=1kB  format=text
+Execution Time=T

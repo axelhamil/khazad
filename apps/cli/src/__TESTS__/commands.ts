@@ -10,6 +10,7 @@ function commandNamed(name: string): Command<Session> {
 	return command;
 }
 
+export const adviseIndexCommand = commandNamed("advise-index");
 export const agentsCommand = commandNamed("agents");
 export const auditCommand = commandNamed("audit");
 export const compareCommand = commandNamed("compare");

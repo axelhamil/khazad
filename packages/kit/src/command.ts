@@ -1,4 +1,6 @@
 import type { ParseArgsConfig } from "node:util";
+import type { Progress } from "@packages/tui/progress";
+import type { Ui } from "@packages/tui/ui";
 import { KhazadError } from "./errors.ts";
 
 /** Options of a command, in the shape `node:util` parseArgs expects. */
@@ -8,7 +10,9 @@ export type OptionSpec = NonNullable<ParseArgsConfig["options"]>;
 export type OptionValues = Record<string, string | boolean | (string | boolean)[] | undefined>;
 
 /**
- * What a command receives: parsed options, positionals, the working directory and a lazy connection.
+ * What a command receives: parsed options, positionals, the working directory, a lazy connection, the
+ * `Ui` its human text is built with (plain unless stdout is a color terminal) and the `Progress` its long
+ * steps report to (silent unless stderr animates).
  * `TSession` is the session type of the database package, kept generic so this kit depends on no driver.
  */
 export interface CommandContext<TSession> {
@@ -16,6 +20,8 @@ export interface CommandContext<TSession> {
 	values: OptionValues;
 	positionals: string[];
 	cwd: string;
+	ui: Ui;
+	progress: Progress;
 }
 
 /**

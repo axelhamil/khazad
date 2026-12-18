@@ -9,6 +9,8 @@ import { openSession } from "@packages/pg/connection";
 import { assertMeasurableQuery } from "@packages/pg/guard";
 import { commitSql, FIXTURES } from "@packages/test/helpers";
 import { type HypopgServer, startHypopgContainer } from "@packages/test/hypopg-server";
+import { silentProgress } from "@packages/tui/progress";
+import { plainUi } from "@packages/tui/ui";
 import { SQL } from "bun";
 
 const TIMEOUT = 120_000;
@@ -338,7 +340,14 @@ describe("index measurer and catalog on the reserved connection", () => {
 					tx.rows("SELECT * FROM hypopg_create_index('CREATE INDEX ON events (tenant_id)')"),
 				);
 
-				const context = { connect: async () => session, values: { runs: "5" }, positionals: [], cwd: FIXTURES };
+				const context = {
+					connect: async () => session,
+					values: { runs: "5" },
+					positionals: [],
+					cwd: FIXTURES,
+					ui: plainUi,
+					progress: silentProgress,
+				};
 				const query = assertMeasurableQuery(TENANT_QUERY, "test", false);
 
 				const screen = () =>

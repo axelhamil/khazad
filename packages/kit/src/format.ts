@@ -1,25 +1,3 @@
-/**
- * Aligned plain-text table, no colors, designed to be read by a model or a terminal.
- * Contract: every row is padded to the header width; numbers should be preformatted strings.
- */
-export function table(header: string[], rows: string[][]): string {
-	const widths = header.map((title, column) =>
-		Math.max(title.length, ...rows.map((row) => (row[column] ?? "").length)),
-	);
-	const line = (cells: string[]) =>
-		cells
-			.map((cell, column) => cell.padEnd(widths[column] ?? 0))
-			.join("  ")
-			.trimEnd();
-
-	return [line(header), ...rows.map(line)].join("\n");
-}
-
-/** Section title followed by its body, separated from the previous section by a blank line. */
-export function section(title: string, body: string): string {
-	return `\n## ${title}\n${body}`;
-}
-
 /** Milliseconds with a precision that stays readable from 0.01 ms to minutes. */
 export function ms(value: number | undefined): string {
 	if (value === undefined) return "-";

@@ -60,7 +60,7 @@ Phases P0 (done) then waves 1 to 5. 32 tickets in `tickets/`, each gets its own 
 | KZD-29 | [Migration security lint](tickets/KZD-29-migration-security-lint.md) | E8 | S | KZD-04, KZD-15, KZD-27 | 3 | todo |
 | KZD-30 | [khazad security: one entry point, /khazad-security and the agent's security pass](tickets/KZD-30-security-entry-point.md) | E3 | M | KZD-05, KZD-06, KZD-09, KZD-18, KZD-21, KZD-27, KZD-28, KZD-29 | 4 | todo |
 | KZD-31 | [Prisma: emitted SQL, schema DDL and @@index fixes](tickets/KZD-31-prisma.md) | E8 | L | none | 2 | todo |
-| KZD-32 | [Terminal UI: a modern, animated human output](tickets/KZD-32-terminal-ui.md) | E5 | L | KZD-09 | 2 | todo |
+| KZD-32 | [Terminal UI: a modern, animated human output](tickets/KZD-32-terminal-ui.md) | E5 | L | KZD-09 | 2 | done |
 
 Epics: E1 Project config and state, E2 Knowledge, E3 Workflows, E4 Verification, E5 Reporting and CI, E6 Distribution, E7 MCP, E8 Coverage, E9 Eval, E10 Governance.
 

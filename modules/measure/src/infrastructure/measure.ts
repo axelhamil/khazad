@@ -3,6 +3,7 @@ import { isObject, type JsonObject, median, num, optNum, str } from "@packages/k
 import { type Capabilities, supports } from "@packages/pg/capabilities";
 import type { Session, Tx } from "@packages/pg/connection";
 import { assertSafeSql, type MeasuredQuery } from "@packages/pg/guard";
+import type { Progress } from "@packages/tui/progress";
 import {
 	type CreatedIndex,
 	type Measurement,
@@ -28,6 +29,7 @@ export interface MeasureInput {
 	mode: PlanMode;
 	checkResults: boolean;
 	full: boolean;
+	progress: Progress;
 }
 
 const STATEMENT = "khazad_q";
@@ -57,7 +59,11 @@ function needsWrites(input: MeasureInput): boolean {
 }
 
 async function measureInTransaction(tx: Tx, capabilities: Capabilities, input: MeasureInput): Promise<Measurement> {
+	if (input.setups.length > 0) input.progress.step("setup");
+
 	await runSetups(tx, input.setups);
+
+	if (input.indexes.length > 0) input.progress.step("building the index");
 
 	const indexes = await createIndexes(tx, input.indexes);
 
@@ -66,7 +72,7 @@ async function measureInTransaction(tx: Tx, capabilities: Capabilities, input: M
 
 	const execute = await prepareQuery(tx, input.query, input.params);
 	const options = explainOptions(capabilities, input.write);
-	const results = await explainRuns(tx, options, execute, input.runs);
+	const results = await explainRuns(tx, options, execute, input);
 	const textPlan = await explainText(tx, options, execute);
 	const summary = summarize(results);
 	const shownPlan = trimPlan(textPlan, input.full);
@@ -281,10 +287,13 @@ function explainOptions(capabilities: Capabilities, write: boolean): string[] {
 	return options;
 }
 
-async function explainRuns(tx: Tx, options: string[], execute: string, runs: number): Promise<JsonObject[]> {
+async function explainRuns(tx: Tx, options: string[], execute: string, input: MeasureInput): Promise<JsonObject[]> {
 	const results: JsonObject[] = [];
+	const { runs, progress } = input;
 
 	for (let run = 0; run < runs; run += 1) {
+		progress.step(run === 0 ? "cold run" : `warm run ${run}/${runs - 1}`, { done: run, total: runs });
+
 		const rows = await isolatedRun(tx, `EXPLAIN (${options.join(", ")}, FORMAT JSON) ${execute}`);
 
 		results.push(parseJsonPlan(rows[0]?.["QUERY PLAN"]));

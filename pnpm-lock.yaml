@@ -238,6 +238,9 @@ importers:
       '@packages/pg':
         specifier: workspace:*
         version: link:../../packages/pg
+      '@packages/tui':
+        specifier: workspace:*
+        version: link:../../packages/tui
     devDependencies:
       '@packages/test':
         specifier: workspace:*
@@ -335,6 +338,9 @@ importers:
       '@packages/pg':
         specifier: workspace:*
         version: link:../../packages/pg
+      '@packages/tui':
+        specifier: workspace:*
+        version: link:../../packages/tui
     devDependencies:
       '@packages/typescript-config':
         specifier: workspace:*
@@ -357,6 +363,9 @@ importers:
       '@packages/pg':
         specifier: workspace:*
         version: link:../../packages/pg
+      '@packages/tui':
+        specifier: workspace:*
+        version: link:../../packages/tui
     devDependencies:
       '@packages/typescript-config':
         specifier: workspace:*
@@ -379,6 +388,9 @@ importers:
       '@packages/pg':
         specifier: workspace:*
         version: link:../../packages/pg
+      '@packages/tui':
+        specifier: workspace:*
+        version: link:../../packages/tui
     devDependencies:
       '@packages/typescript-config':
         specifier: workspace:*
@@ -401,6 +413,9 @@ importers:
       '@packages/pg':
         specifier: workspace:*
         version: link:../../packages/pg
+      '@packages/tui':
+        specifier: workspace:*
+        version: link:../../packages/tui
     devDependencies:
       '@packages/typescript-config':
         specifier: workspace:*
@@ -492,6 +507,9 @@ importers:
       '@packages/pg':
         specifier: workspace:*
         version: link:../../packages/pg
+      '@packages/tui':
+        specifier: workspace:*
+        version: link:../../packages/tui
     devDependencies:
       '@packages/typescript-config':
         specifier: workspace:*
@@ -542,6 +560,10 @@ importers:
         version: 5.9.3
 
   packages/kit:
+    dependencies:
+      '@packages/tui':
+        specifier: workspace:*
+        version: link:../tui
     devDependencies:
       '@packages/typescript-config':
         specifier: workspace:*
@@ -574,6 +596,18 @@ importers:
       '@packages/kit':
         specifier: workspace:*
         version: link:../kit
+    devDependencies:
+      '@packages/typescript-config':
+        specifier: workspace:*
+        version: link:../typescript-config
+      '@types/bun':
+        specifier: ^1.4.4
+        version: 1.4.5
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
+  packages/tui:
     devDependencies:
       '@packages/typescript-config':
         specifier: workspace:*

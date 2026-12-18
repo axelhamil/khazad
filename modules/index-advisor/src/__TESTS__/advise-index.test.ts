@@ -3,6 +3,8 @@ import type { CommandContext } from "@packages/kit/command";
 import type { JsonObject } from "@packages/kit/values";
 import type { Session } from "@packages/pg/connection";
 import type { MeasuredQuery } from "@packages/pg/guard";
+import { silentProgress } from "@packages/tui/progress";
+import { plainUi } from "@packages/tui/ui";
 import type { AdviceQuery, HypotheticalCost, Verdict } from "../application/ports/index-measurer.port.ts";
 import type { ExistingIndex } from "../domain/candidates.ts";
 import { indexDdl, indexName } from "../domain/index-ddl.ts";
@@ -50,6 +52,8 @@ const CONTEXT: CommandContext<Session> = {
 	connect: async () => SESSION,
 	values: {},
 	positionals: [],
+	ui: plainUi,
+	progress: silentProgress,
 	cwd: "/",
 };
 

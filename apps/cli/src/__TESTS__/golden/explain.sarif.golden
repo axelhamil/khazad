@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": V,
+  "runs": [
+  {
+  "tool": {
+  "driver": {
+  "name": "khazad",
+  "version": V,
+  "rules": [
+  {
+  "id": "seq_scan_selective_filter",
+  "defaultConfiguration": {
+  "level": "error"
+  }
+  },
+  {
+  "id": "index_filter_removes_most_rows",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "estimate_off",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "nested_loop_many_inner_loops",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "sort_spills_to_disk",
+  "defaultConfiguration": {
+  "level": "error"
+  }
+  },
+  {
+  "id": "hash_multiple_batches",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "bitmap_lossy_blocks",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "index_only_scan_heap_fetches",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "memoize_low_hit_ratio",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "cte_materialized",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "jit_on_short_query",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "planning_exceeds_execution",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "trigger_time",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "shared_read_on_warm_runs",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "serialize_heavy",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "stale_stats",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "small_data",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "generic_plan_worse",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "n_plus_one",
+  "defaultConfiguration": {
+  "level": "error"
+  }
+  },
+  {
+  "id": "deep_offset",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "unused_index",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "duplicate_index",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "redundant_index",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "invalid_index",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "fk_without_index",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  },
+  {
+  "id": "bloat",
+  "defaultConfiguration": {
+  "level": "warning"
+  }
+  }
+  ]
+  }
+  },
+  "originalUriBaseIds": {
+  "%SRCROOT%": {
+  "uri": "ROOT"
+  }
+  },
+  "results": [
+  {
+  "ruleId": "seq_scan_selective_filter",
+  "ruleIndex": 0,
+  "level": "error",
+  "message": {
+  "text": "seq scan reads 1112 pages to keep D of rows: an index on the filter columns ((tenant_id = 8)) should serve it"
+  },
+  "locations": [
+  {
+  "physicalLocation": {
+  "artifactLocation": {
+  "uri": "apps/cli/src/__TESTS__/golden/events-tenant.sql",
+  "uriBaseId": "%SRCROOT%"
+  },
+  "region": {
+  "startLine": 1
+  }
+  }
+  }
+  ]
+  }
+  ]
+  }
+  ]
+}

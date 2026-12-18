@@ -11,6 +11,7 @@ import {
 import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, type CommandContext, flagOption, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
+import type { Ui } from "@packages/tui/ui";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..", "..", "..");
 const GENERATED_DIR = join(REPO_ROOT, "tools", "agents", "generated");
@@ -63,7 +64,7 @@ export const agentsInstallCommand: Command<unknown> = {
 	},
 };
 
-async function runInstall({ values }: CommandContext<unknown>) {
+async function runInstall({ values, ui }: CommandContext<unknown>) {
 	const harness = parseHarness(stringOption(values, "harness"));
 	const dir = stringOption(values, "dir") ?? defaultAgentsDir(harness);
 	const commandsDir =
@@ -74,7 +75,7 @@ async function runInstall({ values }: CommandContext<unknown>) {
 	const commands = installAdapters({ harness, dir: commandsDir, mode, force, sourceDir: GENERATED_COMMANDS_DIR });
 
 	return {
-		text: [...describe(agents, mode), ...describe(commands, mode)].join("\n"),
+		text: [...describe(agents, mode, ui), ...describe(commands, mode, ui)].join("\n"),
 		json: {
 			harness,
 			dir,
@@ -85,10 +86,10 @@ async function runInstall({ values }: CommandContext<unknown>) {
 	};
 }
 
-function describe(report: InstallReport, mode: InstallMode): string[] {
+function describe(report: InstallReport, mode: InstallMode, ui: Ui): string[] {
 	return [
-		...report.written.map((path) => `${mode === "copy" ? "copied" : "linked"} ${path}`),
-		...report.skipped.map(({ path, reason }) => `skipped ${path}: ${reason}`),
+		...report.written.map((path) => `${ui.tone(mode === "copy" ? "copied" : "linked", "good")} ${path}`),
+		...report.skipped.map(({ path, reason }) => `${ui.tone("skipped", "warn")} ${path}: ${reason}`),
 	];
 }
 

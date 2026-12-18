@@ -1,0 +1,54 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`richUi on a color terminal a before/after table: numbers right aligned, header muted, deltas colored by direction: stripped 1`] = `
+"metric                before     after  delta
+execution (median)  4.120 ms  0.031 ms  -99.2 %
+buffers hit+read       1,112        23  -97.9 %
+rows                      20        20  same"
+`;
+
+exports[`richUi on a color terminal a before/after table: numbers right aligned, header muted, deltas colored by direction: raw 1`] = `
+"\x1B[38;5;103mmetric\x1B[0m                \x1B[38;5;103mbefore\x1B[0m     \x1B[38;5;103mafter\x1B[0m  \x1B[38;5;103mdelta\x1B[0m
+execution (median)  4.120 ms  0.031 ms  \x1B[38;5;115m-99.2 %\x1B[0m
+buffers hit+read       1,112        23  \x1B[38;5;115m-97.9 %\x1B[0m
+rows                      20        20  \x1B[38;5;103msame\x1B[0m"
+`;
+
+exports[`richUi on a color terminal verdict badges: KEEP green, REJECT red, keep (time only) amber, on a dark ink: raw 1`] = `
+[
+  "\x1B[1;38;5;234;48;5;115m KEEP \x1B[0m     why",
+  "\x1B[1;38;5;234;48;5;209m REJECT \x1B[0m   why",
+  "\x1B[1;38;5;234;48;5;215m KEEP (TIME ONLY) \x1B[0m  why",
+]
+`;
+
+exports[`richUi on a color terminal findings grouped by severity, errors first: stripped 1`] = `
+"errors (1)
+● seq_scan_selective_filter  Seq Scan on events pages=1112
+  add an index
+warnings (1)
+● estimate_off  Index Scan [0.0] factor=10
+  stale stats"
+`;
+
+exports[`richUi on a color terminal buffer deltas as two bars, the after bar shorter when the candidate reads less: stripped 1`] = `
+"
+
+buffers  before  ████████████████████████████  1,112
+         after   ▋                                23  -97.9 %"
+`;
+
+exports[`richUi on a color terminal a section heading, a box and the help keep every word of the plain text: stripped 1`] = `
+"╭───────────╮
+│ KEEP  why │
+│ rule  r   │
+╰───────────╯"
+`;
+
+exports[`wrapping on a narrow terminal a long field wraps at spaces under its value, a long box line wraps inside the box: stripped 1`] = `
+"╭──────────────────────────────────────╮
+│ CREATE INDEX                         │
+│ "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│ xxxxxxxxxxxxxxx" ON events (a)       │
+╰──────────────────────────────────────╯"
+`;

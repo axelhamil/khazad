@@ -46,7 +46,13 @@ export async function verifyProposal(
 	const scenarios = await proposalScenarios(session, settings, proposal);
 	const comparisons: ScenarioComparison[] = [];
 
-	for (const scenario of scenarios) comparisons.push(await compareScenario(session, settings, proposal, scenario));
+	for (const [index, scenario] of scenarios.entries()) {
+		const progress = settings.progress.within(`scenario ${scenario.name} ${index + 1}/${scenarios.length}`);
+
+		comparisons.push(await compareScenario(session, { ...settings, progress }, proposal, scenario));
+	}
+
+	settings.progress.step("write cost");
 
 	const writeCosts = await measureWriteCosts(
 		session,

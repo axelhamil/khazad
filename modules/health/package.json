@@ -12,7 +12,8 @@
 	"dependencies": {
 		"@packages/contract": "workspace:*",
 		"@packages/kit": "workspace:*",
-		"@packages/pg": "workspace:*"
+		"@packages/pg": "workspace:*",
+		"@packages/tui": "workspace:*"
 	},
 	"devDependencies": {
 		"@packages/typescript-config": "workspace:*",

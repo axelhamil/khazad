@@ -41,8 +41,8 @@ export async function measureCandidate(
 	baselineInput: MeasureInput,
 	candidateInput: MeasureInput,
 ): Promise<{ before: Measurement; after: Measurement; verdict: Verdict }> {
-	const before = await measure(session, baselineInput);
-	const after = await measure(session, candidateInput);
+	const before = await measure(session, scoped(baselineInput, "baseline"));
+	const after = await measure(session, scoped(candidateInput, "candidate"));
 
 	return { before, after, verdict: decide(before, after, candidateInput.indexes.length > 0) };
 }
@@ -61,7 +61,13 @@ export async function compareCandidate(
 	return { ...measured, hypothetical };
 }
 
+function scoped(input: MeasureInput, label: string): MeasureInput {
+	return { ...input, progress: input.progress.within(label) };
+}
+
 async function hypotheticalPass(session: Session, input: MeasureInput): Promise<HypotheticalResult> {
+	input.progress.step("hypothetical pass (hypopg)");
+
 	const planned = await hypotheticalPlans(session, input, [input.indexes]);
 	const [plan] = planned?.plans ?? [];
 

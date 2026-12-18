@@ -12,6 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CommandContext, OptionValues } from "@packages/kit/command";
+import { silentProgress } from "@packages/tui/progress";
+import { plainUi } from "@packages/tui/ui";
 import { baselineCommand } from "../commands/baseline.ts";
 import { readLedger } from "../infrastructure/state-files.ts";
 import { recordRun } from "../services/run-recorder.ts";
@@ -61,6 +63,8 @@ async function baseline(positionals: string[], values: OptionValues = {}) {
 		values: { "state-dir": stateDir, ...values },
 		positionals,
 		cwd: dir,
+		ui: plainUi,
+		progress: silentProgress,
 	};
 	const output = await baselineCommand.run(context);
 
