@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { matchParams } from "../domain/param-matching.ts";
-import { targetRows, writtenParams } from "../domain/written-params.ts";
+import { queryTables, targetRows, writtenParams } from "../domain/written-params.ts";
 
 const orders = { name: "orders" };
 const written = (sql: string) => Object.fromEntries(writtenParams(sql));
@@ -84,6 +84,28 @@ describe("writtenParams", () => {
 		expect(written("SELECT 1 FROM orders o WHERE id = $1 FOR UPDATE OF o")).toEqual({});
 		expect(matchParams("SELECT 1 FROM orders o WHERE o.id = $1 FOR UPDATE OF o").tables.get("o")).toEqual(orders);
 		expect([...matchParams("DELETE FROM a USING b x WHERE x.id = $1").tables.keys()]).toEqual(["a", "x", "b"]);
+	});
+});
+
+describe("queryTables", () => {
+	const tables = (sql: string) =>
+		Object.fromEntries([...queryTables(sql)].map(([param, aliases]) => [param, [...aliases.keys()]]));
+
+	test("a param of a write belongs to the query around it, not to the whole statement", () => {
+		expect(
+			tables(
+				"MERGE INTO stock s USING (SELECT * FROM feed WHERE sku = $1) f ON s.sku = f.sku WHEN MATCHED THEN DELETE",
+			),
+		).toEqual({ 1: ["feed"] });
+		expect(
+			tables(
+				"WITH gone AS (DELETE FROM documents WHERE (body = $1 OR id < $2) RETURNING id) UPDATE orders o SET note = $3 WHERE id IN (SELECT id FROM gone WHERE id > $4)",
+			),
+		).toEqual({ 1: ["documents"], 2: ["documents"], 3: ["o", "orders"], 4: ["gone"] });
+	});
+
+	test("a read keeps its own resolution", () => {
+		expect(tables("SELECT * FROM stock JOIN (SELECT * FROM feed WHERE sku = $1) f ON true")).toEqual({});
 	});
 });
 

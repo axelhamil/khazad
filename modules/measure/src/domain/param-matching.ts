@@ -207,7 +207,7 @@ function columnEndingAt(tokens: Token[], index: number): ColumnRef | undefined {
 	return { qualifier: unquote(qualifier), column };
 }
 
-function tableAliases(tokens: Token[]): Map<string, TableRef> {
+export function tableAliases(tokens: Token[]): Map<string, TableRef> {
 	const tables = new Map<string, TableRef>();
 	let index = 0;
 

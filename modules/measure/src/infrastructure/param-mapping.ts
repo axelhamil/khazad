@@ -14,7 +14,7 @@ import {
 	writtenLiteral,
 } from "../domain/param-matching.ts";
 import type { TableRef } from "../domain/sql-names.ts";
-import { writtenParams } from "../domain/written-params.ts";
+import { queryTables, writtenParams } from "../domain/written-params.ts";
 import { castText, type ParamValue, type ResolvedColumn, resolveColumn, statisticsOf } from "./column-values.ts";
 import { writtenValues } from "./written-values.ts";
 
@@ -72,6 +72,7 @@ function scenarioOf(name: Scenario["name"], values: ParamValue[]): Scenario {
 async function mapParams(tx: Tx, sql: string, paramCount: number, tenantColumns: string[]): Promise<MappedParams> {
 	const { matches, tables, clauses } = matchParams(sql);
 	const written = writtenParams(sql);
+	const around = queryTables(sql);
 	const known = await writtenValues(tx, sql);
 	const types = matches.length < paramCount ? await parameterTypes(tx, sql) : [];
 	const unmapped: string[] = [];
@@ -83,7 +84,7 @@ async function mapParams(tx: Tx, sql: string, paramCount: number, tenantColumns:
 		const values =
 			known.get(param) ??
 			(match
-				? await mapColumnParam(tx, match, tables, tenantColumns)
+				? await mapColumnParam(tx, match, [tables, around.get(param) ?? new Map()], tenantColumns)
 				: await mapLiteralParam(tx, { param, clause: clauses.get(param), type, written: written.has(param) }));
 
 		if ("unmapped" in values) {
@@ -139,11 +140,11 @@ async function mapLiteralParam(tx: Tx, { param, clause, type, written }: Literal
 async function mapColumnParam(
 	tx: Tx,
 	match: ParamMatch,
-	tables: Map<string, TableRef>,
+	[tables, around]: [Map<string, TableRef>, Map<string, TableRef>],
 	tenantColumns: string[],
 ): Promise<MappedParam> {
 	const { param } = match;
-	const column = await resolveColumn(tx, match.column, tables);
+	const column = (await resolveColumn(tx, match.column, tables)) ?? (await resolveColumn(tx, match.column, around));
 
 	if (!column)
 		return { unmapped: `$${param} compares ${columnLabel(match.column)}, which no FROM/JOIN table resolves` };

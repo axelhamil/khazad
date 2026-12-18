@@ -478,6 +478,23 @@ describe("investigate finds the values of a write whose literals are hidden", ()
 	);
 
 	test(
+		"a column several tables carry is the one of the query around its param",
+		async () => {
+			const merge = await investigated(
+				`MERGE INTO stock s USING (SELECT * FROM feed WHERE sku = $1) f ON s.sku = f.sku
+				 WHEN MATCHED THEN UPDATE SET qty = f.qty WHEN NOT MATCHED THEN INSERT VALUES (f.sku, f.qty, 'new')`,
+			);
+			const moved = await investigated(
+				"WITH gone AS (DELETE FROM documents WHERE body = $1 RETURNING id, body) INSERT INTO document_history SELECT id, body FROM gone",
+			);
+			const columns = [merge, moved].map(({ statement }) => statement?.scenarios[0]?.values[0]?.column);
+
+			expect(columns).toEqual(["public.feed.sku", "public.documents.body"]);
+		},
+		TIMEOUT,
+	);
+
+	test(
 		"a write refused on the derived values asks for --params, a value nobody can find is named",
 		async () => {
 			await expect(investigated("DELETE FROM customers WHERE plan = $1")).rejects.toThrow(/--params/);

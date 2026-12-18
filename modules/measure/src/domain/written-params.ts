@@ -1,5 +1,5 @@
 import { type Token, tokenize } from "@packages/kit/sql-text";
-import { matchAt, type ParamMatch, rowLockAt } from "./param-matching.ts";
+import { matchAt, type ParamMatch, rowLockAt, tableAliases } from "./param-matching.ts";
 import { isName, isWord, readTable, type TableRef, unquote } from "./sql-names.ts";
 
 type KeyRule = "fresh" | "existing" | "existing then fresh";
@@ -42,6 +42,7 @@ const SET_END = ["FROM", "WHERE", "RETURNING", "WHEN"];
 const SELECT_LIST_END = ["FROM", "WHERE", "GROUP", "HAVING", "ORDER", "LIMIT", "UNION", "RETURNING", "ON"];
 const VALUES_END = ["ON", "RETURNING", "WHEN"];
 const SUBQUERIES = ["SELECT", "VALUES", "WITH"];
+const STATEMENTS = [...SUBQUERIES, "INSERT", "UPDATE", "DELETE", "MERGE"];
 const CAST = /^:|^[^-+*/|%<>=:]+$/;
 const ROW_EQUALITIES = new Set(["=", "IN", "= ANY"]);
 
@@ -75,6 +76,33 @@ export function targetRows(sql: string): TargetRow[] {
 			deletes: scope.verb === "DELETE",
 			params: comparedWithTarget(source, scope).filter(({ match }) => !written.get(match.param)?.bare),
 		}));
+}
+
+export function queryTables(sql: string): Map<number, Map<string, TableRef>> {
+	const source = sourceOf(sql);
+	const tables = new Map<number, Map<string, TableRef>>();
+
+	if (writeScopes(source).length === 0) return tables;
+
+	for (const [index, token] of source.tokens.entries()) {
+		const param = Number(token.text.slice(1));
+
+		if (token.kind === "param" && !tables.has(param)) tables.set(param, tablesAround(source, index));
+	}
+
+	return tables;
+}
+
+function tablesAround(source: Source, index: number): Map<string, TableRef> {
+	const open = queryOpen(source, index, { start: -1, depth: 0 }, STATEMENTS);
+	const end = open === undefined ? source.tokens.length : closingOf(source, open);
+	const depth = open === undefined ? 0 : (source.depths[open] ?? 0) + 1;
+
+	return tableAliases(
+		source.tokens.filter(
+			(_, position) => position > (open ?? -1) && position < end && source.depths[position] === depth,
+		),
+	);
 }
 
 function sourceOf(sql: string): Source {
@@ -235,18 +263,27 @@ function comparedWithTarget(source: Source, scope: WriteScope): TargetRow["param
 	return params;
 }
 
-function inSubquery({ tokens, depths }: Source, scope: WriteScope, index: number): boolean {
+function inSubquery(source: Source, scope: WriteScope, index: number): boolean {
+	return queryOpen(source, index, scope, SUBQUERIES) !== undefined;
+}
+
+function queryOpen(
+	{ tokens, depths }: Source,
+	index: number,
+	within: Pick<WriteScope, "start" | "depth">,
+	openers: string[],
+): number | undefined {
 	let depth = depths[index] ?? 0;
 
-	for (let cursor = index; cursor > scope.start && depth > scope.depth; cursor -= 1) {
+	for (let cursor = index; cursor > within.start && depth > within.depth; cursor -= 1) {
 		if (tokens[cursor]?.text !== "(" || (depths[cursor] ?? 0) >= depth) continue;
 
-		if (isWord(tokens[cursor + 1], ...SUBQUERIES)) return true;
+		if (isWord(tokens[cursor + 1], ...openers)) return cursor;
 
 		depth = depths[cursor] ?? 0;
 	}
 
-	return false;
+	return undefined;
 }
 
 function tuples(source: Source, scope: WriteScope, values: number): Range[][] {
