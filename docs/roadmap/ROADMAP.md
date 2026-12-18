@@ -1,0 +1,171 @@
+# khazad roadmap
+
+Phases P0 (done) then waves 1 to 5. 30 tickets in `tickets/`, each gets its own implementation plan at execution time. Source analysis: [research report](../research/report.md) and the gap with a comparable packaged AI tool (entry commands, knowledge on demand, project state and diff, config, adversarial verifier, distribution, MCP, coverage, real-app eval, governance).
+
+## Decisions on the ticket set
+
+- KZD-19 split: call sites (19) and N+1 by fingerprint and data scale (25, needs 19 and the seed 20).
+- KZD-08 split: deterministic `verify` (08) and the adversarial `sql-verifier` agent (26); the stored verdict is the verifier's, so autopilot (07) needs both.
+- No merges: every S ticket can be reviewed alone.
+- KZD-06 ships three commands; `/khazad-autopilot` arrives with 07 and `/khazad-pr` moves to `--fail-on new` with 03 (hence 03 depends on 06).
+- KZD-10 depends on 12: the action runs the published CLI at a pinned version instead of rebuilding the monorepo in the user's job.
+- KZD-18 depends on 19, not the reverse: both need the located-finding path and the SARIF uri fix, which live in 19.
+- KZD-19 is not a hard dependency of 03: diff works on fingerprints, locations only make it better.
+- KZD-12 depends on 23 so the first published artifact is leak-checked.
+- KZD-21 depends on 18 for the shared Drizzle AST scan.
+- Security (owner request after the first draft): 27 audits roles, grants, functions and extensions from the catalog, 28 catches Drizzle footguns (lost filters, unbounded writes, mass assignment), 29 lints migrations for security regressions, 30 runs them all as `khazad security` and `/khazad-security`; 22 depends on 30 so the real-app eval measures security too.
+- Every ticket that adds a rule depends on 04 (the fiche check), so 04 sits in wave 1; 17 follows it in wave 2.
+
+## Phases
+
+- Phase 1: Foundations with no dependency: config, rule catalog, call sites, report rendering, command generation, governance and the P0 cleanup. Unblocks everything else.
+- Phase 2: State, deterministic verify, on-demand prompt, detection work (plan gate, schema health, migration lint, Drizzle security rules, catalog security audit, seed), MCP, distribution plumbing.
+- Phase 3: Diff and PR semantics, the verifier agent, tenant and RLS checks, N+1 by scale, Drizzle footguns and migration security.
+- Phase 4: Orchestration and CI: autopilot, the GitHub Action and `khazad security`.
+- Phase 5: Proof: eval on a real app and the end-to-end agent eval.
+
+## Tickets
+
+| Id | Title | Epic | Size | Depends on | Phase | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| KZD-01 | [khazad.config.ts and khazad init](tickets/KZD-01-project-config.md) | E1 | M | none | 1 | todo |
+| KZD-02 | [Project state .khazad/ (baseline and run ledger)](tickets/KZD-02-project-state.md) | E1 | M | KZD-01 | 2 | todo |
+| KZD-03 | [khazad diff and baseline-aware --fail-on new](tickets/KZD-03-diff-and-fail-on-new.md) | E1 | M | KZD-02, KZD-06 | 3 | todo |
+| KZD-04 | [Rule catalog: one fiche per rule id and khazad rules](tickets/KZD-04-rule-catalog.md) | E2 | M | none | 1 | todo |
+| KZD-05 | [Agent prompt loads fiches on demand with a token budget](tickets/KZD-05-on-demand-agent-prompt.md) | E2 | M | KZD-04 | 2 | todo |
+| KZD-06 | [Harness-agnostic slash commands and unified install](tickets/KZD-06-harness-commands.md) | E3 | M | none | 1 | todo |
+| KZD-07 | [khazad autopilot: resumable deterministic pipeline](tickets/KZD-07-autopilot.md) | E3 | L | KZD-01, KZD-02, KZD-06, KZD-08, KZD-09, KZD-26 | 4 | todo |
+| KZD-08 | [khazad verify: deterministic checks on a proposed fix](tickets/KZD-08-verify-deterministic.md) | E4 | L | KZD-01 | 2 | todo |
+| KZD-09 | [Report templates: markdown report and PR comment](tickets/KZD-09-report-templates.md) | E5 | M | none | 1 | todo |
+| KZD-10 | [GitHub Action: PR check against a service Postgres](tickets/KZD-10-github-action.md) | E5 | M | KZD-03, KZD-09, KZD-12 | 4 | todo |
+| KZD-11 | [Claude Code plugin marketplace manifest](tickets/KZD-11-claude-plugin-marketplace.md) | E6 | S | KZD-06 | 2 | todo |
+| KZD-12 | [npm trusted publishing of the CLI, npx and install script](tickets/KZD-12-npm-publish.md) | E6 | M | KZD-23 | 2 | todo |
+| KZD-13 | [Docs site (GitHub Pages) from docs/ and the rule catalog](tickets/KZD-13-docs-site.md) | E6 | M | KZD-04, KZD-23 | 2 | todo |
+| KZD-14 | [apps/mcp: thin read-only MCP server](tickets/KZD-14-mcp-server.md) | E7 | M | KZD-01, KZD-04 | 2 | todo |
+| KZD-15 | [modules/migration-lint: drizzle-kit migration lint and lock table](tickets/KZD-15-migration-lint.md) | E8 | L | KZD-01, KZD-04 | 2 | todo |
+| KZD-16 | [Schema health as contract findings with Drizzle fixes](tickets/KZD-16-schema-health-findings.md) | E8 | M | KZD-04 | 2 | todo |
+| KZD-17 | [Plan rules: buffers-based gate, pev2-inspired rules, documented thresholds](tickets/KZD-17-plan-rules-determinism.md) | E8 | M | KZD-04 | 2 | todo |
+| KZD-18 | [modules/security: Drizzle AST rules and CVE version ranges](tickets/KZD-18-security-rules.md) | E8 | L | KZD-04, KZD-19 | 2 | todo |
+| KZD-19 | [Call sites: Drizzle stack capture, file:line in findings and SARIF](tickets/KZD-19-call-sites.md) | E8 | L | none | 1 | todo |
+| KZD-20 | [Realistic seed generated from pg_stats](tickets/KZD-20-pg-stats-seed.md) | E8 | M | KZD-01 | 2 | todo |
+| KZD-21 | [Tenant predicate and RLS checks (static and catalog)](tickets/KZD-21-tenant-rls-checks.md) | E8 | M | KZD-01, KZD-04, KZD-18 | 3 | todo |
+| KZD-22 | [Eval on a real open-source Drizzle app and end-to-end agent eval](tickets/KZD-22-real-app-eval.md) | E9 | L | KZD-07, KZD-26, KZD-30 | 5 | todo |
+| KZD-23 | [CHANGELOG, CONTRIBUTING, RELEASING, doc-count check, leak-guard](tickets/KZD-23-governance.md) | E10 | M | none | 1 | done |
+| KZD-24 | [P0 deferred minors cleanup](tickets/KZD-24-p0-minors-cleanup.md) | E10 | M | none | 1 | done |
+| KZD-25 | [N+1 by fingerprint and data scale](tickets/KZD-25-n-plus-one-scale.md) | E8 | M | KZD-04, KZD-19, KZD-20 | 3 | todo |
+| KZD-26 | [Adversarial read-only sql-verifier agent](tickets/KZD-26-sql-verifier-agent.md) | E4 | M | KZD-05, KZD-08 | 3 | todo |
+| KZD-27 | [Database security audit from the catalog](tickets/KZD-27-database-security-audit.md) | E8 | M | KZD-01, KZD-04 | 2 | todo |
+| KZD-28 | [Drizzle security footguns: lost filters, unbounded writes, mass assignment](tickets/KZD-28-drizzle-footguns.md) | E8 | M | KZD-04, KZD-18 | 3 | todo |
+| KZD-29 | [Migration security lint](tickets/KZD-29-migration-security-lint.md) | E8 | S | KZD-04, KZD-15, KZD-27 | 3 | todo |
+| KZD-30 | [khazad security: one entry point, /khazad-security and the agent's security pass](tickets/KZD-30-security-entry-point.md) | E3 | M | KZD-05, KZD-06, KZD-09, KZD-18, KZD-21, KZD-27, KZD-28, KZD-29 | 4 | todo |
+
+Epics: E1 Project config and state, E2 Knowledge, E3 Workflows, E4 Verification, E5 Reporting and CI, E6 Distribution, E7 MCP, E8 Coverage, E9 Eval, E10 Governance.
+
+## Dependency tree
+
+```mermaid
+graph TD
+  KZD01["KZD-01 khazad.config.ts and khazad init"]
+  KZD02["KZD-02 Project state .khazad/ (baseline and run ledger)"]
+  KZD03["KZD-03 khazad diff and baseline-aware --fail-on new"]
+  KZD04["KZD-04 Rule catalog: one fiche per rule id and khazad rules"]
+  KZD05["KZD-05 Agent prompt loads fiches on demand with a token budget"]
+  KZD06["KZD-06 Harness-agnostic slash commands and unified install"]
+  KZD07["KZD-07 khazad autopilot: resumable deterministic pipeline"]
+  KZD08["KZD-08 khazad verify: deterministic checks on a proposed fix"]
+  KZD09["KZD-09 Report templates: markdown report and PR comment"]
+  KZD10["KZD-10 GitHub Action: PR check against a service Postgres"]
+  KZD11["KZD-11 Claude Code plugin marketplace manifest"]
+  KZD12["KZD-12 npm trusted publishing of the CLI, npx and install script"]
+  KZD13["KZD-13 Docs site (GitHub Pages) from docs/ and the rule catalog"]
+  KZD14["KZD-14 apps/mcp: thin read-only MCP server"]
+  KZD15["KZD-15 modules/migration-lint: drizzle-kit migration lint and lock table"]
+  KZD16["KZD-16 Schema health as contract findings with Drizzle fixes"]
+  KZD17["KZD-17 Plan rules: buffers-based gate, pev2-inspired rules, documented thresholds"]
+  KZD18["KZD-18 modules/security: Drizzle AST rules and CVE version ranges"]
+  KZD19["KZD-19 Call sites: Drizzle stack capture, file:line in findings and SARIF"]
+  KZD20["KZD-20 Realistic seed generated from pg_stats"]
+  KZD21["KZD-21 Tenant predicate and RLS checks (static and catalog)"]
+  KZD22["KZD-22 Eval on a real open-source Drizzle app and end-to-end agent eval"]
+  KZD23["KZD-23 CHANGELOG, CONTRIBUTING, RELEASING, doc-count check, leak-guard"]
+  KZD24["KZD-24 P0 deferred minors cleanup"]
+  KZD25["KZD-25 N+1 by fingerprint and data scale"]
+  KZD26["KZD-26 Adversarial read-only sql-verifier agent"]
+  KZD27["KZD-27 Database security audit from the catalog"]
+  KZD28["KZD-28 Drizzle security footguns"]
+  KZD29["KZD-29 Migration security lint"]
+  KZD30["KZD-30 khazad security entry point"]
+  KZD01 --> KZD02
+  KZD02 --> KZD03
+  KZD06 --> KZD03
+  KZD04 --> KZD05
+  KZD01 --> KZD07
+  KZD02 --> KZD07
+  KZD06 --> KZD07
+  KZD08 --> KZD07
+  KZD09 --> KZD07
+  KZD26 --> KZD07
+  KZD01 --> KZD08
+  KZD03 --> KZD10
+  KZD09 --> KZD10
+  KZD12 --> KZD10
+  KZD06 --> KZD11
+  KZD23 --> KZD12
+  KZD04 --> KZD13
+  KZD23 --> KZD13
+  KZD01 --> KZD14
+  KZD04 --> KZD14
+  KZD01 --> KZD15
+  KZD04 --> KZD15
+  KZD04 --> KZD16
+  KZD04 --> KZD17
+  KZD04 --> KZD18
+  KZD19 --> KZD18
+  KZD01 --> KZD20
+  KZD01 --> KZD21
+  KZD04 --> KZD21
+  KZD18 --> KZD21
+  KZD07 --> KZD22
+  KZD26 --> KZD22
+  KZD04 --> KZD25
+  KZD19 --> KZD25
+  KZD20 --> KZD25
+  KZD05 --> KZD26
+  KZD08 --> KZD26
+  KZD01 --> KZD27
+  KZD04 --> KZD27
+  KZD04 --> KZD28
+  KZD18 --> KZD28
+  KZD04 --> KZD29
+  KZD15 --> KZD29
+  KZD27 --> KZD29
+  KZD05 --> KZD30
+  KZD06 --> KZD30
+  KZD09 --> KZD30
+  KZD18 --> KZD30
+  KZD21 --> KZD30
+  KZD27 --> KZD30
+  KZD28 --> KZD30
+  KZD29 --> KZD30
+  KZD30 --> KZD22
+```
+
+## Topological order
+
+Tickets in one wave are independent and can run in parallel.
+
+```text
+Wave 1: KZD-01, KZD-04, KZD-06, KZD-09, KZD-19, KZD-23, KZD-24
+Wave 2: KZD-02, KZD-05, KZD-08, KZD-11, KZD-12, KZD-13, KZD-14, KZD-15, KZD-16, KZD-17, KZD-18, KZD-20, KZD-27
+Wave 3: KZD-03, KZD-21, KZD-25, KZD-26, KZD-28, KZD-29
+Wave 4: KZD-07, KZD-10, KZD-30
+Wave 5: KZD-22
+```
+
+Critical path (5 waves): KZD-01 or KZD-04, then 08 or 05, then 26, then 07, then 22.
+
+## Rules for every ticket
+
+- Detection tickets add a planted defect and a control to `bench/`, `pnpm bench:run` stays at 0 false alarm and 0 false keep.
+- The full chain stays green (pre-push list in `AGENTS.md`).
+- A change that weakens a guarantee updates `SECURITY.md`, `--help` and the agent prompt in the same commit.

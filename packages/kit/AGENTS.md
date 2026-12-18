@@ -1,0 +1,9 @@
+# @packages/kit
+
+Command contract, option helpers, `KhazadError`, value readers, text formatting, SQL tokenizer, VERBOSE plan column references. Depends on nothing, so a module's pure `domain/` can use all of it.
+
+- `Command<TSession>` is generic so the kit does not import `@packages/pg` (which depends on the kit); modules write `Command<Session>`.
+- Every export has a JSDoc stating its contract.
+- Error classes carry the exit code through their `kind`: a guard refusal is `UnsafeTargetError`, bad arguments or unrunnable input `UsageError`, server failures `DatabaseError`; a plain `KhazadError` is a runtime error (exit 4). A wrapper around a server call keeps it a `DatabaseError`.
+- The SQL tokenizer and the plan column reader are PostgreSQL text helpers, yet they stay here, not in `@packages/pg`: they are pure functions a `domain/` needs (`domain-is-pure` forbids `pg`, which opens connections).
+- `plan-columns.ts` is the one reader of `alias.column` references in VERBOSE plans (measure's investigate facts, the index advisor's column uses): a module that needs plan columns extends it, never re-tokenizes plan text.

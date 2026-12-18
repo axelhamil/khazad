@@ -1,0 +1,315 @@
+import { describe, expect, mock, test } from "bun:test";
+import type { CommandContext } from "@packages/kit/command";
+import type { JsonObject } from "@packages/kit/values";
+import type { Session } from "@packages/pg/connection";
+import type { MeasuredQuery } from "@packages/pg/guard";
+import type { AdviceQuery, HypotheticalCost, Verdict } from "../application/ports/index-measurer.port.ts";
+import type { ExistingIndex } from "../domain/candidates.ts";
+import { indexDdl, indexName } from "../domain/index-ddl.ts";
+import { type AdviceDeps, adviseIndex } from "../services/index-advice.ts";
+
+const TENANT_PLAN: JsonObject = {
+	Plan: {
+		"Node Type": "Limit",
+		Plans: [
+			{
+				"Node Type": "Sort",
+				"Sort Key": ["e.created_at DESC"],
+				Plans: [
+					{
+						"Node Type": "Seq Scan",
+						"Relation Name": "events",
+						Schema: "public",
+						Alias: "e",
+						Filter: "(e.tenant_id = 7)",
+					},
+				],
+			},
+		],
+	},
+};
+
+const SESSION: Session = {
+	capabilities: {
+		version: "18.1",
+		versionNum: 180001,
+		major: 18,
+		explainOptions: [],
+		expectedButRefused: [],
+		buffersImplied: true,
+		plannerFeatures: [],
+	},
+	origin: { url: "postgres://localhost/test", source: "--url" },
+	transaction: async () => {
+		throw new Error("the use case never opens a transaction itself");
+	},
+	close: async () => {},
+};
+
+const CONTEXT: CommandContext<Session> = {
+	connect: async () => SESSION,
+	values: {},
+	positionals: [],
+	cwd: "/",
+};
+
+const QUERY: AdviceQuery = {
+	context: CONTEXT,
+	query: { text: "SELECT 1", paramCount: 0, writes: false, line: 1 } satisfies MeasuredQuery,
+	params: [],
+};
+
+const TENANT = 'CREATE INDEX "khazad_adv_events_tenant_id" ON "public"."events" ("tenant_id")';
+const TENANT_CREATED =
+	'CREATE INDEX "khazad_adv_events_tenant_id_created_at_desc" ON "public"."events" ("tenant_id", "created_at" DESC)';
+const CREATED = 'CREATE INDEX "khazad_adv_events_created_at_desc" ON "public"."events" ("created_at" DESC)';
+const CREATED_TENANT =
+	'CREATE INDEX "khazad_adv_events_created_at_desc_tenant_id" ON "public"."events" ("created_at" DESC, "tenant_id")';
+
+function verdict(decision: Verdict["decision"], bufferChange: number): Verdict {
+	return {
+		decision,
+		rule: decision === "keep" ? "shared hit + read drop >= 10 %" : "shared hit + read do not grow",
+		reason: "",
+		bufferChange,
+		timeChange: 0,
+	};
+}
+
+interface Scenario {
+	existing?: ExistingIndex[];
+	hypothetical?: HypotheticalCost[];
+	measured?: Record<string, { verdict: Verdict; size: number }>;
+	drizzle?: boolean;
+	roots?: { table: string; root: string }[];
+	renderFails?: boolean;
+}
+
+function deps(scenario: Scenario) {
+	const withIndexes = mock(async (_session: Session, _input: AdviceQuery, ddls: string[]) => {
+		const result = scenario.measured?.[ddls[0] ?? ""] ?? { verdict: verdict("reject (noise)", 0), size: 8192 };
+
+		return { verdict: result.verdict, indexSizeBytes: result.size };
+	});
+	const render = mock(async () => {
+		if (scenario.renderFails) throw new Error("no pgTable for public.events in /s.ts");
+
+		return { ddl: "CREATE INDEX from drizzle-kit;", drizzleLine: "index(...)" };
+	});
+	const dependencies: AdviceDeps = {
+		measurer: {
+			options: {},
+			readQuery: async () => ({ query: QUERY.query, params: [] }),
+			verbosePlan: async () => TENANT_PLAN,
+			withIndexes,
+			hypothetical: async (_session, _input, ddls) =>
+				scenario.hypothetical
+					? { method: "hypopg", costs: scenario.hypothetical.filter((cost) => ddls.includes(cost.ddl)) }
+					: { method: "unavailable", costs: [] },
+		},
+		catalog: {
+			list: async () => scenario.existing ?? [],
+			partitionRoots: async (_session: Session, tables: string[]) =>
+				(scenario.roots ?? []).filter(({ table }) => tables.includes(table)),
+		},
+		renderer: { render },
+	};
+
+	return { dependencies, withIndexes, render };
+}
+
+function input(overrides: { top?: number; drizzle?: { repo: string; schema: string[] } } = {}) {
+	return { query: QUERY, maxKeyColumns: 3, top: overrides.top ?? 3, drizzle: overrides.drizzle };
+}
+
+function triedDdls(calls: unknown[][]): unknown[] {
+	return calls.map((call) => (Array.isArray(call[2]) ? call[2][0] : undefined));
+}
+
+describe("advise-index use case", () => {
+	test("with hypopg the candidates the planner uses are ranked by hypothetical cost and cut at top", async () => {
+		const { dependencies, withIndexes } = deps({
+			hypothetical: [
+				{ ddl: TENANT, cost: 900, used: true },
+				{ ddl: TENANT_CREATED, cost: 40, used: true },
+				{ ddl: CREATED, cost: 300, used: true },
+				{ ddl: CREATED_TENANT, cost: 20, used: false },
+			],
+		});
+
+		const result = await adviseIndex(dependencies, SESSION, input({ top: 2 }));
+
+		expect(result.method).toBe("hypopg");
+		expect(triedDdls(withIndexes.mock.calls)).toEqual([TENANT_CREATED, CREATED]);
+	});
+
+	test("without hypopg the first top candidates of the generated order are measured, method 'all'", async () => {
+		const { dependencies, withIndexes } = deps({});
+
+		const first = await adviseIndex(dependencies, SESSION, input());
+		const second = await adviseIndex(dependencies, SESSION, input());
+
+		expect(first.method).toBe("all");
+		expect(triedDdls(withIndexes.mock.calls)).toEqual([
+			TENANT,
+			TENANT_CREATED,
+			CREATED,
+			TENANT,
+			TENANT_CREATED,
+			CREATED,
+		]);
+		expect(second).toEqual(first);
+	});
+
+	test("the winner is the keep with the largest buffer drop, rendered as raw DDL without a repo", async () => {
+		const { dependencies, render } = deps({
+			measured: {
+				[TENANT]: { verdict: verdict("keep", -0.6), size: 4000 },
+				[TENANT_CREATED]: { verdict: verdict("keep", -0.95), size: 6000 },
+				[CREATED]: { verdict: verdict("keep (time only)", -0.99), size: 3000 },
+			},
+		});
+
+		const result = await adviseIndex(dependencies, SESSION, input());
+
+		expect(result.winner?.ddl).toBe(TENANT_CREATED);
+		expect(result.winner?.drizzleLine).toBeNull();
+		expect(result.winner?.verdict.decision).toBe("keep");
+		expect(result.tried.map((tried) => tried.ddl)).toEqual([TENANT, TENANT_CREATED, CREATED]);
+		expect(render).not.toHaveBeenCalled();
+	});
+
+	test("equal buffer drops: fewer key columns wins, then the smaller index", async () => {
+		const fewer = deps({
+			measured: {
+				[TENANT]: { verdict: verdict("keep", -0.9), size: 9000 },
+				[TENANT_CREATED]: { verdict: verdict("keep", -0.9), size: 4000 },
+			},
+		});
+		const smaller = deps({
+			measured: {
+				[TENANT_CREATED]: { verdict: verdict("keep", -0.9), size: 9000 },
+				[CREATED]: { verdict: verdict("keep", -0.9), size: 4000 },
+			},
+		});
+
+		expect((await adviseIndex(fewer.dependencies, SESSION, input())).winner?.ddl).toBe(TENANT);
+		expect((await adviseIndex(smaller.dependencies, SESSION, input())).winner?.ddl).toBe(CREATED);
+	});
+
+	test("with a repo the winner's DDL and Drizzle line come from the renderer", async () => {
+		const { dependencies, render } = deps({ measured: { [TENANT]: { verdict: verdict("keep", -0.5), size: 1 } } });
+
+		const result = await adviseIndex(dependencies, SESSION, input({ drizzle: { repo: "/repo", schema: ["/s.ts"] } }));
+
+		expect(result.winner).toMatchObject({ ddl: "CREATE INDEX from drizzle-kit;", drizzleLine: "index(...)" });
+		expect(render).toHaveBeenCalledWith({
+			repo: "/repo",
+			schema: ["/s.ts"],
+			candidate: { table: "public.events", columns: [{ name: "tenant_id", order: "asc" }] },
+			name: "khazad_adv_events_tenant_id",
+		});
+	});
+
+	test("a renderer failure keeps the measured winner with its raw DDL, a null Drizzle line and the reason", async () => {
+		const { dependencies } = deps({
+			measured: { [TENANT]: { verdict: verdict("keep", -0.5), size: 1 } },
+			renderFails: true,
+		});
+
+		const result = await adviseIndex(dependencies, SESSION, input({ drizzle: { repo: "/repo", schema: ["/s.ts"] } }));
+
+		expect(result.winner).toMatchObject({
+			ddl: TENANT,
+			drizzleLine: null,
+			renderError: "no pgTable for public.events in /s.ts",
+		});
+		expect(result.winner?.verdict.decision).toBe("keep");
+	});
+
+	test("a scan of a partition proposes the index on the partitioned parent, with the rollout note", async () => {
+		const { dependencies, withIndexes } = deps({
+			roots: [{ table: "public.events", root: "public.events_parent" }],
+			measured: {
+				'CREATE INDEX "khazad_adv_events_parent_tenant_id" ON "public"."events_parent" ("tenant_id")': {
+					verdict: verdict("keep", -0.5),
+					size: 1,
+				},
+			},
+		});
+
+		const result = await adviseIndex(dependencies, SESSION, input());
+
+		expect(triedDdls(withIndexes.mock.calls).every((ddl) => String(ddl).includes('"events_parent"'))).toBe(true);
+		expect(result.winner?.candidate.table).toBe("public.events_parent");
+		expect(result.winner?.rollout).toContain("CONCURRENTLY");
+	});
+
+	test("no keep verdict: no winner, reason 'no candidate wins'", async () => {
+		const result = await adviseIndex(deps({}).dependencies, SESSION, input());
+
+		expect(result.winner).toBeUndefined();
+		expect(result.reason).toBe("no candidate wins");
+		expect(result.tried).toHaveLength(3);
+	});
+
+	test("columns already indexed, a reversed index too: nothing generated, nothing measured, no winner", async () => {
+		const btree = (name: string, keys: ExistingIndex["keys"]): ExistingIndex => ({
+			name,
+			table: "public.events",
+			method: "btree",
+			keys,
+			unique: false,
+			partial: undefined,
+		});
+		const existing = [
+			btree("events_tenant_created_idx", [
+				{ column: "tenant_id", order: "asc" },
+				{ column: "created_at", order: "desc" },
+			]),
+			btree("events_created_tenant_idx", [
+				{ column: "created_at", order: "asc" },
+				{ column: "tenant_id", order: "desc" },
+			]),
+		];
+		const { dependencies, withIndexes } = deps({ existing, hypothetical: [] });
+
+		const result = await adviseIndex(dependencies, SESSION, input());
+
+		expect(withIndexes).not.toHaveBeenCalled();
+		expect(result).toEqual({ tried: [], method: "hypopg", reason: "no candidate wins" });
+	});
+
+	test("the planner uses no hypothetical index: nothing measured, no winner", async () => {
+		const { dependencies, withIndexes } = deps({
+			hypothetical: [TENANT, TENANT_CREATED, CREATED, CREATED_TENANT].map((ddl) => ({ ddl, cost: 10, used: false })),
+		});
+
+		const result = await adviseIndex(dependencies, SESSION, input());
+
+		expect(withIndexes).not.toHaveBeenCalled();
+		expect(result).toEqual({ tried: [], method: "hypopg", reason: "no candidate wins" });
+	});
+});
+
+describe("index names", () => {
+	test("a name over 63 bytes is cut and ends with a stable hash, two long names stay distinct", () => {
+		const long = (suffix: string) => ({
+			table: "app.a_very_long_table_name_for_the_events_of_tenants",
+			columns: [
+				{ name: `tenant_identifier_${suffix}`, order: "asc" as const },
+				{ name: "created_at", order: "desc" as const },
+			],
+		});
+
+		const first = indexName(long("one"));
+
+		expect(new TextEncoder().encode(first).length).toBe(63);
+		expect(first).toMatch(/^khazad_adv_a_very_long_table_name_for_the_events_of_te_[0-9a-f]{8}$/);
+		expect(indexName(long("one"))).toBe(first);
+		expect(indexName(long("two"))).not.toBe(first);
+		expect(indexDdl(long("one"))).toBe(
+			`CREATE INDEX "${first}" ON "app"."a_very_long_table_name_for_the_events_of_tenants" ("tenant_identifier_one", "created_at" DESC)`,
+		);
+	});
+});

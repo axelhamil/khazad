@@ -1,0 +1,23 @@
+{
+	"name": "@packages/kit",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./command": "./src/command.ts",
+		"./errors": "./src/errors.ts",
+		"./format": "./src/format.ts",
+		"./plan-columns": "./src/plan-columns.ts",
+		"./sql-text": "./src/sql-text.ts",
+		"./values": "./src/values.ts"
+	},
+	"scripts": {
+		"type-check": "tsc --noEmit",
+		"test": "bun test --isolate"
+	},
+	"devDependencies": {
+		"@packages/typescript-config": "workspace:*",
+		"@types/bun": "^1.4.4",
+		"typescript": "^5"
+	}
+}

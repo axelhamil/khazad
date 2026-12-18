@@ -1,0 +1,21 @@
+{
+	"name": "bench",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"type-check": "tsc --noEmit",
+		"test": "bun test --isolate"
+	},
+	"dependencies": {
+		"@packages/contract": "workspace:*",
+		"@packages/kit": "workspace:*",
+		"@packages/pg": "workspace:*",
+		"@packages/test": "workspace:*"
+	},
+	"devDependencies": {
+		"@packages/typescript-config": "workspace:*",
+		"@types/bun": "^1.4.4",
+		"typescript": "^5"
+	}
+}

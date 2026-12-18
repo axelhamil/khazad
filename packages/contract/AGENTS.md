@@ -1,0 +1,11 @@
+# @packages/contract
+
+The `--json` and `--sarif` contract: envelope, SARIF log, per command `result` schemas, rule ids, exit codes, and the committed JSON Schema snapshot (`schema/khazad-output.schema.json`). No module, no database. Zod is allowed here, see the root `AGENTS.md`.
+
+- `rule-ids.ts` imports nothing: it is the only contract file a module `domain/` may import (`domain-is-pure`). Rule ids stay lowercase snake_case as printed.
+- Commands type their `json:` payload with `satisfies CommandResult<"name">`, so a renamed or retyped key fails `type-check`; `outputSchemas` is keyed by the command name the envelope carries. Catalog commands (`probe`, `stats`, `audit`, `statements`) return `outputSchemas.<name>.parse(data)` instead: their rows come from SQL as `JsonObject`, so the parse types them and a column drift fails the real-server tests. A row column that SQL can return NULL (CASE without ELSE, `nullif`, LEFT JOIN, `extract` of a NULL) is `.nullable()`.
+- Every output object is strict (`z.strictObject`): an unknown key fails `parseEnvelope`, so a renamed optional field cannot vanish silently (`satisfies` misses excess keys on a variable). Catalog rows are itemized too, one `*Row` schema per query, keyed by its column names.
+- `parseEnvelope` and the snapshot share `documentsOf`: per command, a success (`ok: true`, result, no error) and a failure (`ok: false`, error, `result: null`). Anything that writes an envelope (stdout, `investigate --out --json`) goes through `successEnvelope`, or `failureEnvelope` on error.
+- Versioning: removing, renaming or retyping a key, or removing a rule id, bumps `SCHEMA_VERSION`; adding an optional key or a rule id does not, but regenerates the snapshot.
+- A schema change regenerates the snapshot in the same commit: `pnpm --filter @packages/contract schema` (writes then Biome formats); the snapshot test compares it to the schemas.
+- `sarif.ts` turns findings into a SARIF 2.1.0 log (pure). `SARIF_LEVEL` lists every rule id, so a new id fails `type-check` until it gets a level. Its test validates against the OASIS schema vendored byte for byte in `src/__TESTS__/` (Biome skips it) with `ajv`, a devDependency of this package only.

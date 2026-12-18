@@ -1,0 +1,81 @@
+name: CI
+
+# CI runs the pre-push chain itself.
+on:
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches: [main, dev]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install the Drizzle fixture app
+        working-directory: fixtures/drizzle-app
+        run: bun install --frozen-lockfile
+
+      - name: Install the eval Drizzle fixture app
+        working-directory: fixtures/eval/drizzle-app
+        run: bun install --frozen-lockfile
+
+      - name: Build the PostgreSQL 18 image with HypoPG
+        run: docker compose build pg18
+
+      - run: pnpm ci:check
+      - run: pnpm check:boundaries
+      - run: pnpm turbo run type-check test --output-logs=errors-only
+      - run: pnpm check:duplication
+      - run: pnpm check:unused
+      - run: pnpm check:kit-jsdoc
+      - run: pnpm check:agents
+      - run: pnpm check:docs-count
+      - run: pnpm check:leaks
+
+  eval:
+    name: Eval (planted defects, PostgreSQL 18)
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install the eval Drizzle fixture app
+        working-directory: fixtures/eval/drizzle-app
+        run: bun install --frozen-lockfile
+
+      - name: Build the PostgreSQL 18 image with HypoPG
+        run: docker compose build pg18
+
+      - run: pnpm bench:run

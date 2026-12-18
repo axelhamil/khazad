@@ -1,0 +1,62 @@
+# Contributing
+
+Read `AGENTS.md` first (root and the folder you touch): it holds the layout, the boundaries and the safety invariants.
+
+## Setup
+
+Bun and pnpm are pinned in `mise.toml` (`mise install`). Tests and the bench need Docker.
+
+```sh
+pnpm install
+cd fixtures/drizzle-app && bun install
+cd ../eval/drizzle-app && bun install
+docker compose build pg18
+```
+
+## Checks
+
+The `pre-push` hook runs the same chain as the `checks` job of CI (`.github/workflows/ci.yml`); a change to one list changes the other.
+
+| Command | What it checks |
+| --- | --- |
+| `pnpm ci:check` | Biome lint and format |
+| `pnpm check:boundaries` | dependency-cruiser rules of `.dependency-cruiser.cjs` |
+| `pnpm turbo run type-check test` | TypeScript strict, `bun test --isolate` per workspace |
+| `pnpm check:duplication` | jscpd, 3 % threshold |
+| `pnpm check:unused` | knip: dead files, exports, dependencies |
+| `pnpm check:kit-jsdoc` | JSDoc on every public export of `packages/*` and `modules/*` |
+| `pnpm check:agents` | generated agent adapters match `tools/agents` sources |
+| `pnpm check:docs-count` | counts quoted in docs match the code |
+| `pnpm check:leaks` | no personal path, private name, secret or `.env` in tracked files |
+
+The `eval` job of CI adds `pnpm bench:run` (planted defects, see `bench/AGENTS.md`). A failing check is fixed at its cause, never silenced.
+
+### Counts in docs
+
+`check:docs-count` reads "N harnesses", "N agents", "N rule ids", "N CLI commands" and "N tickets" (digits or words up to twenty) in tracked markdown and compares them with the code. Write "CLI commands", not "commands": plain "commands" and "rules" are not read. Research notes, `docs/plans/`, roadmap tickets and `CHANGELOG.md` are skipped.
+
+### Leaks
+
+`check:leaks` scans every tracked file, generated adapters and fixtures included. Write paths relative to the repo or with placeholders (`<workspace>/`), never a home directory. Client, employer and people names are listed as salted hashes in `infra/checks/leaks.sha256`: `bun infra/checks/check-leaks.ts --hash <name>` prints the line to add.
+
+## Adding a finding rule
+
+1. Append its id to `RULE_IDS` in `packages/contract/src/rule-ids.ts` (never rename or remove one within a `schemaVersion`), then regenerate the JSON schema: `pnpm --filter @packages/contract schema`.
+2. Give it its SARIF level in `packages/contract/src/sarif.ts`.
+3. Implement it in the module that owns the analysis (plan rules: `modules/measure/src/domain/plan-analysis.ts`), test first, one scenario per behavior in that module's `src/__TESTS__/`.
+4. Plant a defect that triggers it (next section), or say in the pull request why the bench cannot hold one (timing or cache dependent rules go to `NOISY_RULES`).
+
+## Adding a planted defect
+
+1. Plant the schema or data in `fixtures/eval/schema.sql` and `fixtures/eval/seed.sql`, sized well above the rule's threshold (see `bench/AGENTS.md`).
+2. Add the query or Drizzle snippet in `fixtures/eval/defects/`.
+3. Add its entry to `bench/defects.ts`: command, args, expected rule ids (or advisor winner); a control expects the absence of structural rules.
+4. `pnpm bench:run --only <id>`, then the full `pnpm bench:run`: 0 false alarm, 0 false keep.
+
+## Commits
+
+[Conventional Commits](https://www.conventionalcommits.org/), checked by commitlint, subject in lower case. They drive release-please (see `RELEASING.md`): `feat` bumps the minor, `fix` the patch, a breaking change the minor while in `0.x`. No version, tag or `CHANGELOG.md` edit by hand.
+
+## Pull requests
+
+Branch from `dev` and open the pull request against `dev`, the integration branch; `main` only receives releases from `dev`.

@@ -1,0 +1,8 @@
+{
+	"name": "@modules/beta",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./beta.module": "./src/beta.module.ts"
+	}
+}

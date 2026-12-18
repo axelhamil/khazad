@@ -1,0 +1,169 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { failureEnvelope, successEnvelope } from "@packages/contract/envelope";
+import { commitSql } from "@packages/test/helpers";
+import { type HypopgServer, startHypopgContainer } from "@packages/test/hypopg-server";
+import { DEFECTS, type Defect, NOISY_RULES } from "./defects.ts";
+import { loadEvalDatabase } from "./eval-database.ts";
+import { judge, runDefect, summarize } from "./run.ts";
+import { type DefectResult, score } from "./score.ts";
+
+const ADVISOR_DEFECT: Defect = {
+	id: "advisor",
+	command: "advise-index",
+	args: [],
+	expect: { winnerColumns: ["tenant_id"] },
+};
+const NO_WINNER_DEFECT: Defect = { ...ADVISOR_DEFECT, expect: { noWinner: true } };
+const KEEP = {
+	decision: "keep",
+	rule: "shared hit + read drop >= 10 %",
+	reason: "",
+	bufferChange: -0.9,
+	timeChange: 0,
+};
+
+function adviceOutput(columns: string[] | undefined, decision = "keep"): string {
+	const winner = columns && {
+		candidate: { table: "public.events", columns: columns.map((name) => ({ name, order: "asc" })) },
+		ddl: "CREATE INDEX ...",
+		drizzleLine: null,
+		verdict: { ...KEEP, decision },
+	};
+	const result = { query: "SELECT 1", params: [], method: "hypopg", tried: [], ...(winner ? { winner } : {}) };
+
+	return JSON.stringify(successEnvelope("advise-index", result, undefined));
+}
+
+const REDUNDANT_ROW = {
+	index_name: "invoices_user_id_idx",
+	covered_by: "invoices_user_id_created_at_idx",
+	schema_name: "public",
+	table_name: "invoices",
+	size: 8192,
+	definition: "CREATE INDEX invoices_user_id_idx ON public.invoices USING btree (user_id)",
+};
+
+const AUDIT_DEFECT: Defect = { id: "redundant", command: "audit", args: [], expect: { auditSection: "redundant" } };
+
+function auditOutput(redundant: unknown[]): string {
+	const sections = ["unused", "duplicates", "invalid", "unindexedForeignKeys", "deadOrUnanalyzed", "lowCacheHit"];
+	const empty = Object.fromEntries([...sections, "sequences", "lowHot"].map((section) => [section, []]));
+
+	return JSON.stringify(
+		successEnvelope("audit", { countersSince: { age: 0, since_start: true }, ...empty, redundant }, undefined),
+	);
+}
+
+describe("runner without a database", () => {
+	test("runner exits 1 when one defect fails", () => {
+		const results: DefectResult[] = [
+			{ id: "fk-no-index", found: [], exitCode: 0, pass: true, reasons: [] },
+			{ id: "deep-offset", found: [], exitCode: 0, pass: false, reasons: ["missing rule deep_offset"] },
+		];
+
+		const { lines, exitCode } = summarize(results, DEFECTS);
+
+		expect(exitCode).toBe(1);
+		expect(lines).toContain("PASS fk-no-index");
+		expect(lines).toContain("FAIL deep-offset: missing rule deep_offset");
+		expect(lines.at(-1)).toBe("score: detected 1/8, falseAlarms 0, falseKeeps 0");
+	});
+
+	test("a defect passes on its audit section only when the section is filled and the run succeeded", () => {
+		const failure = JSON.stringify(failureEnvelope("audit", { code: "database", message: "connection refused" }));
+
+		expect(judge(AUDIT_DEFECT, 0, auditOutput([REDUNDANT_ROW])).pass).toBe(true);
+		expect(judge(AUDIT_DEFECT, 0, auditOutput([])).reasons).toEqual(["audit section redundant is empty"]);
+		expect(judge(AUDIT_DEFECT, 4, failure).reasons).toEqual(["exit code 4", "khazad failed: connection refused"]);
+	});
+});
+
+describe("advisor judgement", () => {
+	test("the winner must have exactly the expected key columns and be a keep", () => {
+		expect(judge(ADVISOR_DEFECT, 0, adviceOutput(["tenant_id"])).pass).toBe(true);
+		expect(judge(ADVISOR_DEFECT, 0, adviceOutput(["tenant_id", "created_at"])).reasons).toEqual([
+			"winner (tenant_id, created_at) where (tenant_id) was expected",
+		]);
+		expect(judge(ADVISOR_DEFECT, 0, adviceOutput(["created_at", "tenant_id"])).reasons).toEqual([
+			"winner (created_at, tenant_id) where (tenant_id) was expected",
+		]);
+		expect(judge(ADVISOR_DEFECT, 0, adviceOutput(["tenant_id"], "keep (time only)")).reasons).toEqual([
+			"winner verdict keep (time only) where keep was expected",
+		]);
+		expect(judge(ADVISOR_DEFECT, 0, adviceOutput(undefined)).reasons).toEqual([
+			"no winner where (tenant_id) was expected",
+		]);
+	});
+
+	test("a no-winner defect fails on any winner and keeps it for the false keep count", () => {
+		const judged = judge(NO_WINNER_DEFECT, 0, adviceOutput(["tenant_id"]));
+
+		expect(judge(NO_WINNER_DEFECT, 0, adviceOutput(undefined)).pass).toBe(true);
+		expect(judged.reasons).toEqual(["unexpected winner (tenant_id): no candidate should win"]);
+		expect(judged.winner).toEqual({ columns: ["tenant_id"], decision: "keep" });
+	});
+});
+
+describe("reject control", () => {
+	test("a keep on the useless-index control is a false keep and fails the run", () => {
+		const keep: DefectResult = {
+			id: "useless-index",
+			found: [],
+			verdict: "keep",
+			exitCode: 0,
+			pass: false,
+			reasons: [],
+		};
+		const reject: DefectResult = { ...keep, verdict: "reject", pass: true };
+
+		expect(score([keep]).falseKeeps).toBe(1);
+		expect(score([reject]).falseKeeps).toBe(0);
+		expect(summarize([keep]).exitCode).toBe(1);
+	});
+});
+
+describe("runner on the pg18 eval container", () => {
+	let server: HypopgServer | undefined;
+	let url = "";
+
+	beforeAll(async () => {
+		server = startHypopgContainer("khazad-eval-test-pg18");
+		url = await loadEvalDatabase(server.url);
+	}, 300_000);
+
+	afterAll(() => {
+		server?.stop();
+	});
+
+	test("each defect run twice yields the same set of rule ids", async () => {
+		const structural = (result: DefectResult) => result.found.filter((rule) => !NOISY_RULES.includes(rule));
+		const differing: string[] = [];
+
+		for (const defect of DEFECTS) {
+			const first = await runDefect(defect, url);
+			const second = await runDefect(defect, url);
+
+			expect(first.pass).toBe(true);
+			expect(second.pass).toBe(true);
+
+			if (structural(first).join() !== structural(second).join())
+				differing.push(`${defect.id}: ${structural(first).join()} then ${structural(second).join()}`);
+		}
+
+		expect(differing).toEqual([]);
+	}, 120_000);
+
+	test("the eval database is recreated when the bench made it, refused when it did not", async () => {
+		const admin = server?.url ?? "";
+		const evalUrl = await loadEvalDatabase(admin);
+
+		await commitSql(admin, "DROP DATABASE khazad_eval WITH (FORCE)");
+		await commitSql(admin, "CREATE DATABASE khazad_eval");
+
+		await expect(loadEvalDatabase(admin)).rejects.toThrow("not created by bench:run");
+
+		await commitSql(admin, "DROP DATABASE khazad_eval WITH (FORCE)");
+
+		expect(await loadEvalDatabase(admin)).toBe(evalUrl);
+	}, 120_000);
+});

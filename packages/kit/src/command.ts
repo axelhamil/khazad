@@ -1,0 +1,93 @@
+import type { ParseArgsConfig } from "node:util";
+import { KhazadError } from "./errors.ts";
+
+/** Options of a command, in the shape `node:util` parseArgs expects. */
+export type OptionSpec = NonNullable<ParseArgsConfig["options"]>;
+
+/** Parsed option values, keyed by long option name. */
+export type OptionValues = Record<string, string | boolean | (string | boolean)[] | undefined>;
+
+/**
+ * What a command receives: parsed options, positionals, the working directory and a lazy connection.
+ * `TSession` is the session type of the database package, kept generic so this kit depends on no driver.
+ */
+export interface CommandContext<TSession> {
+	connect(): Promise<TSession>;
+	values: OptionValues;
+	positionals: string[];
+	cwd: string;
+}
+
+/**
+ * One finding a command reports: its rule id is what `--fail-on` matches; its hint and, when the query
+ * came from a file, its `location` (file as given, 1-based line) are what `--sarif` writes.
+ */
+export interface CommandFinding {
+	rule: string;
+	hint: string;
+	location?: { file: string; line: number };
+}
+
+/**
+ * What a command prints: the human text, the value rendered by `--json`, and the findings it reports.
+ * Contract: `findings` lists every finding of the output, the only place `--fail-on` looks; a command
+ * that reports none leaves it out.
+ */
+export interface CommandOutput {
+	text: string;
+	json: unknown;
+	findings?: readonly CommandFinding[];
+}
+
+/**
+ * One CLI subcommand. `usage`, `summary` and `help` build `khazad --help`, which is the public contract.
+ */
+export interface Command<TSession> {
+	name: string;
+	usage: string;
+	summary: string;
+	options: OptionSpec;
+	help: string;
+	run(context: CommandContext<TSession>): Promise<CommandOutput>;
+}
+
+/** String option value, undefined when absent. */
+export function stringOption(values: OptionValues, key: string): string | undefined {
+	const value = values[key];
+
+	return typeof value === "string" ? value : undefined;
+}
+
+/**
+ * String option whose spec sets a `default`: parseArgs always fills it, so the default lives in the
+ * spec only. Contract: throws a KhazadError (a bug, not bad input) when the value is absent.
+ */
+export function defaultedOption(values: OptionValues, key: string): string {
+	const value = stringOption(values, key);
+
+	if (value === undefined) throw new KhazadError(`option --${key} has no value: its spec needs a default.`);
+
+	return value;
+}
+
+/** Repeatable string option, [] when absent. */
+export function listOption(values: OptionValues, key: string): string[] {
+	const value = values[key];
+
+	if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string");
+
+	return typeof value === "string" ? [value] : [];
+}
+
+/** Boolean flag, false when absent. */
+export function flagOption(values: OptionValues, key: string): boolean {
+	return values[key] === true;
+}
+
+/** Comma separated option split into trimmed non-empty items. */
+export function csvOption(values: OptionValues, key: string): string[] {
+	return listOption(values, key)
+		.flatMap((item) => item.split(","))
+		.map((item) => item.trim())
+		.filter((item) => item !== "");
+}

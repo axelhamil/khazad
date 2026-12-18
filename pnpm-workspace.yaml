@@ -1,0 +1,7 @@
+packages:
+  - "apps/*"
+  - "modules/*"
+  - "packages/*"
+  - "bench"
+  - "tools/*"
+  - "infra"

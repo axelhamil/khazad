@@ -1,0 +1,2714 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"anyOf": [
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "probe"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"server": {
+							"type": "object",
+							"properties": {
+								"version": {
+									"type": "string"
+								},
+								"versionNum": {
+									"type": "number"
+								},
+								"major": {
+									"type": "number"
+								},
+								"explainOptions": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"expectedButRefused": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"buffersImplied": {
+									"type": "boolean"
+								},
+								"plannerFeatures": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"since": {
+												"type": "number"
+											},
+											"feature": {
+												"type": "string"
+											},
+											"consequence": {
+												"type": "string"
+											}
+										},
+										"required": ["since", "feature", "consequence"],
+										"additionalProperties": false
+									}
+								}
+							},
+							"required": [
+								"version",
+								"versionNum",
+								"major",
+								"explainOptions",
+								"expectedButRefused",
+								"buffersImplied",
+								"plannerFeatures"
+							],
+							"additionalProperties": false
+						},
+						"repo": {
+							"type": "string"
+						},
+						"images": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/ImageRef"
+							}
+						},
+						"mismatches": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/ImageRef"
+							}
+						},
+						"settings": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/SettingRow"
+							}
+						},
+						"extensions": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/ExtensionRow"
+							}
+						},
+						"tables": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/TopTableRow"
+							}
+						}
+					},
+					"required": ["server", "images", "mismatches", "settings", "extensions", "tables"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "probe"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "stats"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"table": {
+							"type": "string"
+						},
+						"rows": {
+							"$ref": "#/$defs/StatsRelationRow"
+						},
+						"indexes": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/StatsIndexRow"
+							}
+						},
+						"columns": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/ColumnStatsRow"
+							}
+						},
+						"extended": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/ExtendedStatsRow"
+							}
+						}
+					},
+					"required": ["table", "rows", "indexes", "columns", "extended"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "stats"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "explain"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"$ref": "#/$defs/ExplainOutput"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "explain"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "compare"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"$ref": "#/$defs/CompareOutput"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "compare"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "audit"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"countersSince": {
+							"$ref": "#/$defs/CounterAgeRow"
+						},
+						"unused": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/UnusedIndexRow"
+							}
+						},
+						"duplicates": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/DuplicateIndexRow"
+							}
+						},
+						"redundant": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/RedundantIndexRow"
+							}
+						},
+						"invalid": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/InvalidIndexRow"
+							}
+						},
+						"unindexedForeignKeys": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/UnindexedForeignKeyRow"
+							}
+						},
+						"deadOrUnanalyzed": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/DeadTableRow"
+							}
+						},
+						"lowCacheHit": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/CacheHitRow"
+							}
+						},
+						"sequences": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/SequenceRow"
+							}
+						},
+						"lowHot": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/HotTableRow"
+							}
+						}
+					},
+					"required": [
+						"countersSince",
+						"unused",
+						"duplicates",
+						"redundant",
+						"invalid",
+						"unindexedForeignKeys",
+						"deadOrUnanalyzed",
+						"lowCacheHit",
+						"sequences",
+						"lowHot"
+					],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "audit"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "statements"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"available": {
+							"type": "boolean"
+						},
+						"message": {
+							"type": "string"
+						},
+						"resetAgeSeconds": {
+							"type": "number"
+						},
+						"rows": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/StatementRow"
+							}
+						}
+					},
+					"required": ["available", "message", "rows"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "statements"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "drizzle"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"anyOf": [
+						{
+							"type": "object",
+							"properties": {
+								"drizzle": {
+									"$ref": "#/$defs/DrizzleInfo"
+								},
+								"captured": {
+									"type": "number"
+								},
+								"groups": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/QueryGroup"
+									}
+								},
+								"measurements": {
+									"type": "array",
+									"items": {
+										"anyOf": [
+											{
+												"type": "object",
+												"properties": {
+													"sql": {
+														"type": "string"
+													},
+													"explain": {
+														"$ref": "#/$defs/ExplainOutput"
+													}
+												},
+												"required": ["sql", "explain"],
+												"additionalProperties": false
+											},
+											{
+												"type": "object",
+												"properties": {
+													"sql": {
+														"type": "string"
+													},
+													"compare": {
+														"$ref": "#/$defs/CompareOutput"
+													}
+												},
+												"required": ["sql", "compare"],
+												"additionalProperties": false
+											},
+											{
+												"type": "object",
+												"properties": {
+													"sql": {
+														"type": "string"
+													},
+													"skipped": {
+														"type": "string"
+													}
+												},
+												"required": ["sql", "skipped"],
+												"additionalProperties": false
+											}
+										]
+									}
+								}
+							},
+							"required": ["drizzle", "captured", "groups", "measurements"],
+							"additionalProperties": false
+						},
+						{
+							"$ref": "#/$defs/CompareOutput"
+						},
+						{
+							"type": "object",
+							"properties": {
+								"drizzle": {
+									"$ref": "#/$defs/DrizzleInfo"
+								},
+								"groups": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/QueryGroup"
+									}
+								}
+							},
+							"required": ["drizzle", "groups"],
+							"additionalProperties": false
+						}
+					]
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "drizzle"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "drizzle-env"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"drizzleOrm": {
+							"type": "object",
+							"properties": {
+								"version": {
+									"type": "string"
+								},
+								"path": {
+									"type": "string"
+								},
+								"line": {
+									"type": "string"
+								}
+							},
+							"required": ["version", "path", "line"],
+							"additionalProperties": false
+						},
+						"drizzleKit": {
+							"$ref": "#/$defs/InstalledPackage"
+						},
+						"driver": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"type": "string",
+									"enum": ["node-postgres", "postgres-js", "bun-sql"]
+								},
+								"package": {
+									"type": "string"
+								},
+								"version": {
+									"type": "string"
+								}
+							},
+							"required": ["name", "package", "version"],
+							"additionalProperties": false
+						},
+						"configs": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"path": {
+										"type": "string"
+									},
+									"dialect": {
+										"type": "string"
+									},
+									"schema": {
+										"type": "string"
+									},
+									"out": {
+										"type": "string"
+									},
+									"casing": {
+										"type": "string"
+									},
+									"migrationsTable": {
+										"type": "string"
+									},
+									"migrationsSchema": {
+										"type": "string"
+									}
+								},
+								"required": ["path"],
+								"additionalProperties": false
+							}
+						},
+						"migrations": {
+							"type": "object",
+							"properties": {
+								"dir": {
+									"type": "string"
+								},
+								"format": {
+									"type": "string",
+									"enum": ["journal", "folders", "none", "missing"]
+								},
+								"count": {
+									"type": "number"
+								},
+								"latest": {
+									"type": "string"
+								}
+							},
+							"required": ["dir", "format", "count"],
+							"additionalProperties": false
+						},
+						"relations": {
+							"type": "object",
+							"properties": {
+								"defineRelations": {
+									"type": "number"
+								},
+								"relations": {
+									"type": "number"
+								},
+								"api": {
+									"type": "string"
+								}
+							},
+							"required": ["defineRelations", "relations", "api"],
+							"additionalProperties": false
+						},
+						"capabilities": {
+							"type": "object",
+							"properties": {
+								"indexMethods": {
+									"type": "object",
+									"propertyNames": {
+										"type": "string"
+									},
+									"additionalProperties": {
+										"type": "boolean"
+									}
+								},
+								"migratorTransaction": {
+									"type": "string",
+									"enum": ["one transaction for all pending migrations", "not wrapped", "unknown"]
+								},
+								"kitApi": {
+									"type": "object",
+									"properties": {
+										"generateDrizzleJson": {
+											"type": "boolean"
+										},
+										"generateMigration": {
+											"type": "boolean"
+										}
+									},
+									"required": ["generateDrizzleJson", "generateMigration"],
+									"additionalProperties": false
+								}
+							},
+							"required": ["indexMethods", "migratorTransaction"],
+							"additionalProperties": false
+						},
+						"docs": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"required": ["drizzleOrm", "driver", "configs", "migrations", "relations", "capabilities", "docs"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "drizzle-env"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "drizzle-ddl"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"drizzleKit": {
+							"$ref": "#/$defs/InstalledPackage"
+						},
+						"casing": {
+							"type": ["string", "null"]
+						},
+						"statements": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"warnings": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"required": ["drizzleKit", "casing", "statements", "warnings"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "drizzle-ddl"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "investigate"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"environment": {
+							"type": "object",
+							"properties": {
+								"server": {
+									"type": "object",
+									"properties": {
+										"version": {
+											"type": "string"
+										},
+										"major": {
+											"type": "number"
+										},
+										"explainOptions": {
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										}
+									},
+									"required": ["version", "major", "explainOptions"],
+									"additionalProperties": false
+								},
+								"images": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"file": {
+												"type": "string"
+											},
+											"image": {
+												"type": "string"
+											},
+											"mismatch": {
+												"type": "boolean"
+											}
+										},
+										"required": ["file", "image", "mismatch"],
+										"additionalProperties": false
+									}
+								},
+								"settings": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"value": {
+												"type": "string"
+											},
+											"source": {
+												"type": "string"
+											}
+										},
+										"required": ["name", "value", "source"],
+										"additionalProperties": false
+									}
+								},
+								"extensions": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"version": {
+												"type": "string"
+											}
+										},
+										"required": ["name", "version"],
+										"additionalProperties": false
+									}
+								},
+								"drizzle": {
+									"type": "object",
+									"properties": {
+										"orm": {
+											"type": "string"
+										},
+										"kit": {
+											"type": "string"
+										},
+										"driver": {
+											"type": "string"
+										},
+										"migrator": {
+											"type": "string"
+										}
+									},
+									"required": ["orm", "kit", "driver", "migrator"],
+									"additionalProperties": false
+								}
+							},
+							"required": ["server", "images", "settings", "extensions"],
+							"additionalProperties": false
+						},
+						"statements": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"position": {
+										"type": "number"
+									},
+									"calls": {
+										"type": "number"
+									},
+									"query": {
+										"type": "string"
+									},
+									"paramSource": {
+										"type": "string"
+									},
+									"scenarios": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"name": {
+													"type": "string",
+													"enum": ["hot", "cold", "given"]
+												},
+												"params": {
+													"type": "array",
+													"items": {}
+												},
+												"values": {
+													"type": "array",
+													"items": {
+														"type": "object",
+														"properties": {
+															"param": {
+																"type": "number"
+															},
+															"column": {
+																"type": "string"
+															},
+															"type": {
+																"type": "string"
+															},
+															"operator": {
+																"type": "string"
+															},
+															"value": {},
+															"rule": {
+																"type": "string"
+															}
+														},
+														"required": ["param", "column", "type", "operator", "value", "rule"],
+														"additionalProperties": false
+													}
+												}
+											},
+											"required": ["name", "params", "values"],
+											"additionalProperties": false
+										}
+									},
+									"tables": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"name": {
+													"type": "string"
+												},
+												"schema": {
+													"type": "string"
+												},
+												"table": {
+													"type": "string"
+												},
+												"oid": {
+													"type": "number"
+												},
+												"rows": {
+													"type": "number"
+												},
+												"pages": {
+													"type": "number"
+												},
+												"currentPages": {
+													"type": "number"
+												},
+												"liveRows": {
+													"type": "number"
+												},
+												"vacuumedSinceAnalyze": {
+													"type": "boolean"
+												},
+												"totalBytes": {
+													"type": "number"
+												},
+												"analyzeAge": {
+													"type": "number"
+												},
+												"autoanalyzeAge": {
+													"type": "number"
+												},
+												"hasStats": {
+													"type": "boolean"
+												},
+												"modifiedSinceAnalyze": {
+													"type": "number"
+												},
+												"stale": {
+													"type": "boolean"
+												},
+												"writesPerHour": {
+													"type": "number"
+												},
+												"hotRatio": {
+													"type": "number"
+												},
+												"small": {
+													"type": "boolean"
+												}
+											},
+											"required": [
+												"name",
+												"schema",
+												"table",
+												"oid",
+												"rows",
+												"pages",
+												"totalBytes",
+												"hasStats",
+												"modifiedSinceAnalyze",
+												"stale",
+												"small"
+											],
+											"additionalProperties": false
+										}
+									},
+									"indexes": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"table": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												},
+												"columns": {
+													"type": "array",
+													"items": {
+														"type": "string"
+													}
+												},
+												"predicate": {
+													"type": "string"
+												},
+												"unique": {
+													"type": "boolean"
+												},
+												"primary": {
+													"type": "boolean"
+												},
+												"valid": {
+													"type": "boolean"
+												},
+												"method": {
+													"type": "string"
+												},
+												"sizeBytes": {
+													"type": "number"
+												},
+												"idxScan": {
+													"type": "number"
+												},
+												"coveredBy": {
+													"type": "array",
+													"items": {
+														"type": "string"
+													}
+												},
+												"usedBy": {
+													"type": "array",
+													"items": {
+														"type": "string"
+													}
+												}
+											},
+											"required": [
+												"table",
+												"name",
+												"columns",
+												"unique",
+												"primary",
+												"valid",
+												"method",
+												"sizeBytes",
+												"idxScan",
+												"coveredBy",
+												"usedBy"
+											],
+											"additionalProperties": false
+										}
+									},
+									"statistics": {
+										"type": "object",
+										"properties": {
+											"columns": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"table": {
+															"type": "string"
+														},
+														"column": {
+															"type": "string"
+														},
+														"nullFrac": {
+															"type": "number"
+														},
+														"nDistinct": {
+															"type": "number"
+														},
+														"correlation": {
+															"type": "number"
+														},
+														"mostCommon": {
+															"type": "array",
+															"items": {
+																"type": "object",
+																"properties": {
+																	"value": {
+																		"type": "string"
+																	},
+																	"freq": {
+																		"type": "number"
+																	}
+																},
+																"required": ["value", "freq"],
+																"additionalProperties": false
+															}
+														}
+													},
+													"required": ["table", "column", "mostCommon"],
+													"additionalProperties": false
+												}
+											},
+											"extended": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"table": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														},
+														"definition": {
+															"type": "string"
+														}
+													},
+													"required": ["table", "name", "definition"],
+													"additionalProperties": false
+												}
+											}
+										},
+										"required": ["columns", "extended"],
+										"additionalProperties": false
+									},
+									"measurements": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"scenario": {
+													"type": "string"
+												},
+												"mode": {
+													"type": "string",
+													"enum": ["custom", "generic"]
+												},
+												"runs": {
+													"type": "number"
+												},
+												"buffers": {
+													"$ref": "#/$defs/Spread"
+												},
+												"sharedReadMedian": {
+													"type": "number"
+												},
+												"tempMedian": {
+													"type": "number"
+												},
+												"executionMs": {
+													"$ref": "#/$defs/Spread"
+												},
+												"planningMsMedian": {
+													"type": "number"
+												},
+												"rows": {
+													"type": "number"
+												},
+												"planShape": {
+													"type": "string"
+												},
+												"indexesUsed": {
+													"type": "array",
+													"items": {
+														"type": "string"
+													}
+												},
+												"textPlan": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"scenario",
+												"mode",
+												"runs",
+												"buffers",
+												"sharedReadMedian",
+												"tempMedian",
+												"executionMs",
+												"planningMsMedian",
+												"rows",
+												"planShape",
+												"indexesUsed",
+												"textPlan"
+											],
+											"additionalProperties": false
+										}
+									},
+									"findings": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"rule": {
+													"type": "string",
+													"enum": [
+														"seq_scan_selective_filter",
+														"index_filter_removes_most_rows",
+														"estimate_off",
+														"nested_loop_many_inner_loops",
+														"sort_spills_to_disk",
+														"hash_multiple_batches",
+														"bitmap_lossy_blocks",
+														"index_only_scan_heap_fetches",
+														"memoize_low_hit_ratio",
+														"cte_materialized",
+														"jit_on_short_query",
+														"planning_exceeds_execution",
+														"trigger_time",
+														"shared_read_on_warm_runs",
+														"serialize_heavy",
+														"stale_stats",
+														"small_data",
+														"generic_plan_worse",
+														"n_plus_one",
+														"deep_offset"
+													]
+												},
+												"node": {
+													"type": "string"
+												},
+												"path": {
+													"type": "string"
+												},
+												"costMs": {
+													"type": "number"
+												},
+												"buffers": {
+													"type": "number"
+												},
+												"numbers": {
+													"type": "object",
+													"propertyNames": {
+														"type": "string"
+													},
+													"additionalProperties": {
+														"type": "number"
+													}
+												},
+												"hint": {
+													"type": "string"
+												},
+												"location": {
+													"type": "object",
+													"properties": {
+														"file": {
+															"type": "string"
+														},
+														"line": {
+															"type": "integer",
+															"minimum": -9007199254740991,
+															"maximum": 9007199254740991
+														}
+													},
+													"required": ["file", "line"],
+													"additionalProperties": false
+												},
+												"scenario": {
+													"type": "string"
+												}
+											},
+											"required": ["rule", "node", "path", "costMs", "buffers", "numbers", "hint", "scenario"]
+										}
+									}
+								},
+								"required": [
+									"position",
+									"calls",
+									"query",
+									"paramSource",
+									"scenarios",
+									"tables",
+									"indexes",
+									"statistics",
+									"measurements",
+									"findings"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					"required": ["environment", "statements"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "investigate"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "advise-index"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"query": {
+							"type": "string"
+						},
+						"params": {
+							"type": "array",
+							"items": {}
+						},
+						"method": {
+							"type": "string",
+							"enum": ["hypopg", "all"],
+							"description": "hypopg: screened by hypothetical planner cost; all: the first candidates in generated order"
+						},
+						"winner": {
+							"type": "object",
+							"properties": {
+								"candidate": {
+									"$ref": "#/$defs/IndexCandidate"
+								},
+								"ddl": {
+									"type": "string"
+								},
+								"drizzleLine": {
+									"type": ["string", "null"]
+								},
+								"verdict": {
+									"$ref": "#/$defs/Verdict"
+								},
+								"renderError": {
+									"description": "why the repo's drizzle-kit could not render the winner: ddl is then the raw SQL",
+									"type": "string"
+								},
+								"rollout": {
+									"description": "how to create the index without a long lock (partitioned parent)",
+									"type": "string"
+								}
+							},
+							"required": ["candidate", "ddl", "drizzleLine", "verdict"],
+							"additionalProperties": false
+						},
+						"tried": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"ddl": {
+										"type": "string"
+									},
+									"verdict": {
+										"$ref": "#/$defs/Verdict"
+									}
+								},
+								"required": ["ddl", "verdict"],
+								"additionalProperties": false
+							}
+						},
+						"reason": {
+							"type": "string"
+						}
+					},
+					"required": ["query", "params", "method", "tried"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "advise-index"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "agents"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"harness": {
+							"type": "string"
+						},
+						"dir": {
+							"type": "string"
+						},
+						"mode": {
+							"type": "string",
+							"enum": ["symlink", "copy"]
+						},
+						"written": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"skipped": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"path": {
+										"type": "string"
+									},
+									"reason": {
+										"type": "string"
+									}
+								},
+								"required": ["path", "reason"],
+								"additionalProperties": false
+							}
+						}
+					},
+					"required": ["harness", "dir", "mode", "written", "skipped"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "agents"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		}
+	],
+	"title": "khazad --json output",
+	"version": 1,
+	"$defs": {
+		"Connection": {
+			"type": "object",
+			"properties": {
+				"url": {
+					"type": "string"
+				},
+				"source": {
+					"type": "string"
+				}
+			},
+			"required": ["url", "source"],
+			"additionalProperties": false
+		},
+		"Server": {
+			"type": "object",
+			"properties": {
+				"version": {
+					"type": "string"
+				},
+				"versionNum": {
+					"type": "number"
+				}
+			},
+			"required": ["version", "versionNum"],
+			"additionalProperties": false
+		},
+		"ImageRef": {
+			"type": "object",
+			"properties": {
+				"file": {
+					"type": "string"
+				},
+				"image": {
+					"type": "string"
+				},
+				"tag": {
+					"type": "string"
+				},
+				"major": {
+					"type": "number"
+				}
+			},
+			"required": ["file", "image", "tag"]
+		},
+		"SettingRow": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"value": {
+					"type": "string"
+				},
+				"source": {
+					"type": "string"
+				}
+			},
+			"required": ["name", "value", "source"],
+			"additionalProperties": false
+		},
+		"ExtensionRow": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"available": {
+					"type": ["string", "null"]
+				},
+				"installed": {
+					"type": ["string", "null"]
+				}
+			},
+			"required": ["name", "available", "installed"],
+			"additionalProperties": false
+		},
+		"TopTableRow": {
+			"type": "object",
+			"properties": {
+				"table_name": {
+					"type": "string"
+				},
+				"total_bytes": {
+					"type": "number"
+				},
+				"reltuples": {
+					"type": "number"
+				},
+				"pages": {
+					"type": "number"
+				},
+				"dead_ratio": {
+					"type": ["number", "null"]
+				},
+				"analyze_age": {
+					"description": "seconds since the last (auto)analyze, null when never analyzed",
+					"type": ["number", "null"]
+				},
+				"vacuum_age": {
+					"description": "seconds since the last (auto)vacuum, null when never vacuumed",
+					"type": ["number", "null"]
+				},
+				"hot_ratio": {
+					"type": ["number", "null"]
+				},
+				"seq_scan": {
+					"type": "number"
+				},
+				"idx_scan": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"table_name",
+				"total_bytes",
+				"reltuples",
+				"pages",
+				"dead_ratio",
+				"analyze_age",
+				"vacuum_age",
+				"hot_ratio",
+				"seq_scan",
+				"idx_scan"
+			],
+			"additionalProperties": false
+		},
+		"Error": {
+			"type": "object",
+			"properties": {
+				"code": {
+					"type": "string",
+					"enum": ["usage", "unsafe_target", "database", "runtime"]
+				},
+				"message": {
+					"type": "string"
+				}
+			},
+			"required": ["code", "message"],
+			"additionalProperties": false
+		},
+		"StatsRelationRow": {
+			"type": "object",
+			"properties": {
+				"oid": {
+					"type": "number"
+				},
+				"schema": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				},
+				"reltuples": {
+					"type": "number"
+				},
+				"pages": {
+					"type": "number"
+				},
+				"total_bytes": {
+					"type": "number"
+				}
+			},
+			"required": ["oid", "schema", "name", "reltuples", "pages", "total_bytes"],
+			"additionalProperties": false
+		},
+		"StatsIndexRow": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"definition": {
+					"type": "string"
+				},
+				"size": {
+					"type": "number"
+				},
+				"idx_scan": {
+					"type": "number"
+				},
+				"valid": {
+					"type": "boolean"
+				},
+				"is_unique": {
+					"type": "boolean"
+				},
+				"predicate": {
+					"type": ["string", "null"]
+				}
+			},
+			"required": ["name", "definition", "size", "idx_scan", "valid", "is_unique", "predicate"],
+			"additionalProperties": false
+		},
+		"ColumnStatsRow": {
+			"type": "object",
+			"properties": {
+				"column_name": {
+					"type": "string"
+				},
+				"null_frac": {
+					"type": "number"
+				},
+				"n_distinct": {
+					"type": "number"
+				},
+				"mcv": {
+					"anyOf": [
+						{
+							"type": "array",
+							"items": {
+								"type": ["string", "null"]
+							}
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "top most common values as text"
+				},
+				"mcf": {
+					"anyOf": [
+						{
+							"type": "array",
+							"items": {
+								"type": "number"
+							}
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "frequencies of mcv, same order"
+				},
+				"correlation": {
+					"type": ["number", "null"]
+				},
+				"avg_width": {
+					"type": "number"
+				}
+			},
+			"required": ["column_name", "null_frac", "n_distinct", "mcv", "mcf", "correlation", "avg_width"],
+			"additionalProperties": false
+		},
+		"ExtendedStatsRow": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"definition": {
+					"type": "string"
+				}
+			},
+			"required": ["name", "definition"],
+			"additionalProperties": false
+		},
+		"ExplainOutput": {
+			"type": "object",
+			"properties": {
+				"query": {
+					"type": "string"
+				},
+				"params": {
+					"type": "array",
+					"items": {}
+				},
+				"custom": {
+					"$ref": "#/$defs/Measurement"
+				},
+				"generic": {
+					"$ref": "#/$defs/Measurement"
+				},
+				"genericPlanDiffers": {
+					"type": "boolean"
+				}
+			},
+			"required": ["query", "params", "custom"]
+		},
+		"Measurement": {
+			"type": "object",
+			"properties": {
+				"mode": {
+					"type": "string",
+					"enum": ["custom", "generic"]
+				},
+				"explainOptions": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"cold": {
+					"$ref": "#/$defs/RunMetrics"
+				},
+				"median": {
+					"$ref": "#/$defs/RunMetrics"
+				},
+				"runs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/RunMetrics"
+					}
+				},
+				"findings": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Finding"
+					}
+				},
+				"plan": {
+					"description": "raw EXPLAIN JSON plan, only with --full",
+					"type": "object",
+					"propertyNames": {
+						"type": "string"
+					},
+					"additionalProperties": {}
+				},
+				"planShape": {
+					"type": "string"
+				},
+				"textPlan": {
+					"type": "string"
+				},
+				"hiddenPlanLines": {
+					"type": "number"
+				},
+				"rowCount": {
+					"type": "number"
+				},
+				"resultHash": {
+					"type": "string"
+				},
+				"genericShape": {
+					"type": "string"
+				},
+				"indexes": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"name": {
+								"type": "string"
+							},
+							"ddl": {
+								"type": "string"
+							},
+							"sizeBytes": {
+								"type": "number"
+							},
+							"used": {
+								"type": "boolean"
+							}
+						},
+						"required": ["name", "ddl", "sizeBytes", "used"],
+						"additionalProperties": false
+					}
+				},
+				"indexesUsed": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"mode",
+				"explainOptions",
+				"cold",
+				"median",
+				"runs",
+				"findings",
+				"planShape",
+				"textPlan",
+				"hiddenPlanLines",
+				"rowCount",
+				"indexes",
+				"indexesUsed"
+			]
+		},
+		"RunMetrics": {
+			"type": "object",
+			"properties": {
+				"executionMs": {
+					"type": "number"
+				},
+				"planningMs": {
+					"type": "number"
+				},
+				"sharedHit": {
+					"type": "number"
+				},
+				"sharedRead": {
+					"type": "number"
+				},
+				"sharedDirtied": {
+					"type": "number"
+				},
+				"sharedWritten": {
+					"type": "number"
+				},
+				"tempRead": {
+					"type": "number"
+				},
+				"tempWritten": {
+					"type": "number"
+				},
+				"jitMs": {
+					"type": "number"
+				},
+				"serializeMs": {
+					"type": "number"
+				},
+				"serializeKb": {
+					"type": "number"
+				},
+				"rows": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"executionMs",
+				"planningMs",
+				"sharedHit",
+				"sharedRead",
+				"sharedDirtied",
+				"sharedWritten",
+				"tempRead",
+				"tempWritten",
+				"rows"
+			]
+		},
+		"Finding": {
+			"type": "object",
+			"properties": {
+				"rule": {
+					"type": "string",
+					"enum": [
+						"seq_scan_selective_filter",
+						"index_filter_removes_most_rows",
+						"estimate_off",
+						"nested_loop_many_inner_loops",
+						"sort_spills_to_disk",
+						"hash_multiple_batches",
+						"bitmap_lossy_blocks",
+						"index_only_scan_heap_fetches",
+						"memoize_low_hit_ratio",
+						"cte_materialized",
+						"jit_on_short_query",
+						"planning_exceeds_execution",
+						"trigger_time",
+						"shared_read_on_warm_runs",
+						"serialize_heavy",
+						"stale_stats",
+						"small_data",
+						"generic_plan_worse",
+						"n_plus_one",
+						"deep_offset"
+					]
+				},
+				"node": {
+					"type": "string"
+				},
+				"path": {
+					"type": "string"
+				},
+				"costMs": {
+					"type": "number"
+				},
+				"buffers": {
+					"type": "number"
+				},
+				"numbers": {
+					"type": "object",
+					"propertyNames": {
+						"type": "string"
+					},
+					"additionalProperties": {
+						"type": "number"
+					}
+				},
+				"hint": {
+					"type": "string"
+				},
+				"location": {
+					"type": "object",
+					"properties": {
+						"file": {
+							"type": "string"
+						},
+						"line": {
+							"type": "integer",
+							"minimum": -9007199254740991,
+							"maximum": 9007199254740991
+						}
+					},
+					"required": ["file", "line"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["rule", "node", "path", "costMs", "buffers", "numbers", "hint"]
+		},
+		"CompareOutput": {
+			"type": "object",
+			"properties": {
+				"query": {
+					"type": "string"
+				},
+				"candidateQuery": {
+					"type": "string"
+				},
+				"params": {
+					"type": "array",
+					"items": {}
+				},
+				"hypothetical": {
+					"type": "object",
+					"properties": {
+						"available": {
+							"type": "boolean"
+						},
+						"costBefore": {
+							"type": "number"
+						},
+						"costAfter": {
+							"type": "number"
+						},
+						"used": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"note": {
+							"type": "string"
+						}
+					},
+					"required": ["available", "note"]
+				},
+				"before": {
+					"$ref": "#/$defs/Measurement"
+				},
+				"after": {
+					"$ref": "#/$defs/Measurement"
+				},
+				"verdict": {
+					"$ref": "#/$defs/Verdict"
+				}
+			},
+			"required": ["query", "candidateQuery", "params", "before", "after", "verdict"]
+		},
+		"Verdict": {
+			"type": "object",
+			"properties": {
+				"decision": {
+					"type": "string",
+					"enum": ["keep", "keep (time only)", "reject", "reject (noise)"]
+				},
+				"rule": {
+					"type": "string"
+				},
+				"reason": {
+					"type": "string"
+				},
+				"bufferChange": {
+					"type": "number"
+				},
+				"timeChange": {
+					"type": "number"
+				}
+			},
+			"required": ["decision", "rule", "reason", "bufferChange", "timeChange"]
+		},
+		"CounterAgeRow": {
+			"type": "object",
+			"properties": {
+				"age": {
+					"type": "number"
+				},
+				"since_start": {
+					"type": "boolean"
+				}
+			},
+			"required": ["age", "since_start"],
+			"additionalProperties": false
+		},
+		"UnusedIndexRow": {
+			"type": "object",
+			"properties": {
+				"index_name": {
+					"type": "string"
+				},
+				"table_name": {
+					"type": "string"
+				},
+				"size": {
+					"type": "number"
+				},
+				"definition": {
+					"type": "string"
+				}
+			},
+			"required": ["index_name", "table_name", "size", "definition"],
+			"additionalProperties": false
+		},
+		"DuplicateIndexRow": {
+			"type": "object",
+			"properties": {
+				"index_name": {
+					"type": "string"
+				},
+				"table_name": {
+					"type": "string"
+				},
+				"size": {
+					"type": "number"
+				},
+				"definition": {
+					"type": "string"
+				},
+				"duplicate_of": {
+					"type": "string"
+				}
+			},
+			"required": ["index_name", "table_name", "size", "definition", "duplicate_of"],
+			"additionalProperties": false
+		},
+		"RedundantIndexRow": {
+			"type": "object",
+			"properties": {
+				"index_name": {
+					"type": "string"
+				},
+				"table_name": {
+					"type": "string"
+				},
+				"size": {
+					"type": "number"
+				},
+				"definition": {
+					"type": "string"
+				},
+				"covered_by": {
+					"type": "string"
+				},
+				"schema_name": {
+					"type": "string"
+				}
+			},
+			"required": ["index_name", "table_name", "size", "definition", "covered_by", "schema_name"],
+			"additionalProperties": false
+		},
+		"InvalidIndexRow": {
+			"type": "object",
+			"properties": {
+				"index_name": {
+					"type": "string"
+				},
+				"table_name": {
+					"type": "string"
+				},
+				"definition": {
+					"type": "string"
+				}
+			},
+			"required": ["index_name", "table_name", "definition"],
+			"additionalProperties": false
+		},
+		"UnindexedForeignKeyRow": {
+			"type": "object",
+			"properties": {
+				"constraint_name": {
+					"type": "string"
+				},
+				"table_name": {
+					"type": "string"
+				},
+				"columns": {
+					"type": "string"
+				},
+				"referenced": {
+					"type": "string"
+				}
+			},
+			"required": ["constraint_name", "table_name", "columns", "referenced"],
+			"additionalProperties": false
+		},
+		"DeadTableRow": {
+			"type": "object",
+			"properties": {
+				"table_name": {
+					"type": "string"
+				},
+				"live": {
+					"type": "number"
+				},
+				"dead": {
+					"type": "number"
+				},
+				"dead_ratio": {
+					"type": ["number", "null"]
+				},
+				"never_analyzed": {
+					"type": "boolean"
+				},
+				"vacuum_age": {
+					"type": ["number", "null"]
+				}
+			},
+			"required": ["table_name", "live", "dead", "dead_ratio", "never_analyzed", "vacuum_age"],
+			"additionalProperties": false
+		},
+		"CacheHitRow": {
+			"type": "object",
+			"properties": {
+				"table_name": {
+					"type": "string"
+				},
+				"size": {
+					"type": "number"
+				},
+				"hit_ratio": {
+					"type": ["number", "null"]
+				},
+				"reads": {
+					"type": "number"
+				}
+			},
+			"required": ["table_name", "size", "hit_ratio", "reads"],
+			"additionalProperties": false
+		},
+		"SequenceRow": {
+			"type": "object",
+			"properties": {
+				"sequence_name": {
+					"type": "string"
+				},
+				"data_type": {
+					"type": "string"
+				},
+				"last_value": {
+					"type": "number"
+				},
+				"max_value": {
+					"type": "number"
+				},
+				"used_ratio": {
+					"type": "number"
+				}
+			},
+			"required": ["sequence_name", "data_type", "last_value", "max_value", "used_ratio"],
+			"additionalProperties": false
+		},
+		"HotTableRow": {
+			"type": "object",
+			"properties": {
+				"table_name": {
+					"type": "string"
+				},
+				"updates": {
+					"type": "number"
+				},
+				"hot_ratio": {
+					"type": "number"
+				}
+			},
+			"required": ["table_name", "updates", "hot_ratio"],
+			"additionalProperties": false
+		},
+		"StatementRow": {
+			"type": "object",
+			"properties": {
+				"calls": {
+					"type": "number"
+				},
+				"total_ms": {
+					"type": "number"
+				},
+				"mean_ms": {
+					"type": "number"
+				},
+				"max_ms": {
+					"type": "number"
+				},
+				"rows_per_call": {
+					"type": ["number", "null"]
+				},
+				"shared_hit": {
+					"type": "number"
+				},
+				"shared_read": {
+					"type": "number"
+				},
+				"temp_blocks": {
+					"type": "number"
+				},
+				"query": {
+					"type": ["string", "null"]
+				}
+			},
+			"required": [
+				"calls",
+				"total_ms",
+				"mean_ms",
+				"max_ms",
+				"rows_per_call",
+				"shared_hit",
+				"shared_read",
+				"temp_blocks",
+				"query"
+			],
+			"additionalProperties": false
+		},
+		"DrizzleInfo": {
+			"type": "object",
+			"properties": {
+				"version": {
+					"type": "string"
+				},
+				"driver": {
+					"type": "string"
+				},
+				"mode": {
+					"type": "string",
+					"enum": ["build", "run"]
+				}
+			},
+			"required": ["version", "driver", "mode"]
+		},
+		"QueryGroup": {
+			"type": "object",
+			"properties": {
+				"sql": {
+					"type": "string"
+				},
+				"count": {
+					"type": "number"
+				},
+				"params": {
+					"type": "array",
+					"items": {}
+				}
+			},
+			"required": ["sql", "count", "params"]
+		},
+		"InstalledPackage": {
+			"type": "object",
+			"properties": {
+				"version": {
+					"type": "string"
+				},
+				"path": {
+					"type": "string"
+				}
+			},
+			"required": ["version", "path"],
+			"additionalProperties": false
+		},
+		"Spread": {
+			"type": "object",
+			"properties": {
+				"cold": {
+					"type": "number"
+				},
+				"median": {
+					"type": "number"
+				},
+				"min": {
+					"type": "number"
+				},
+				"max": {
+					"type": "number"
+				}
+			},
+			"required": ["cold", "median", "min", "max"]
+		},
+		"IndexCandidate": {
+			"type": "object",
+			"properties": {
+				"table": {
+					"type": "string",
+					"description": "schema-qualified table, `public.events`"
+				},
+				"columns": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"name": {
+								"type": "string"
+							},
+							"order": {
+								"type": "string",
+								"enum": ["asc", "desc"]
+							}
+						},
+						"required": ["name", "order"],
+						"additionalProperties": false
+					}
+				}
+			},
+			"required": ["table", "columns"],
+			"additionalProperties": false
+		}
+	}
+}

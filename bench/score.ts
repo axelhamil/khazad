@@ -1,0 +1,73 @@
+import type { RuleId } from "@packages/contract/rule-ids";
+import { DEFECTS, type Defect } from "./defects.ts";
+
+/** The advisor's winning index: its key column names in order and its verdict. */
+export interface AdvisorWinner {
+	columns: string[];
+	decision: string;
+}
+
+/** What one defect run showed: the rule ids found, the compare verdict, the advisor winner, the exit code and why it failed. */
+export interface DefectResult {
+	id: string;
+	found: RuleId[];
+	verdict?: string;
+	winner?: AdvisorWinner;
+	exitCode: number;
+	pass: boolean;
+	reasons: string[];
+}
+
+/** The eval score: planted defects detected out of the planted ones, rules a control forbids, wrong keeps. */
+export interface Score {
+	detected: number;
+	total: number;
+	falseAlarms: number;
+	falseKeeps: number;
+}
+
+/**
+ * Scores a run of the manifest: a planted defect (one expecting rules, an audit section or an advisor
+ * winner) counts as detected when it passed; every rule found that its defect lists in `absentRules` is a
+ * false alarm; a `keep` verdict where a `reject` was expected, or an advisor winner where none should win,
+ * is a false keep (the reverse is a plain failure).
+ */
+export function score(results: readonly DefectResult[], defects: readonly Defect[] = DEFECTS): Score {
+	const planted = defects.filter(isPlanted);
+	const judged = results.map((result) => ({ result, defect: defectOf(result, defects) }));
+
+	return {
+		detected: judged.filter(({ result, defect }) => isPlanted(defect) && result.pass).length,
+		total: planted.length,
+		falseAlarms: judged.reduce((sum, { result, defect }) => sum + falseAlarmsOf(result, defect), 0),
+		falseKeeps: judged.filter(({ result, defect }) => isFalseKeep(result, defect)).length,
+	};
+}
+
+function isPlanted(defect: Defect): boolean {
+	return (
+		(defect.expect.rules?.length ?? 0) > 0 ||
+		defect.expect.auditSection !== undefined ||
+		defect.expect.winnerColumns !== undefined
+	);
+}
+
+function defectOf(result: DefectResult, defects: readonly Defect[]): Defect {
+	const defect = defects.find((candidate) => candidate.id === result.id);
+
+	if (!defect) throw new Error(`result for unknown defect "${result.id}"`);
+
+	return defect;
+}
+
+function falseAlarmsOf(result: DefectResult, defect: Defect): number {
+	const absent = defect.expect.absentRules ?? [];
+
+	return result.found.filter((rule) => absent.includes(rule)).length;
+}
+
+function isFalseKeep(result: DefectResult, defect: Defect): boolean {
+	if (defect.expect.noWinner) return result.winner !== undefined;
+
+	return (defect.expect.verdict?.startsWith("reject") ?? false) && (result.verdict?.startsWith("keep") ?? false);
+}

@@ -1,0 +1,9 @@
+{
+	"$schema": "https://turbo.build/schema.json",
+	"extends": ["//"],
+	"tasks": {
+		"type-check": {
+			"inputs": ["checks/**", "package.json", "tsconfig*.json"]
+		}
+	}
+}

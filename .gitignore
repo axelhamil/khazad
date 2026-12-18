@@ -1,0 +1,24 @@
+# Dependencies
+**/node_modules
+
+# Build
+**/dist
+**/*.tsbuildinfo
+
+# Turbo
+**/.turbo
+
+# Env
+**/.env
+**/.env.*
+!**/.env.example
+
+# Logs
+**/*.log
+
+# OS / Editor
+**/.DS_Store
+**/*.swp
+
+# Worktrees
+.worktrees/

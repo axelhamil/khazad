@@ -1,0 +1,268 @@
+import { describe, expect, test } from "bun:test";
+import type { JsonObject } from "@packages/kit/values";
+import {
+	type Candidate,
+	type ColumnUse,
+	columnUses,
+	type ExistingIndex,
+	generateCandidates,
+} from "../domain/candidates.ts";
+
+function seqScan(alias: string, table: string, filter?: string): JsonObject {
+	return {
+		"Node Type": "Seq Scan",
+		"Parent Relationship": "Outer",
+		"Relation Name": table,
+		Schema: "app",
+		Alias: alias,
+		Output: [`${alias}.id`],
+		...(filter ? { Filter: filter } : {}),
+	};
+}
+
+function sorted(sortKey: string[], child: JsonObject): JsonObject {
+	return { "Node Type": "Sort", "Parent Relationship": "Outer", "Sort Key": sortKey, Plans: [child] };
+}
+
+function explain(root: JsonObject): JsonObject {
+	return { Plan: { "Node Type": "Limit", Plans: [root] } };
+}
+
+const TENANT_EVENTS = explain(sorted(["o.created_at DESC"], seqScan("o", "orders", "(o.tenant_id = 3)")));
+
+const STATUS_TOTAL_SORT = explain(
+	sorted(
+		["o.created_at DESC"],
+		seqScan("o", "orders", "(((o.status)::text = 'paid'::text) AND (o.total > '100'::numeric))"),
+	),
+);
+
+const JOIN_GROUP = {
+	Plan: {
+		"Node Type": "Aggregate",
+		"Group Key": ["c.email"],
+		Plans: [
+			{
+				"Node Type": "Hash Join",
+				"Hash Cond": "(o.customer_id = c.id)",
+				Plans: [
+					seqScan("o", "orders", "(o.total > '100'::numeric)"),
+					{ "Node Type": "Hash", Plans: [seqScan("c", "customers", "(lower(c.email) = 'u1'::text)")] },
+				],
+			},
+		],
+	},
+};
+
+function names(candidates: Candidate[]): string[] {
+	return candidates.map(
+		(candidate) =>
+			`${candidate.table}(${candidate.columns.map((column) => `${column.name}${column.order === "desc" ? " desc" : ""}`).join(", ")})`,
+	);
+}
+
+function use(column: string, role: ColumnUse["role"]): ColumnUse {
+	return { table: "app.t", column, role, tenant: column === "tenant_id", order: "asc" };
+}
+
+function index(columns: string[], options: { partial?: string; method?: string } = {}): ExistingIndex {
+	return {
+		name: `t_${columns.join("_")}_idx`,
+		table: "app.orders",
+		method: options.method ?? "btree",
+		keys: columns.map((column) => {
+			const [name = "", direction] = column.split(" ");
+
+			return { column: name === "(expr)" ? undefined : name, order: direction === "desc" ? "desc" : "asc" };
+		}),
+		unique: false,
+		partial: options.partial,
+	};
+}
+
+describe("index candidates", () => {
+	test("equality on tenant_id and sort on created_at gives (tenant_id, created_at) before (created_at, tenant_id)", () => {
+		const candidates = names(generateCandidates(columnUses(TENANT_EVENTS), []));
+
+		expect(candidates).toEqual([
+			"app.orders(tenant_id)",
+			"app.orders(tenant_id, created_at desc)",
+			"app.orders(created_at desc)",
+			"app.orders(created_at desc, tenant_id)",
+		]);
+	});
+
+	test("equality columns come before a range column, range before sort", () => {
+		const widest = generateCandidates(columnUses(STATUS_TOTAL_SORT), []).filter(
+			(candidate) => candidate.columns.length === 3,
+		);
+
+		expect(names(widest)).toEqual(["app.orders(status, total, created_at desc)"]);
+	});
+
+	test("never more than 3 key columns, even with 5 used columns", () => {
+		const uses = [
+			use("a", "sort"),
+			use("b", "range"),
+			use("c", "equality"),
+			use("d", "group"),
+			use("tenant_id", "equality"),
+		];
+		const candidates = generateCandidates(uses, []);
+
+		expect(Math.max(...candidates.map((candidate) => candidate.columns.length))).toBe(3);
+		expect(names(candidates.filter((candidate) => candidate.columns.length === 3))).toEqual(["app.t(tenant_id, c, b)"]);
+		expect(Math.max(...generateCandidates(uses, [], { maxKeyColumns: 2 }).map((c) => c.columns.length))).toBe(2);
+	});
+
+	test("a candidate equal to an existing index is dropped", () => {
+		const candidates = names(generateCandidates(columnUses(TENANT_EVENTS), [index(["tenant_id", "created_at desc"])]));
+
+		expect(candidates).not.toContain("app.orders(tenant_id, created_at desc)");
+		expect(candidates).toContain("app.orders(created_at desc, tenant_id)");
+	});
+
+	test("directions cover forward or all reversed: an ASC index scanned backward serves a single DESC column, not a mixed order", () => {
+		const backward = names(generateCandidates(columnUses(TENANT_EVENTS), [index(["created_at"])]));
+		const reversed = names(generateCandidates(columnUses(TENANT_EVENTS), [index(["created_at", "tenant_id desc"])]));
+		const mixed = names(generateCandidates(columnUses(TENANT_EVENTS), [index(["tenant_id", "created_at"])]));
+
+		expect(backward).not.toContain("app.orders(created_at desc)");
+		expect(reversed).not.toContain("app.orders(created_at desc, tenant_id)");
+		expect(mixed).not.toContain("app.orders(tenant_id)");
+		expect(mixed).toContain("app.orders(tenant_id, created_at desc)");
+	});
+
+	test("only a btree index covers a btree candidate: hash, GIN and BRIN drop nothing", () => {
+		for (const method of ["hash", "gin", "brin"])
+			expect(names(generateCandidates(columnUses(TENANT_EVENTS), [index(["tenant_id"], { method })]))).toContain(
+				"app.orders(tenant_id)",
+			);
+	});
+
+	test("an expression key never covers a plain column, and it stops the prefix", () => {
+		const candidates = names(generateCandidates(columnUses(TENANT_EVENTS), [index(["(expr)", "tenant_id"])]));
+		const after = names(generateCandidates(columnUses(TENANT_EVENTS), [index(["tenant_id", "(expr)"])]));
+
+		expect(candidates).toContain("app.orders(tenant_id)");
+		expect(after).not.toContain("app.orders(tenant_id)");
+		expect(after).toContain("app.orders(tenant_id, created_at desc)");
+	});
+
+	test("a candidate that is a strict prefix of an existing index is dropped", () => {
+		const existing = [index(["status", "total", "created_at desc"])];
+		const candidates = names(generateCandidates(columnUses(STATUS_TOTAL_SORT), existing));
+
+		expect(candidates).not.toContain("app.orders(status)");
+		expect(candidates).not.toContain("app.orders(status, total)");
+		expect(candidates).not.toContain("app.orders(status, total, created_at desc)");
+		expect(candidates).toContain("app.orders(total)");
+		expect(candidates).toContain("app.orders(total, status)");
+	});
+
+	test("a partial index covers only its predicate, so it drops no candidate", () => {
+		const candidates = names(
+			generateCandidates(columnUses(TENANT_EVENTS), [index(["tenant_id"], { partial: "(deleted_at IS NULL)" })]),
+		);
+
+		expect(candidates).toContain("app.orders(tenant_id)");
+	});
+
+	test("the same plan gives the same candidate list in the same order", () => {
+		const first = generateCandidates(columnUses(STATUS_TOTAL_SORT), []);
+		const shuffled = generateCandidates([...columnUses(STATUS_TOTAL_SORT)].reverse(), []);
+
+		expect(generateCandidates(columnUses(STATUS_TOTAL_SORT), [])).toEqual(first);
+		expect(shuffled).toEqual(first);
+	});
+
+	test("no used column gives an empty list", () => {
+		expect(columnUses(explain(seqScan("o", "orders")))).toEqual([]);
+		expect(generateCandidates([], [])).toEqual([]);
+	});
+
+	test("join, group and range roles are read from a verbose plan, a column inside a function is not a use", () => {
+		expect(columnUses(JOIN_GROUP)).toEqual([
+			{ table: "app.customers", column: "email", role: "group", tenant: false, order: "asc" },
+			{ table: "app.customers", column: "id", role: "join", tenant: false, order: "asc" },
+			{ table: "app.orders", column: "customer_id", role: "join", tenant: false, order: "asc" },
+			{ table: "app.orders", column: "total", role: "range", tenant: false, order: "asc" },
+		]);
+	});
+
+	test("a hash or merge cond column inside a function, or behind another operator, is no join use", () => {
+		const hashOn = (cond: string) => ({
+			Plan: {
+				"Node Type": "Hash Join",
+				"Hash Cond": cond,
+				Plans: [seqScan("o", "orders"), { "Node Type": "Hash", Plans: [seqScan("c", "customers")] }],
+			},
+		});
+
+		expect(columnUses(hashOn("(lower(o.email) = lower(c.email))"))).toEqual([]);
+		expect(
+			columnUses({ Plan: { ...hashOn(""), "Node Type": "Merge Join", "Merge Cond": "(o.code ~<~ c.code)" } }),
+		).toEqual([]);
+	});
+
+	test("the outer column of a nested loop index cond is a join use, the scanned one an equality", () => {
+		const nestedLoop = {
+			Plan: {
+				"Node Type": "Nested Loop",
+				Plans: [
+					seqScan("c", "customers", "(c.status = 'vip'::text)"),
+					{
+						"Node Type": "Index Scan",
+						"Parent Relationship": "Inner",
+						"Relation Name": "orders",
+						Schema: "app",
+						Alias: "o",
+						"Index Cond": "(o.customer_id = c.id)",
+					},
+				],
+			},
+		};
+
+		expect(columnUses(nestedLoop)).toEqual([
+			{ table: "app.customers", column: "id", role: "join", tenant: false, order: "asc" },
+			{ table: "app.customers", column: "status", role: "equality", tenant: false, order: "asc" },
+			{ table: "app.orders", column: "customer_id", role: "equality", tenant: false, order: "asc" },
+		]);
+	});
+
+	test("a bitmap index scan under a nested loop takes the relation of its bitmap heap scan", () => {
+		const nestedLoop = {
+			Plan: {
+				"Node Type": "Nested Loop",
+				Plans: [
+					seqScan("c", "customers", "(c.status = 'vip'::text)"),
+					{
+						"Node Type": "Bitmap Heap Scan",
+						"Parent Relationship": "Inner",
+						"Relation Name": "orders",
+						Schema: "app",
+						Alias: "o",
+						Plans: [
+							{
+								"Node Type": "BitmapOr",
+								Plans: [
+									{
+										"Node Type": "Bitmap Index Scan",
+										"Index Name": "orders_customer_id_idx",
+										"Index Cond": "(o.customer_id = c.id)",
+									},
+								],
+							},
+						],
+					},
+				],
+			},
+		};
+
+		expect(columnUses(nestedLoop)).toEqual([
+			{ table: "app.customers", column: "id", role: "join", tenant: false, order: "asc" },
+			{ table: "app.customers", column: "status", role: "equality", tenant: false, order: "asc" },
+			{ table: "app.orders", column: "customer_id", role: "equality", tenant: false, order: "asc" },
+		]);
+	});
+});

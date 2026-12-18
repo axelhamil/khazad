@@ -1,0 +1,35 @@
+-- Deterministic: setseed first, then random() and generate_series only; dates from a fixed origin.
+SELECT setseed(0.42);
+
+INSERT INTO users (id, email, name, created_at)
+SELECT g,
+       'User' || g || '@Example.com',
+       'user ' || g || ' ' || repeat(chr(97 + (random() * 25)::int), 320),
+       timestamptz '2025-01-01 00:00:00+00' + g * interval '1 minute'
+FROM generate_series(1, 200000) g;
+
+-- status is skewed for generic-plan-regression: 'pending' is 0.02 % of the rows, every other order is 'delivered'.
+INSERT INTO orders (id, user_id, status, total, created_at)
+SELECT g,
+       1 + (random() * 199999)::int,
+       CASE WHEN random() < 0.0002 THEN 'pending' ELSE 'delivered' END,
+       round((random() * 500)::numeric, 2),
+       timestamptz '2025-01-01 00:00:00+00' + g * interval '1 minute'
+FROM generate_series(1, 200000) g;
+
+INSERT INTO invoices (id, user_id, amount, created_at)
+SELECT g,
+       1 + (random() * 199999)::int,
+       round((random() * 500)::numeric, 2),
+       timestamptz '2025-01-01 00:00:00+00' + g * interval '1 hour'
+FROM generate_series(1, 20000) g;
+
+-- 1,000 tenants of 200 events each, spread over the whole table, so only (tenant_id, created_at) reads 20 rows.
+INSERT INTO events (id, tenant_id, kind, created_at)
+SELECT g,
+       1 + g % 1000,
+       CASE WHEN g % 3 = 0 THEN 'click' ELSE 'view' END,
+       timestamptz '2025-01-01 00:00:00+00' + g * interval '1 minute'
+FROM generate_series(1, 200000) g;
+
+-- No ANALYZE here: the runner analyzes from a new connection once this load committed, like a dev database.

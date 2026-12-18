@@ -1,0 +1,211 @@
+#!/usr/bin/env bun
+import { parseArgs } from "node:util";
+import { failureEnvelope, successEnvelope } from "@packages/contract/envelope";
+import { EXIT, type ExitCode } from "@packages/contract/exit-codes";
+import { toSarif } from "@packages/contract/sarif";
+import {
+	type Command,
+	type CommandOutput,
+	defaultedOption,
+	type OptionSpec,
+	type OptionValues,
+} from "@packages/kit/command";
+import { describeError, errorKind, UsageError } from "@packages/kit/errors";
+import { DEFAULT_TIMEOUTS, openSession, type Session } from "@packages/pg/connection";
+import { resolveDatabaseUrl } from "@packages/pg/url";
+import packageJson from "../package.json" with { type: "json" };
+import { COMMANDS } from "./cli.container.ts";
+import { closeAfter } from "./close-after.ts";
+import { contractFindings, exitCodeOf, findingsOf, parseFailOn } from "./exit.ts";
+
+const GLOBAL_OPTIONS: OptionSpec = {
+	url: { type: "string" },
+	json: { type: "boolean" },
+	sarif: { type: "boolean" },
+	timeout: { type: "string", default: DEFAULT_TIMEOUTS.statementTimeout },
+	"lock-timeout": { type: "string", default: DEFAULT_TIMEOUTS.lockTimeout },
+	"fail-on": { type: "string", default: "none" },
+	help: { type: "boolean", short: "h" },
+};
+
+const GLOBAL_HELP = [
+	"  --url URL            database URL (else env DATABASE_URL, else .env / .env.example up to the git root)",
+	"  --json               machine output",
+	"  --sarif              SARIF 2.1.0 log of the findings that have a file and line (--file), for code scanning;",
+	"                       a finding without one (-e, stdin, drizzle) is left out; not with --json",
+	"  --timeout 30s        SET LOCAL statement_timeout",
+	"  --lock-timeout 2s    SET LOCAL lock_timeout",
+	"  --fail-on none       exit 1 when a finding matches: none (default), any, or rule ids rule_a,rule_b",
+	"  -h, --help           help",
+].join("\n");
+
+const EXIT_CODES = [
+	"Exit codes:",
+	"  0  success, no finding matches --fail-on",
+	"  1  a finding matches --fail-on",
+	"  2  usage: missing or unknown command, bad option or argument, SQL khazad cannot run",
+	"  3  unsafe target: the guard refused the database URL, no connection opened",
+	"  4  database or runtime error (unreachable server, failed statement), even with --fail-on",
+	"With --json, once the command is known, stdout holds one envelope, success or failure (ok false, result null),",
+	"and messages go to stderr; an unknown command prints no envelope, only its message on stderr (exit 2).",
+].join("\n");
+
+const SAFETY = [
+	"Safety: local databases only (localhost, 127.0.0.1, ::1, compose service names), never prod/staging/cloud, no override;",
+	"URL parameters limited to port, user, password, ssl*, application_name, connect_timeout, host (a unix socket).",
+	"Everything runs in BEGIN [READ ONLY] ... ROLLBACK on one reserved connection: khazad never commits.",
+	"Except planner counters: ANALYZE (--analyze, or in a setup) and CREATE INDEX update reltuples, relpages and the",
+	"analyze counters in place, which ROLLBACK does not undo; investigate reads the table facts before them.",
+	"Guards against accidents, not adversarial input: effects outside the transaction (dblink_exec, COPY TO PROGRAM,",
+	"setval, replication slots, pg_terminate_backend) and a --run snippet's own connection are not rolled back (SECURITY.md).",
+].join("\n");
+
+/**
+ * Full help text: every command with its usage and options.
+ */
+export function helpText(): string {
+	const commands = COMMANDS.map((command) => `khazad ${command.usage}\n  ${command.summary}\n${command.help}`).join(
+		"\n\n",
+	);
+
+	return `khazad: measure and optimize PostgreSQL queries on a local database (13 to 19)\n\n${commands}\n\nGlobal options:\n${GLOBAL_HELP}\n\n${EXIT_CODES}\n\n${SAFETY}\n`;
+}
+
+/**
+ * Parses argv, runs the command on a guarded session and prints its output.
+ * Contract: never throws; returns the exit code of `EXIT`: 0 ok, 1 a finding matches `--fail-on`,
+ * 2 usage, 3 unsafe target, 4 database or runtime error. With `--json`, stdout holds exactly one
+ * envelope, the failure one on error, and the human message goes to stderr only.
+ */
+export async function main(argv: string[], cwd = process.cwd()): Promise<ExitCode> {
+	const [name, ...rest] = argv;
+	const command = COMMANDS.find((candidate) => candidate.name === name);
+
+	if (!name) {
+		process.stderr.write(helpText());
+
+		return EXIT.usage;
+	}
+
+	if (name === "help" || name === "--help" || name === "-h") {
+		process.stdout.write(helpText());
+
+		return EXIT.ok;
+	}
+
+	if (!command) {
+		process.stderr.write(
+			`khazad: unknown command "${name}". Commands: ${COMMANDS.map((item) => item.name).join(", ")}. See khazad --help.\n`,
+		);
+
+		return EXIT.usage;
+	}
+
+	try {
+		const run = await execute(command, rest, cwd);
+
+		printLine(process.stdout, run.printed);
+
+		return run.exitCode;
+	} catch (error) {
+		return reportFailure(command.name, error, rest.includes("--json"));
+	}
+}
+
+/**
+ * Runs one command and returns what it prints, whatever `--fail-on` decides; used by the tests.
+ * Contract: throws what the command throws.
+ */
+export async function runCommand(command: Command<Session>, args: string[], cwd: string): Promise<string> {
+	const run = await execute(command, args, cwd);
+
+	return run.printed;
+}
+
+interface Run {
+	printed: string;
+	exitCode: typeof EXIT.ok | typeof EXIT.findings;
+}
+
+async function execute(command: Command<Session>, args: string[], cwd: string): Promise<Run> {
+	const { values, positionals } = parse(command, args);
+
+	if (values.help === true)
+		return {
+			printed: `khazad ${command.usage}\n  ${command.summary}\n${command.help}\n\nGlobal options:\n${GLOBAL_HELP}`,
+			exitCode: EXIT.ok,
+		};
+
+	if (values.sarif === true && values.json === true)
+		throw new UsageError("--sarif and --json are two output formats: pass one of them.");
+
+	const failOn = parseFailOn(defaultedOption(values, "fail-on"));
+
+	let session: Session | undefined;
+	const connect = async () => {
+		session ??= await openSession({
+			resolved: resolveDatabaseUrl(typeof values.url === "string" ? values.url : undefined, cwd),
+			statementTimeout: defaultedOption(values, "timeout"),
+			lockTimeout: defaultedOption(values, "lock-timeout"),
+		});
+
+		return session;
+	};
+
+	const output = await closeAfter(
+		() => command.run({ connect, values, positionals, cwd }),
+		async () => session?.close(),
+	);
+
+	return {
+		printed: render(command.name, output, session, values),
+		exitCode: failOn(findingsOf(output)) ? EXIT.findings : EXIT.ok,
+	};
+}
+
+function parse(command: Command<Session>, args: string[]): { values: OptionValues; positionals: string[] } {
+	try {
+		return parseArgs({
+			args,
+			options: { ...GLOBAL_OPTIONS, ...command.options },
+			allowPositionals: true,
+			strict: true,
+		});
+	} catch (error) {
+		const reason = describeError(error);
+
+		throw new UsageError(`${reason}\nusage: khazad ${command.usage}`);
+	}
+}
+
+function reportFailure(name: string, error: unknown, json: boolean): ExitCode {
+	const message = describeError(error);
+
+	process.stderr.write(`khazad ${name}: ${message}\n`);
+
+	if (json)
+		printLine(process.stdout, JSON.stringify(failureEnvelope(name, { code: errorKind(error), message }), null, 2));
+
+	return exitCodeOf(error);
+}
+
+function printLine(stream: NodeJS.WriteStream, text: string): void {
+	stream.write(text.endsWith("\n") ? text : `${text}\n`);
+}
+
+function render(name: string, output: CommandOutput, session: Session | undefined, values: OptionValues): string {
+	if (values.json === true) return JSON.stringify(successEnvelope(name, output.json, session), null, 2);
+
+	if (values.sarif === true)
+		return JSON.stringify(
+			toSarif(contractFindings(findingsOf(output)), { name: "khazad", version: packageJson.version }),
+			null,
+			2,
+		);
+
+	if (!session) return output.text;
+
+	return `db: ${session.origin.url} (from ${session.origin.source}) · PostgreSQL ${session.capabilities.version}\n${output.text}`;
+}
+
+if (import.meta.main) process.exitCode = await main(Bun.argv.slice(2));

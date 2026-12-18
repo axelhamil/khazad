@@ -1,0 +1,16 @@
+name: Feature request
+description: A query problem khazad does not catch or measure yet
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: The query, plan or schema situation khazad misses, ideally with a minimal SQL reproduction.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What khazad should report or do. Check docs/roadmap/ROADMAP.md first, it may be planned.

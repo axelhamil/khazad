@@ -1,0 +1,48 @@
+{
+	"name": "khazad-monorepo",
+	"private": true,
+	"version": "0.0.0",
+	"type": "module",
+	"scripts": {
+		"build": "turbo run build",
+		"test": "turbo run test",
+		"type-check": "turbo run type-check",
+		"check": "biome check .",
+		"fix": "biome check --write .",
+		"ci:check": "biome ci .",
+		"check:duplication": "jscpd --no-gitignore --fail-on-empty ./apps ./modules ./packages ./bench ./tools ./infra",
+		"check:unused": "knip",
+		"check:boundaries": "depcruise apps packages modules bench tools --config .dependency-cruiser.cjs",
+		"check:kit-jsdoc": "bun infra/checks/check-kit-jsdoc.ts",
+		"check:agents": "bun infra/checks/check-agents.ts",
+		"check:docs-count": "bun infra/checks/check-docs-count.ts",
+		"check:leaks": "bun infra/checks/check-leaks.ts",
+		"bench:run": "bun bench/run.ts",
+		"prepare": "husky"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2",
+		"@commitlint/cli": "^21.3.0",
+		"@commitlint/config-conventional": "^21.3.0",
+		"@types/bun": "^1.4.4",
+		"dependency-cruiser": "^18.9.0",
+		"husky": "^9.1.7",
+		"jscpd": "^5.4.3",
+		"knip": "^6.50.0",
+		"lint-staged": "^17.6.3",
+		"turbo": "^2.11.10",
+		"typescript": "^5"
+	},
+	"packageManager": "pnpm@12.16.1",
+	"engines": {
+		"bun": ">=1.4.4"
+	},
+	"lint-staged": {
+		"*.{ts,tsx,js,jsx,cjs,mjs}": [
+			"biome check --write --no-errors-on-unmatched"
+		],
+		"*.json": [
+			"biome format --write --no-errors-on-unmatched"
+		]
+	}
+}

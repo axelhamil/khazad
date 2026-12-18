@@ -1,0 +1,34 @@
+name: Bug report
+description: khazad measured, refused or crashed in a way it should not
+labels: [bug]
+body:
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact khazad command, with the SQL or the snippet (replace private data).
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: What khazad printed (`--json` output if possible) and its exit code.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: khazad commit, Bun version, PostgreSQL version (`khazad probe` prints it), drizzle-orm version if relevant.
+    validations:
+      required: true

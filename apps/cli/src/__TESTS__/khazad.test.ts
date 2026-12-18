@@ -1,0 +1,761 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseEnvelope } from "@packages/contract/envelope";
+import { isObject } from "@packages/kit/values";
+import { readColumns } from "@packages/pg/catalog";
+import { openSession } from "@packages/pg/connection";
+import { assertLocalDatabase } from "@packages/pg/guard";
+import { at, commitSql, containerUrl, FIXTURES, listAt, startContainers, stopContainers } from "@packages/test/helpers";
+import { SQL } from "bun";
+import { runCommand } from "../main.ts";
+import {
+	auditCommand,
+	compareCommand,
+	drizzleCommand,
+	explainCommand,
+	investigateCommand,
+	probeCommand,
+	statementsCommand,
+	statsCommand,
+} from "./commands.ts";
+import { runJson } from "./run-json.ts";
+
+const TIMEOUT = 60_000;
+const EVENTS_SEED = join(FIXTURES, "seed-events.sql");
+const TENANT_QUERY = "SELECT id, created_at FROM events WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 20";
+let url18 = "";
+
+const CONTAINERS_UP_TIMEOUT = 600_000;
+const CONTAINERS_DOWN_TIMEOUT = 60_000;
+
+beforeAll(() => {
+	startContainers();
+	url18 = containerUrl(18) ?? "";
+}, CONTAINERS_UP_TIMEOUT);
+
+afterAll(() => {
+	stopContainers();
+}, CONTAINERS_DOWN_TIMEOUT);
+
+function rules(measurement: unknown): string[] {
+	return listAt(measurement, "findings").map((finding) => String(at(finding, "rule")));
+}
+
+describe("safety", () => {
+	test("refuses a production-looking or remote database, accepts local ones", () => {
+		expect(() => assertLocalDatabase("postgres://u:p@localhost:5432/shop_prod")).toThrow(/production or staging/);
+		expect(() => assertLocalDatabase("postgres://u:p@db.x.rds.amazonaws.com:5432/app")).toThrow(/cloud|not local/);
+		expect(() => assertLocalDatabase("postgres://u:p@10.0.0.5:5432/app")).toThrow(/not local/);
+		expect(() => assertLocalDatabase("postgres://postgres:p@127.0.0.1:5433/postgres")).not.toThrow();
+		expect(() => assertLocalDatabase("postgres://u:p@db:5432/app_test")).not.toThrow();
+	});
+
+	test("rejects SQL that would escape the rolled-back transaction", async () => {
+		await expect(runJson(explainCommand, ["--url", url18, "-e", "SELECT 1; COMMIT"])).rejects.toThrow(
+			/transaction control/,
+		);
+		await expect(
+			runJson(compareCommand, ["--url", url18, "-e", "SELECT 1", "--index", "CREATE INDEX CONCURRENTLY ON t (a)"]),
+		).rejects.toThrow(/CONCURRENTLY cannot run in a transaction/);
+		await expect(runJson(explainCommand, ["--url", url18, "-e", "DELETE FROM events"])).rejects.toThrow(/--write/);
+	});
+
+	test(
+		"nothing persists after explain and compare with setup",
+		async () => {
+			await runJson(explainCommand, [
+				"--url",
+				url18,
+				"--setup",
+				EVENTS_SEED,
+				"-e",
+				"SELECT count(*) FROM events",
+				"--runs",
+				"1",
+			]);
+			await runJson(compareCommand, [
+				"--url",
+				url18,
+				"--setup",
+				EVENTS_SEED,
+				"-e",
+				"SELECT count(*) FROM events",
+				"--index",
+				"CREATE INDEX ON events (status)",
+				"--runs",
+				"1",
+			]);
+
+			const client = new SQL({ url: url18, max: 1 });
+			const [row] = await client.unsafe("SELECT to_regclass('events') IS NULL AS gone");
+
+			await client.close();
+			expect(isObject(row) && row.gone).toBe(true);
+		},
+		TIMEOUT,
+	);
+});
+
+describe("contract drift", () => {
+	test(
+		"a renamed optional field in real probe output fails parseEnvelope",
+		async () => {
+			const printed: unknown = JSON.parse(
+				await runCommand(probeCommand, ["--url", url18, "--repo", FIXTURES, "--json"], FIXTURES),
+			);
+			const result = at(printed, "result");
+
+			if (!isObject(printed) || !isObject(result)) throw new Error("probe --json did not print an envelope");
+
+			const { repo, ...rest } = result;
+
+			expect(repo).toBe(FIXTURES);
+			expect(parseEnvelope(printed).ok).toBe(true);
+			expect(() => parseEnvelope({ ...printed, result: { ...rest, repository: repo } })).toThrow();
+		},
+		TIMEOUT,
+	);
+});
+
+describe("explain and compare", () => {
+	test(
+		"explain --json output parses with the explain schema and carries schemaVersion 1",
+		async () => {
+			const printed = await runCommand(explainCommand, ["--url", url18, "-e", "SELECT 1", "--json"], FIXTURES);
+			const envelope = parseEnvelope(JSON.parse(printed));
+
+			expect(envelope.schemaVersion).toBe(1);
+			expect(envelope.command).toBe("explain");
+			expect(envelope.connection?.source).toBe("--url");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"seeded table: seq scan finding and warm medians",
+		async () => {
+			const output = await runJson(explainCommand, [
+				"--url",
+				url18,
+				"--setup",
+				EVENTS_SEED,
+				"-e",
+				TENANT_QUERY,
+				"--params",
+				"[46]",
+			]);
+
+			expect(rules(at(output, "custom"))).toContain("seq_scan_selective_filter");
+			expect(Number(at(output, "custom", "median", "sharedHit"))).toBeGreaterThan(1000);
+			expect(listAt(output, "custom", "runs")).toHaveLength(5);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"matching index is kept with a real buffers drop, a useless one is rejected",
+		async () => {
+			const base = ["--url", url18, "--setup", EVENTS_SEED, "-e", TENANT_QUERY, "--params", "[46]", "--runs", "3"];
+			const kept = await runJson(compareCommand, [
+				...base,
+				"--index",
+				"CREATE INDEX ON events (tenant_id, created_at DESC)",
+			]);
+			const rejected = await runJson(compareCommand, [...base, "--index", "CREATE INDEX ON events (payload)"]);
+
+			expect(at(kept, "verdict", "decision")).toBe("keep");
+			expect(Number(at(kept, "verdict", "bufferChange"))).toBeLessThan(-0.5);
+			expect(at(rejected, "verdict", "decision")).toBe("reject");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"generic plan loses a partial index the custom plan uses",
+		async () => {
+			const output = await runJson(explainCommand, [
+				"--url",
+				url18,
+				"--setup",
+				EVENTS_SEED,
+				"-e",
+				"SELECT id FROM events WHERE status = $1 ORDER BY created_at LIMIT 10",
+				"--params",
+				'["pending"]',
+				"--analyze",
+				"events",
+				"--setup",
+				join(FIXTURES, "partial-index.sql"),
+				"--generic",
+				"--runs",
+				"2",
+			]);
+
+			expect(at(output, "genericPlanDiffers")).toBe(true);
+			expect(listAt(output, "custom", "indexesUsed")).toContain("events_pending_idx");
+			expect(listAt(output, "generic", "indexesUsed")).not.toContain("events_pending_idx");
+		},
+		TIMEOUT,
+	);
+});
+
+describe("audit", () => {
+	test(
+		"finds a duplicate index, a redundant index and a foreign key without index",
+		async () => {
+			await commitSql(
+				url18,
+				`DROP SCHEMA IF EXISTS audit_fixture CASCADE;
+				 CREATE SCHEMA audit_fixture;
+				 CREATE TABLE audit_fixture.accounts (id int PRIMARY KEY);
+				 CREATE TABLE audit_fixture.orders (id int PRIMARY KEY, account_id int REFERENCES audit_fixture.accounts, status text, created_at timestamptz);
+				 CREATE INDEX orders_status_a ON audit_fixture.orders (status);
+				 CREATE INDEX orders_status_b ON audit_fixture.orders (status);
+				 CREATE INDEX orders_created ON audit_fixture.orders (created_at);
+				 CREATE INDEX orders_created_status ON audit_fixture.orders (created_at, status);`,
+			);
+
+			try {
+				const output = await runJson(auditCommand, ["--url", url18]);
+				const names = (key: string, field: string) => listAt(output, key).map((row) => at(row, field));
+
+				expect(names("duplicates", "index_name")).toContain("orders_status_a");
+				expect(names("redundant", "index_name")).toContain("orders_created");
+				expect(names("unindexedForeignKeys", "columns")).toContain("account_id");
+			} finally {
+				await commitSql(url18, "DROP SCHEMA audit_fixture CASCADE");
+			}
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"the index proposed for a foreign key of a mixed-case table runs as given",
+		async () => {
+			await commitSql(
+				url18,
+				`DROP SCHEMA IF EXISTS audit_case CASCADE;
+				 CREATE SCHEMA audit_case;
+				 CREATE TABLE audit_case."Parent" (id int PRIMARY KEY);
+				 CREATE TABLE audit_case."Child" (id int PRIMARY KEY, "parentId" int REFERENCES audit_case."Parent");`,
+			);
+
+			try {
+				const text = await runCommand(auditCommand, ["--url", url18], FIXTURES);
+				const proposal = text.match(/CREATE INDEX ON audit_case\.\S+ \([^)]*\);/)?.[0] ?? "";
+
+				expect(proposal).toBe('CREATE INDEX ON audit_case."Child" ("parentId");');
+
+				await commitSql(url18, proposal);
+			} finally {
+				await commitSql(url18, "DROP SCHEMA audit_case CASCADE");
+			}
+		},
+		TIMEOUT,
+	);
+});
+
+describe("catalog reads with --json", () => {
+	const oddColumnNames = async (columns: string[]) => {
+		const session = await openSession({
+			resolved: { url: url18, source: "test" },
+			statementTimeout: "30s",
+			lockTimeout: "2s",
+		});
+
+		try {
+			const rows = await session.transaction("read", (tx) => readColumns(tx, "public", "odd_columns", columns));
+
+			return rows.map((row) => row.column_name);
+		} finally {
+			await session.close();
+		}
+	};
+
+	test(
+		"stats returns the relation, its indexes and its column statistics",
+		async () => {
+			await commitSql(
+				url18,
+				`DROP TABLE IF EXISTS stats_fixture;
+				 CREATE TABLE stats_fixture (id int PRIMARY KEY, status text);
+				 INSERT INTO stats_fixture SELECT g, CASE WHEN g % 10 = 0 THEN 'done' ELSE 'open' END FROM generate_series(1, 1000) g;
+				 ANALYZE stats_fixture;`,
+			);
+
+			try {
+				const output = await runJson(statsCommand, ["stats_fixture", "--url", url18]);
+
+				expect(at(output, "table")).toBe("public.stats_fixture");
+				expect(listAt(output, "indexes").map((row) => at(row, "name"))).toEqual(["stats_fixture_pkey"]);
+				expect(listAt(output, "columns").map((row) => at(row, "column_name"))).toEqual(["id", "status"]);
+			} finally {
+				await commitSql(url18, "DROP TABLE IF EXISTS stats_fixture");
+			}
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"stats --columns reads a column whose name holds a comma or a quote",
+		async () => {
+			await commitSql(
+				url18,
+				`DROP TABLE IF EXISTS odd_columns;
+				 CREATE TABLE odd_columns ("a,b" int, "q""x" int, plain int);
+				 INSERT INTO odd_columns SELECT g, g, g FROM generate_series(1, 100) g;
+				 ANALYZE odd_columns;`,
+			);
+
+			try {
+				const output = await runJson(statsCommand, ["odd_columns", "--url", url18, "--columns", "plain"]);
+				const columns = await oddColumnNames(["a,b", 'q"x']);
+
+				expect(listAt(output, "columns").map((row) => at(row, "column_name"))).toEqual(["plain"]);
+				expect(columns).toEqual(["a,b", 'q"x']);
+			} finally {
+				await commitSql(url18, "DROP TABLE IF EXISTS odd_columns");
+			}
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"stats of an inheritance parent lists each column once, with the statistics of the whole hierarchy",
+		async () => {
+			await commitSql(
+				url18,
+				`DROP TABLE IF EXISTS inherit_parent CASCADE;
+				 CREATE TABLE inherit_parent (id int, kind text);
+				 CREATE TABLE inherit_child () INHERITS (inherit_parent);
+				 INSERT INTO inherit_parent SELECT g, 'parent' FROM generate_series(1, 100) g;
+				 INSERT INTO inherit_child SELECT g, 'child' FROM generate_series(1, 100) g;
+				 ANALYZE inherit_parent;`,
+			);
+
+			try {
+				const output = await runJson(statsCommand, ["inherit_parent", "--url", url18]);
+				const kinds = listAt(output, "columns").filter((row) => at(row, "column_name") === "kind");
+
+				expect(listAt(output, "columns").map((row) => at(row, "column_name"))).toEqual(["id", "kind"]);
+				expect(kinds.map((row) => at(row, "n_distinct"))).toEqual([2]);
+			} finally {
+				await commitSql(url18, "DROP TABLE IF EXISTS inherit_parent CASCADE");
+			}
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"statements returns the pg_stat_statements rows of the database",
+		async () => {
+			await commitSql(url18, "CREATE EXTENSION IF NOT EXISTS pg_stat_statements; SELECT count(*) FROM pg_class");
+
+			const output = await runJson(statementsCommand, ["--url", url18]);
+
+			expect(at(output, "available")).toBe(true);
+			expect(listAt(output, "rows").length).toBeGreaterThan(0);
+		},
+		TIMEOUT,
+	);
+});
+
+describe("audit and investigate index reads", () => {
+	test(
+		"no redundant proposal for a key collation or INCLUDE columns the longer index lacks; an invalid index covers no FK and makes no index redundant or duplicate",
+		async () => {
+			await commitSql(
+				url18,
+				`DROP SCHEMA IF EXISTS audit_edges CASCADE;
+				 CREATE SCHEMA audit_edges;
+				 CREATE TABLE audit_edges.p (id int PRIMARY KEY);
+				 CREATE TABLE audit_edges.r (a text, b text, x int, y int, p_id int REFERENCES audit_edges.p);
+				 CREATE INDEX r_a_c ON audit_edges.r (a COLLATE "C");
+				 CREATE INDEX r_a_b ON audit_edges.r (a, b);
+				 CREATE INDEX r_x_incl ON audit_edges.r (x) INCLUDE (y);
+				 CREATE INDEX r_x_a ON audit_edges.r (x, a);
+				 CREATE INDEX r_p_id ON audit_edges.r (p_id);
+				 UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'audit_edges.r_p_id'::regclass;
+				 CREATE INDEX r_y ON audit_edges.r (y);
+				 CREATE INDEX r_y_b ON audit_edges.r (y, b);
+				 UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'audit_edges.r_y_b'::regclass;
+				 CREATE INDEX r_d_a ON audit_edges.r (b);
+				 CREATE INDEX r_d_b ON audit_edges.r (b);
+				 UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'audit_edges.r_d_b'::regclass;`,
+			);
+
+			try {
+				const output = await runJson(auditCommand, ["--url", url18]);
+				const names = (key: string, field: string) => listAt(output, key).map((row) => at(row, field));
+
+				expect(names("redundant", "index_name")).not.toContain("r_a_c");
+				expect(names("redundant", "index_name")).not.toContain("r_x_incl");
+				expect(names("redundant", "index_name")).not.toContain("r_y");
+				expect(names("duplicates", "index_name")).not.toContain("r_d_a");
+				expect(names("duplicates", "index_name")).toContain("r_d_b");
+				expect(names("unindexedForeignKeys", "constraint_name")).toContain("r_p_id_fkey");
+			} finally {
+				await commitSql(url18, "DROP SCHEMA audit_edges CASCADE");
+			}
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"investigate reads index facts of its own tables only: a DDL lock on another table's index does not block it",
+		async () => {
+			await commitSql(
+				url18,
+				`CREATE TABLE lock_mine (id int PRIMARY KEY, v int); INSERT INTO lock_mine SELECT g, g FROM generate_series(1, 100) g;
+				 CREATE INDEX lock_mine_v ON lock_mine (v); CREATE INDEX lock_mine_v_id ON lock_mine (v, id);
+				 CREATE TABLE lock_other (id int PRIMARY KEY, a int); CREATE INDEX lock_other_a ON lock_other (a);
+				 ANALYZE lock_mine;`,
+			);
+
+			const holder = new SQL({ url: url18, max: 1 });
+			const held = await holder.reserve();
+
+			try {
+				await held.unsafe("BEGIN");
+				await held.unsafe("REINDEX INDEX lock_other_a");
+
+				const output = await runJson(investigateCommand, [
+					"--url",
+					url18,
+					"-e",
+					"SELECT id FROM lock_mine WHERE v = $1",
+					"--params",
+					"[1]",
+					"--runs",
+					"1",
+					"--lock-timeout",
+					"500ms",
+				]);
+				const redundant = listAt(output, "statements", 0, "indexes")
+					.filter((index) => listAt(index, "coveredBy").length > 0)
+					.map((index) => at(index, "name"));
+
+				expect(redundant).toEqual(["lock_mine_v"]);
+			} finally {
+				await held.unsafe("ROLLBACK");
+				held.release();
+				await holder.close();
+				await commitSql(url18, "DROP TABLE IF EXISTS lock_mine, lock_other");
+			}
+		},
+		TIMEOUT,
+	);
+});
+
+describe("capabilities", () => {
+	test("EXPLAIN options follow the server version", async () => {
+		const options = async (major: number) => {
+			const url = containerUrl(major);
+
+			if (!url) return undefined;
+
+			return listAt(await runJson(probeCommand, ["--url", url]), "server", "explainOptions");
+		};
+		const [v13, v16, v18, v19] = await Promise.all([options(13), options(16), options(18), options(19)]);
+
+		expect(v13).toEqual(["WAL"]);
+		expect(v16).toEqual(["WAL", "GENERIC_PLAN"]);
+		expect(v18).toEqual(["WAL", "GENERIC_PLAN", "SERIALIZE", "MEMORY"]);
+
+		if (v19) expect(v19).toContain("IO");
+	});
+});
+
+describe("drizzle", () => {
+	const repo = join(FIXTURES, "drizzle-app");
+	const seed = join(FIXTURES, "seed-users.sql");
+
+	test(
+		"build mode: toSQL of the repo's drizzle feeds explain",
+		async () => {
+			const output = await runJson(drizzleCommand, [
+				join(FIXTURES, "snippets", "build.ts"),
+				"--repo",
+				repo,
+				"--url",
+				url18,
+				"--setup",
+				seed,
+				"--runs",
+				"2",
+			]);
+
+			expect(at(output, "drizzle", "version")).toMatch(/^0\.45\./);
+			expect(at(output, "groups", 0, "params")).toEqual(["lyon"]);
+			expect(rules(at(output, "measurements", 0, "explain", "custom"))).toContain("seq_scan_selective_filter");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"run mode: a loop of selects is grouped as one statement executed 5 times",
+		async () => {
+			const output = await runJson(drizzleCommand, [
+				join(FIXTURES, "snippets", "run-loop.ts"),
+				"--run",
+				"--repo",
+				repo,
+				"--url",
+				url18,
+				"--setup",
+				seed,
+				"--runs",
+				"1",
+			]);
+
+			expect(at(output, "captured")).toBe(5);
+			expect(listAt(output, "groups")).toHaveLength(1);
+			expect(at(output, "groups", 0, "count")).toBe(5);
+		},
+		TIMEOUT,
+	);
+});
+
+describe("investigate", () => {
+	const seed = join(FIXTURES, "seed-orders.sql");
+	const query = "SELECT o.id FROM orders o WHERE o.status = $1 AND customer_id = ANY($2) ORDER BY o.id LIMIT 10";
+
+	test(
+		"without --params, each $n gets hot and cold values from pg_stats of its column",
+		async () => {
+			const output = await runJson(investigateCommand, ["--url", url18, "--setup", seed, "-e", query, "--runs", "2"]);
+			const values = (scenario: number, param: number) =>
+				at(output, "statements", 0, "scenarios", scenario, "values", param);
+
+			expect(at(output, "statements", 0, "scenarios", 0, "name")).toBe("hot");
+			expect(at(output, "statements", 0, "scenarios", 0, "params", 0)).toBe("paid");
+			expect(at(output, "statements", 0, "scenarios", 1, "params", 0)).toBe("refunded");
+			expect(at(values(0, 0), "column")).toBe("public.orders.status");
+			expect(at(values(0, 1), "operator")).toBe("= ANY");
+			expect(listAt(output, "statements", 0, "scenarios", 0, "params", 1)).toHaveLength(1);
+			expect(at(values(1, 0), "rule")).toBe("most_common_vals[3] (last)");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"--out with --json writes the same envelope as stdout",
+		async () => {
+			const dir = mkdtempSync(join(tmpdir(), "khazad-dossier-"));
+			const out = join(dir, "dossier.json");
+			const args = ["--url", url18, "--setup", seed, "-e", query, "--runs", "2", "--out", out, "--json"];
+
+			try {
+				const printed = parseEnvelope(JSON.parse(await runCommand(investigateCommand, args, FIXTURES)));
+				const written = parseEnvelope(JSON.parse(readFileSync(out, "utf8")));
+
+				expect(written.schemaVersion).toBe(1);
+				expect(written.connection).toEqual(printed.connection);
+				expect(written.server).toEqual(printed.server);
+				expect(at(written.result, "statements", 0, "query")).toBe(at(printed.result, "statements", 0, "query"));
+			} finally {
+				await Bun.$`trash ${dir}`.quiet().nothrow();
+			}
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"same input, same dossier: two runs give the same text once timings are masked",
+		async () => {
+			const args = ["--url", url18, "--setup", seed, "-e", query, "--runs", "2"];
+			const mask = (text: string) =>
+				text
+					.replace(/actual time=[\d.]+\.\.[\d.]+/g, "actual time=T")
+					.replace(/(Time|time)[:=] ?[\d.]+( ms)?/g, "$1=T")
+					.replace(/ms=[\d.]+/g, "ms=T")
+					.replace(/[\d.]+ m?s\b/g, "T")
+					.replace(/\d+[smhd] ago/g, "A ago");
+			const first = mask(await runCommand(investigateCommand, args, FIXTURES));
+			const second = mask(await runCommand(investigateCommand, args, FIXTURES));
+
+			const findingBuffers = (text: string) =>
+				[...text.matchAll(/^- \S+ \([^)]*\): .* buffers=([\d,]+)/gm)].map((match) =>
+					Number((match[1] ?? "0").replace(/,/g, "")),
+				);
+			const buffers = findingBuffers(first);
+
+			expect(second).toBe(first);
+			expect(buffers.length).toBeGreaterThan(1);
+			expect(new Set(buffers).size).toBeGreaterThan(1);
+			expect(buffers).toEqual([...buffers].sort((a, b) => b - a));
+		},
+		TIMEOUT,
+	);
+});
+
+describe("quoted names", () => {
+	test(
+		"investigate reads the facts of a table whose name holds a double quote",
+		async () => {
+			try {
+				await commitSql(
+					url18,
+					'CREATE TABLE "we""ird" (id int PRIMARY KEY); INSERT INTO "we""ird" SELECT generate_series(1, 100); ANALYZE "we""ird"',
+				);
+
+				const output = await runJson(investigateCommand, [
+					"--url",
+					url18,
+					"-e",
+					'SELECT id FROM "we""ird" WHERE id = $1',
+					"--params",
+					"[1]",
+					"--runs",
+					"1",
+				]);
+
+				expect(listAt(output, "statements", 0, "tables").map((table) => at(table, "table"))).toEqual(['we"ird']);
+			} finally {
+				await commitSql(url18, 'DROP TABLE IF EXISTS "we""ird"');
+			}
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"investigate hints a runnable ANALYZE for a mixed-case table, then takes '' as its most common value",
+		async () => {
+			const args = ["--url", url18, "-e", 'SELECT id FROM "Mixed Case" WHERE c = $1', "--runs", "1"];
+
+			try {
+				await commitSql(
+					url18,
+					`CREATE TABLE "Mixed Case" (id int PRIMARY KEY, c text) WITH (autovacuum_enabled = false);
+					 INSERT INTO "Mixed Case" SELECT g, CASE WHEN g % 10 < 6 THEN '' WHEN g % 10 < 8 THEN 'a' ELSE 'b' END
+					 FROM generate_series(1, 1000) g`,
+				);
+
+				const failure = await runJson(investigateCommand, args).catch((error: unknown) => String(error));
+				const hinted = /ANALYZE ("public"\."Mixed Case")/.exec(String(failure))?.[0];
+
+				expect(hinted).toBe('ANALYZE "public"."Mixed Case"');
+
+				await commitSql(url18, String(hinted));
+
+				const output = await runJson(investigateCommand, args);
+
+				expect(at(output, "statements", 0, "scenarios", 0, "params", 0)).toBe("");
+				expect(at(output, "statements", 0, "scenarios", 0, "values", 0, "rule")).toBe("most_common_vals[1]");
+			} finally {
+				await commitSql(url18, 'DROP TABLE IF EXISTS "Mixed Case"');
+			}
+		},
+		TIMEOUT,
+	);
+});
+
+describe("stale statistics", () => {
+	const staleRules = async (table: string, ...extra: string[]) => {
+		const output = await runJson(investigateCommand, [
+			"--url",
+			url18,
+			"-e",
+			`SELECT v FROM ${table} WHERE id = $1`,
+			"--params",
+			"[1]",
+			"--runs",
+			"1",
+			...extra,
+		]);
+
+		return listAt(output, "statements", 0, "findings")
+			.map((finding) => String(at(finding, "rule")))
+			.filter((rule) => rule === "stale_stats");
+	};
+	const countersReach = async (table: string, modified: number) => {
+		const client = new SQL({ url: url18, max: 1 });
+
+		try {
+			for (let attempt = 0; attempt < 50; attempt++) {
+				const [row] =
+					await client`SELECT n_mod_since_analyze::int AS m FROM pg_stat_user_tables WHERE relname = ${table}`;
+
+				if (isObject(row) && Number(row.m) >= modified) return;
+
+				await Bun.sleep(200);
+			}
+
+			throw new Error(`n_mod_since_analyze of ${table} never reached ${modified}`);
+		} finally {
+			await client.close();
+		}
+	};
+
+	test(
+		"a seed analyzed in its own session is not stale once its counters flushed; 30 % rows inserted after ANALYZE are",
+		async () => {
+			try {
+				await commitSql(
+					url18,
+					"CREATE TABLE stale_probe (id int PRIMARY KEY, v text); INSERT INTO stale_probe SELECT g, md5(g::text) FROM generate_series(1, 50000) g; ANALYZE stale_probe;",
+				);
+				await countersReach("stale_probe", 50_000);
+
+				expect(await staleRules("stale_probe")).toEqual([]);
+
+				await commitSql(url18, "INSERT INTO stale_probe SELECT g, md5(g::text) FROM generate_series(50001, 65000) g");
+				await countersReach("stale_probe", 65_000);
+
+				expect(await staleRules("stale_probe")).toEqual(["stale_stats"]);
+			} finally {
+				await commitSql(url18, "DROP TABLE IF EXISTS stale_probe");
+			}
+		},
+		TIMEOUT,
+	);
+
+	test.each([
+		["--analyze", "stale_analyzed"],
+		["--setup", "stale_setup_analyzed"],
+	])(
+		"stale statistics stay reported by the dossier of a run that refreshes them with %s",
+		async (option, table) => {
+			const setup = join(mkdtempSync(join(tmpdir(), "khazad-stale-setup-")), "analyze.sql");
+
+			try {
+				await commitSql(
+					url18,
+					`CREATE TABLE ${table} (id int PRIMARY KEY, v text); INSERT INTO ${table} SELECT g, 'old' FROM generate_series(1, 1000) g`,
+				);
+				await commitSql(url18, `ANALYZE ${table}`);
+				await commitSql(url18, `INSERT INTO ${table} SELECT g, 'new' FROM generate_series(1001, 50000) g`);
+				await countersReach(table, 49_000);
+				await Bun.write(setup, `ANALYZE ${table};\n`);
+
+				expect(await staleRules(table, option, option === "--analyze" ? table : setup)).toEqual(["stale_stats"]);
+			} finally {
+				await commitSql(url18, `DROP TABLE IF EXISTS ${table}`);
+			}
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a VACUUM after 30 % new rows resets relpages and reltuples, the statistics stay stale",
+		async () => {
+			try {
+				await commitSql(
+					url18,
+					"CREATE TABLE stale_vacuum (id int PRIMARY KEY, v text); INSERT INTO stale_vacuum SELECT g, 'old' FROM generate_series(1, 50000) g",
+				);
+				await commitSql(url18, "ANALYZE stale_vacuum");
+				await commitSql(url18, "INSERT INTO stale_vacuum SELECT g, 'new' FROM generate_series(50001, 65000) g");
+				await countersReach("stale_vacuum", 15_000);
+				await commitSql(url18, "VACUUM stale_vacuum");
+
+				expect(await staleRules("stale_vacuum")).toEqual(["stale_stats"]);
+			} finally {
+				await commitSql(url18, "DROP TABLE IF EXISTS stale_vacuum");
+			}
+		},
+		TIMEOUT,
+	);
+});

@@ -1,0 +1,22 @@
+# Known limitations
+
+Gaps khazad knows about and does not close today, each with the reason. A fix that closes one removes its entry.
+
+## Thresholds have no CLI control
+
+The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_stats` shares, the audit ratios) are constants listed in `--help`. No flag overrides them: thresholds belong in the project config file (KZD-01), not in one more flag per rule.
+
+## Index advisor
+
+- Candidates pair every two columns a plan uses on a table, so their count grows with the square of those columns. A single plan touches few columns per table, and with HypoPG each pair costs one plain EXPLAIN, never an execution; only `--top` candidates are built for real.
+- Candidate names join the table and its columns with `_` (`khazad_adv_orders_user_id`), so columns `a_b` and `a`, `b` give the same name. Each candidate is built alone in its own rolled-back transaction and the DDL lists its columns quoted, so no measurement ever mixes them; rename the winner if your schema has such columns.
+- A table is carried as `schema.table` text, the format of a VERBOSE plan, so a schema whose name holds a dot is split at the wrong place and its candidates fail to build.
+- A column whose type has no btree operator class (`json`, `point`, `xml`) used by `=` yields a btree candidate that PostgreSQL refuses: `advise-index` fails with the server error (exit 4). Rare in filters; leave that query out or index an expression of a supported type.
+
+## Health commands
+
+- `probe` and `audit` read catalogs under `--lock-timeout` (2 s by default). Concurrent DDL holding a lock on a table they read makes them fail with SQLSTATE 55P03 (exit 4) instead of waiting; rerun once the DDL ends.
+
+## Statistics freshness
+
+- `stale_stats` reads `n_mod_since_analyze`, page growth, live rows and VACUUM since the last ANALYZE. Updates that stay inside existing pages (HOT updates with free space, `fillfactor` below 100) without growth are not seen. The planner's row counts are not skewed there; the value distribution can be. A check that does not depend on these counters (sampling against `pg_stats`) is not built.

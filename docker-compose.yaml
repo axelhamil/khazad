@@ -1,0 +1,14 @@
+name: khazad
+
+services:
+  pg18:
+    build: infra/docker/postgres-hypopg
+    image: khazad-postgres-hypopg:18
+    environment:
+      POSTGRES_PASSWORD: khazad
+      POSTGRES_DB: khazad
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "fsync=off"]
+    ports:
+      - "127.0.0.1:${KHAZAD_PG18_PORT:-55418}:5432"
+    tmpfs:
+      - /var/lib/postgresql

@@ -1,0 +1,521 @@
+import { z } from "zod";
+import { RULE_IDS } from "./rule-ids.ts";
+
+const nullableNumber = z.number().nullable();
+
+const SettingRowSchema = z
+	.strictObject({ name: z.string(), value: z.string(), source: z.string() })
+	.meta({ id: "SettingRow" });
+
+const ExtensionRowSchema = z
+	.strictObject({ name: z.string(), available: z.string().nullable(), installed: z.string().nullable() })
+	.meta({ id: "ExtensionRow" });
+
+const TopTableRowSchema = z
+	.strictObject({
+		table_name: z.string(),
+		total_bytes: z.number(),
+		reltuples: z.number(),
+		pages: z.number(),
+		dead_ratio: nullableNumber,
+		analyze_age: nullableNumber.describe("seconds since the last (auto)analyze, null when never analyzed"),
+		vacuum_age: nullableNumber.describe("seconds since the last (auto)vacuum, null when never vacuumed"),
+		hot_ratio: nullableNumber,
+		seq_scan: z.number(),
+		idx_scan: z.number(),
+	})
+	.meta({ id: "TopTableRow" });
+
+const StatsRelationRowSchema = z
+	.strictObject({
+		oid: z.number(),
+		schema: z.string(),
+		name: z.string(),
+		reltuples: z.number(),
+		pages: z.number(),
+		total_bytes: z.number(),
+	})
+	.meta({ id: "StatsRelationRow" });
+
+const StatsIndexRowSchema = z
+	.strictObject({
+		name: z.string(),
+		definition: z.string(),
+		size: z.number(),
+		idx_scan: z.number(),
+		valid: z.boolean(),
+		is_unique: z.boolean(),
+		predicate: z.string().nullable(),
+	})
+	.meta({ id: "StatsIndexRow" });
+
+const ColumnStatsRowSchema = z
+	.strictObject({
+		column_name: z.string(),
+		null_frac: z.number(),
+		n_distinct: z.number(),
+		mcv: z.array(z.string().nullable()).nullable().describe("top most common values as text"),
+		mcf: z.array(z.number()).nullable().describe("frequencies of mcv, same order"),
+		correlation: nullableNumber,
+		avg_width: z.number(),
+	})
+	.meta({ id: "ColumnStatsRow" });
+
+const ExtendedStatsRowSchema = z
+	.strictObject({ name: z.string(), definition: z.string() })
+	.meta({ id: "ExtendedStatsRow" });
+
+const CounterAgeRowSchema = z.strictObject({ age: z.number(), since_start: z.boolean() }).meta({ id: "CounterAgeRow" });
+
+const indexRowShape = { index_name: z.string(), table_name: z.string(), size: z.number(), definition: z.string() };
+
+const UnusedIndexRowSchema = z.strictObject(indexRowShape).meta({ id: "UnusedIndexRow" });
+
+const DuplicateIndexRowSchema = z
+	.strictObject({ ...indexRowShape, duplicate_of: z.string() })
+	.meta({ id: "DuplicateIndexRow" });
+
+const RedundantIndexRowSchema = z
+	.strictObject({ ...indexRowShape, covered_by: z.string(), schema_name: z.string() })
+	.meta({ id: "RedundantIndexRow" });
+
+const InvalidIndexRowSchema = z
+	.strictObject({ index_name: z.string(), table_name: z.string(), definition: z.string() })
+	.meta({ id: "InvalidIndexRow" });
+
+const UnindexedForeignKeyRowSchema = z
+	.strictObject({ constraint_name: z.string(), table_name: z.string(), columns: z.string(), referenced: z.string() })
+	.meta({ id: "UnindexedForeignKeyRow" });
+
+const DeadTableRowSchema = z
+	.strictObject({
+		table_name: z.string(),
+		live: z.number(),
+		dead: z.number(),
+		dead_ratio: nullableNumber,
+		never_analyzed: z.boolean(),
+		vacuum_age: nullableNumber,
+	})
+	.meta({ id: "DeadTableRow" });
+
+const CacheHitRowSchema = z
+	.strictObject({ table_name: z.string(), size: z.number(), hit_ratio: nullableNumber, reads: z.number() })
+	.meta({ id: "CacheHitRow" });
+
+const SequenceRowSchema = z
+	.strictObject({
+		sequence_name: z.string(),
+		data_type: z.string(),
+		last_value: z.number(),
+		max_value: z.number(),
+		used_ratio: z.number(),
+	})
+	.meta({ id: "SequenceRow" });
+
+const HotTableRowSchema = z
+	.strictObject({ table_name: z.string(), updates: z.number(), hot_ratio: z.number() })
+	.meta({ id: "HotTableRow" });
+
+const StatementRowSchema = z
+	.strictObject({
+		calls: z.number(),
+		total_ms: z.number(),
+		mean_ms: z.number(),
+		max_ms: z.number(),
+		rows_per_call: nullableNumber,
+		shared_hit: z.number(),
+		shared_read: z.number(),
+		temp_blocks: z.number(),
+		query: z.string().nullable(),
+	})
+	.meta({ id: "StatementRow" });
+
+const RunMetricsSchema = z
+	.object({
+		executionMs: z.number(),
+		planningMs: z.number(),
+		sharedHit: z.number(),
+		sharedRead: z.number(),
+		sharedDirtied: z.number(),
+		sharedWritten: z.number(),
+		tempRead: z.number(),
+		tempWritten: z.number(),
+		jitMs: z.number().optional(),
+		serializeMs: z.number().optional(),
+		serializeKb: z.number().optional(),
+		rows: z.number(),
+	})
+	.meta({ id: "RunMetrics" });
+
+/**
+ * One finding on a plan, a table or a statement, shared by `explain`, `compare`, `investigate` and
+ * `drizzle`. `path` is the child-index path of the plan node ("" for query, table and statement
+ * findings), `buffers` its shared hit + read, `location` the source line when known.
+ */
+export const FindingSchema = z
+	.object({
+		rule: z.enum(RULE_IDS),
+		node: z.string(),
+		path: z.string(),
+		costMs: z.number(),
+		buffers: z.number(),
+		numbers: z.record(z.string(), z.number()),
+		hint: z.string(),
+		location: z.strictObject({ file: z.string(), line: z.number().int() }).optional(),
+	})
+	.meta({ id: "Finding" });
+
+/** Keep or reject decision of `compare`, with the rule that decided and the relative buffer and time changes. */
+export const VerdictSchema = z
+	.object({
+		decision: z.enum(["keep", "keep (time only)", "reject", "reject (noise)"]),
+		rule: z.string(),
+		reason: z.string(),
+		bufferChange: z.number(),
+		timeChange: z.number(),
+	})
+	.meta({ id: "Verdict" });
+
+const MeasurementSchema = z
+	.object({
+		mode: z.enum(["custom", "generic"]),
+		explainOptions: z.array(z.string()),
+		cold: RunMetricsSchema,
+		median: RunMetricsSchema,
+		runs: z.array(RunMetricsSchema),
+		findings: z.array(FindingSchema),
+		plan: z.record(z.string(), z.unknown()).optional().describe("raw EXPLAIN JSON plan, only with --full"),
+		planShape: z.string(),
+		textPlan: z.string(),
+		hiddenPlanLines: z.number(),
+		rowCount: z.number(),
+		resultHash: z.string().optional(),
+		genericShape: z.string().optional(),
+		indexes: z.array(z.strictObject({ name: z.string(), ddl: z.string(), sizeBytes: z.number(), used: z.boolean() })),
+		indexesUsed: z.array(z.string()),
+	})
+	.meta({ id: "Measurement" });
+
+const ExplainOutputSchema = z
+	.object({
+		query: z.string(),
+		params: z.array(z.unknown()),
+		custom: MeasurementSchema,
+		generic: MeasurementSchema.optional(),
+		genericPlanDiffers: z.boolean().optional(),
+	})
+	.meta({ id: "ExplainOutput" });
+
+const CompareOutputSchema = z
+	.object({
+		query: z.string(),
+		candidateQuery: z.string(),
+		params: z.array(z.unknown()),
+		hypothetical: z
+			.object({
+				available: z.boolean(),
+				costBefore: z.number().optional(),
+				costAfter: z.number().optional(),
+				used: z.array(z.string()).optional(),
+				note: z.string(),
+			})
+			.optional(),
+		before: MeasurementSchema,
+		after: MeasurementSchema,
+		verdict: VerdictSchema,
+	})
+	.meta({ id: "CompareOutput" });
+
+const ImageRefSchema = z
+	.object({
+		file: z.string(),
+		image: z.string(),
+		tag: z.string(),
+		major: z.number().optional(),
+	})
+	.meta({ id: "ImageRef" });
+
+const ProbeOutputSchema = z.strictObject({
+	server: z.strictObject({
+		version: z.string(),
+		versionNum: z.number(),
+		major: z.number(),
+		explainOptions: z.array(z.string()),
+		expectedButRefused: z.array(z.string()),
+		buffersImplied: z.boolean(),
+		plannerFeatures: z.array(z.strictObject({ since: z.number(), feature: z.string(), consequence: z.string() })),
+	}),
+	repo: z.string().optional(),
+	images: z.array(ImageRefSchema),
+	mismatches: z.array(ImageRefSchema),
+	settings: z.array(SettingRowSchema),
+	extensions: z.array(ExtensionRowSchema),
+	tables: z.array(TopTableRowSchema),
+});
+
+const StatsOutputSchema = z.strictObject({
+	table: z.string(),
+	rows: StatsRelationRowSchema,
+	indexes: z.array(StatsIndexRowSchema),
+	columns: z.array(ColumnStatsRowSchema),
+	extended: z.array(ExtendedStatsRowSchema),
+});
+
+const AuditOutputSchema = z.strictObject({
+	countersSince: CounterAgeRowSchema,
+	unused: z.array(UnusedIndexRowSchema),
+	duplicates: z.array(DuplicateIndexRowSchema),
+	redundant: z.array(RedundantIndexRowSchema),
+	invalid: z.array(InvalidIndexRowSchema),
+	unindexedForeignKeys: z.array(UnindexedForeignKeyRowSchema),
+	deadOrUnanalyzed: z.array(DeadTableRowSchema),
+	lowCacheHit: z.array(CacheHitRowSchema),
+	sequences: z.array(SequenceRowSchema),
+	lowHot: z.array(HotTableRowSchema),
+});
+
+const StatementsOutputSchema = z.strictObject({
+	available: z.boolean(),
+	message: z.string(),
+	resetAgeSeconds: z.number().optional(),
+	rows: z.array(StatementRowSchema),
+});
+
+const DrizzleInfoSchema = z
+	.object({ version: z.string(), driver: z.string(), mode: z.enum(["build", "run"]) })
+	.meta({ id: "DrizzleInfo" });
+
+const QueryGroupSchema = z
+	.object({ sql: z.string(), count: z.number(), params: z.array(z.unknown()) })
+	.meta({ id: "QueryGroup" });
+
+const MeasuredStatementSchema = z.union([
+	z.strictObject({ sql: z.string(), explain: ExplainOutputSchema }),
+	z.strictObject({ sql: z.string(), compare: CompareOutputSchema }),
+	z.strictObject({ sql: z.string(), skipped: z.string() }),
+]);
+
+const DrizzleOutputSchema = z.union([
+	z.strictObject({
+		drizzle: DrizzleInfoSchema,
+		captured: z.number(),
+		groups: z.array(QueryGroupSchema),
+		measurements: z.array(MeasuredStatementSchema),
+	}),
+	CompareOutputSchema,
+	z.strictObject({ drizzle: DrizzleInfoSchema, groups: z.array(QueryGroupSchema) }),
+]);
+
+const InstalledPackageSchema = z
+	.strictObject({ version: z.string(), path: z.string() })
+	.meta({ id: "InstalledPackage" });
+
+const DrizzleEnvOutputSchema = z.strictObject({
+	drizzleOrm: InstalledPackageSchema.extend({ line: z.string() }),
+	drizzleKit: InstalledPackageSchema.optional(),
+	driver: z.strictObject({
+		name: z.enum(["node-postgres", "postgres-js", "bun-sql"]),
+		package: z.string(),
+		version: z.string(),
+	}),
+	configs: z.array(
+		z.strictObject({
+			path: z.string(),
+			dialect: z.string().optional(),
+			schema: z.string().optional(),
+			out: z.string().optional(),
+			casing: z.string().optional(),
+			migrationsTable: z.string().optional(),
+			migrationsSchema: z.string().optional(),
+		}),
+	),
+	migrations: z.strictObject({
+		dir: z.string(),
+		format: z.enum(["journal", "folders", "none", "missing"]),
+		count: z.number(),
+		latest: z.string().optional(),
+	}),
+	relations: z.strictObject({ defineRelations: z.number(), relations: z.number(), api: z.string() }),
+	capabilities: z.strictObject({
+		indexMethods: z.record(z.string(), z.boolean()),
+		migratorTransaction: z.enum(["one transaction for all pending migrations", "not wrapped", "unknown"]),
+		kitApi: z.strictObject({ generateDrizzleJson: z.boolean(), generateMigration: z.boolean() }).optional(),
+	}),
+	docs: z.array(z.string()),
+});
+
+const DrizzleDdlOutputSchema = z.strictObject({
+	drizzleKit: InstalledPackageSchema,
+	casing: z.string().nullable(),
+	statements: z.array(z.string()),
+	warnings: z.array(z.string()),
+});
+
+const SpreadSchema = z
+	.object({ cold: z.number(), median: z.number(), min: z.number(), max: z.number() })
+	.meta({ id: "Spread" });
+
+const InvestigatedStatementSchema = z.strictObject({
+	position: z.number(),
+	calls: z.number(),
+	query: z.string(),
+	paramSource: z.string(),
+	scenarios: z.array(
+		z.strictObject({
+			name: z.enum(["hot", "cold", "given"]),
+			params: z.array(z.unknown()),
+			values: z.array(
+				z.strictObject({
+					param: z.number(),
+					column: z.string(),
+					type: z.string(),
+					operator: z.string(),
+					value: z.unknown(),
+					rule: z.string(),
+				}),
+			),
+		}),
+	),
+	tables: z.array(
+		z.strictObject({
+			name: z.string(),
+			schema: z.string(),
+			table: z.string(),
+			oid: z.number(),
+			rows: z.number(),
+			pages: z.number(),
+			currentPages: z.number().optional(),
+			liveRows: z.number().optional(),
+			vacuumedSinceAnalyze: z.boolean().optional(),
+			totalBytes: z.number(),
+			analyzeAge: z.number().optional(),
+			autoanalyzeAge: z.number().optional(),
+			hasStats: z.boolean(),
+			modifiedSinceAnalyze: z.number(),
+			stale: z.boolean(),
+			writesPerHour: z.number().optional(),
+			hotRatio: z.number().optional(),
+			small: z.boolean(),
+		}),
+	),
+	indexes: z.array(
+		z.strictObject({
+			table: z.string(),
+			name: z.string(),
+			columns: z.array(z.string()),
+			predicate: z.string().optional(),
+			unique: z.boolean(),
+			primary: z.boolean(),
+			valid: z.boolean(),
+			method: z.string(),
+			sizeBytes: z.number(),
+			idxScan: z.number(),
+			coveredBy: z.array(z.string()),
+			usedBy: z.array(z.string()),
+		}),
+	),
+	statistics: z.strictObject({
+		columns: z.array(
+			z.strictObject({
+				table: z.string(),
+				column: z.string(),
+				nullFrac: z.number().optional(),
+				nDistinct: z.number().optional(),
+				correlation: z.number().optional(),
+				mostCommon: z.array(z.strictObject({ value: z.string(), freq: z.number() })),
+			}),
+		),
+		extended: z.array(z.strictObject({ table: z.string(), name: z.string(), definition: z.string() })),
+	}),
+	measurements: z.array(
+		z.strictObject({
+			scenario: z.string(),
+			mode: z.enum(["custom", "generic"]),
+			runs: z.number(),
+			buffers: SpreadSchema,
+			sharedReadMedian: z.number(),
+			tempMedian: z.number(),
+			executionMs: SpreadSchema,
+			planningMsMedian: z.number(),
+			rows: z.number(),
+			planShape: z.string(),
+			indexesUsed: z.array(z.string()),
+			textPlan: z.string(),
+		}),
+	),
+	findings: z.array(FindingSchema.extend({ scenario: z.string() })),
+});
+
+const InvestigateOutputSchema = z.strictObject({
+	environment: z.strictObject({
+		server: z.strictObject({ version: z.string(), major: z.number(), explainOptions: z.array(z.string()) }),
+		images: z.array(z.strictObject({ file: z.string(), image: z.string(), mismatch: z.boolean() })),
+		settings: z.array(z.strictObject({ name: z.string(), value: z.string(), source: z.string() })),
+		extensions: z.array(z.strictObject({ name: z.string(), version: z.string() })),
+		drizzle: z.strictObject({ orm: z.string(), kit: z.string(), driver: z.string(), migrator: z.string() }).optional(),
+	}),
+	statements: z.array(InvestigatedStatementSchema),
+});
+
+const IndexCandidateSchema = z
+	.strictObject({
+		table: z.string().describe("schema-qualified table, `public.events`"),
+		columns: z.array(z.strictObject({ name: z.string(), order: z.enum(["asc", "desc"]) })),
+	})
+	.meta({ id: "IndexCandidate" });
+
+const AdviseIndexOutputSchema = z.strictObject({
+	query: z.string(),
+	params: z.array(z.unknown()),
+	method: z
+		.enum(["hypopg", "all"])
+		.describe("hypopg: screened by hypothetical planner cost; all: the first candidates in generated order"),
+	winner: z
+		.strictObject({
+			candidate: IndexCandidateSchema,
+			ddl: z.string(),
+			drizzleLine: z.string().nullable(),
+			verdict: VerdictSchema,
+			renderError: z
+				.string()
+				.optional()
+				.describe("why the repo's drizzle-kit could not render the winner: ddl is then the raw SQL"),
+			rollout: z.string().optional().describe("how to create the index without a long lock (partitioned parent)"),
+		})
+		.optional(),
+	tried: z.array(z.strictObject({ ddl: z.string(), verdict: VerdictSchema })),
+	reason: z.string().optional(),
+});
+
+const AgentsInstallOutputSchema = z.strictObject({
+	harness: z.string(),
+	dir: z.string(),
+	mode: z.enum(["symlink", "copy"]),
+	written: z.array(z.string()),
+	skipped: z.array(z.strictObject({ path: z.string(), reason: z.string() })),
+});
+
+/**
+ * The `result` schema of each command, keyed by the command name the envelope carries (`agents`
+ * is `agents install`, its only subcommand). Contract: a command missing here has no `--json` contract.
+ */
+export const outputSchemas = {
+	probe: ProbeOutputSchema,
+	stats: StatsOutputSchema,
+	explain: ExplainOutputSchema,
+	compare: CompareOutputSchema,
+	audit: AuditOutputSchema,
+	statements: StatementsOutputSchema,
+	drizzle: DrizzleOutputSchema,
+	"drizzle-env": DrizzleEnvOutputSchema,
+	"drizzle-ddl": DrizzleDdlOutputSchema,
+	investigate: InvestigateOutputSchema,
+	"advise-index": AdviseIndexOutputSchema,
+	agents: AgentsInstallOutputSchema,
+} as const;
+
+/** Name of a command with a `--json` contract. */
+export type CommandName = keyof typeof outputSchemas;
+
+/** The `result` of a successful run of command `C`, as a consumer reads it. */
+export type CommandResult<C extends CommandName> = z.infer<(typeof outputSchemas)[C]>;

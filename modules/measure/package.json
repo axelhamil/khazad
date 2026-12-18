@@ -1,0 +1,26 @@
+{
+	"name": "@modules/measure",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./measure.module": "./src/measure.module.ts",
+		"./query-measurer": "./src/query-measurer.ts",
+		"./application/ports/emitted-query-source.port": "./src/application/ports/emitted-query-source.port.ts",
+		"./index-measurer": "./src/index-measurer.ts"
+	},
+	"scripts": {
+		"type-check": "tsc --noEmit",
+		"test": "bun test --isolate"
+	},
+	"dependencies": {
+		"@packages/contract": "workspace:*",
+		"@packages/kit": "workspace:*",
+		"@packages/pg": "workspace:*"
+	},
+	"devDependencies": {
+		"@packages/typescript-config": "workspace:*",
+		"@types/bun": "^1.4.4",
+		"typescript": "^5"
+	}
+}

@@ -1,0 +1,3 @@
+# Salted SHA-256 of private names (clients, employers, people), one per line: never the names in clear.
+# Add one with: bun infra/checks/check-leaks.ts --hash <term>
+65c7ae172c7414f8711208065357fa45e52706bd105157f20c7de34c97cbbf11

@@ -1,0 +1,36 @@
+# khazad
+
+CLI that measures and optimizes PostgreSQL queries on a local database, used by the `sql-optimizer` agent. Bun + TS strict, pnpm workspaces, turbo. `khazad --help` is the contract.
+
+## Layout
+
+- `apps/cli`: the `khazad` binary, composition root.
+- `modules/<name>` (`@modules/<name>`): one feature each (`measure`, `drizzle`, `health`, `index-advisor`); common rules in `modules/AGENTS.md`.
+- `packages/<name>` (`@packages/<name>`): technical kit (`kit`, `pg`, `contract`, `agents`, `test`, `typescript-config`); no command and no module import, but `pg` holds the catalog readers several modules share (see `packages/pg/AGENTS.md`).
+- `fixtures/`: SQL seeds, Drizzle snippets, the Drizzle fixture app and the planted defects of `eval/` (not workspaces: `bun install` in `fixtures/drizzle-app` and `fixtures/eval/drizzle-app`).
+- `bench/`: planted defects harness. `docs/`: `research/` (source report and notes), `plans/`, `known-limitations.md` (gaps not closed, each with its reason).
+- `infra/`: `checks/` (repo check scripts and their tests, workspace `@infra/checks`), `docker/postgres-hypopg/` (the `pg18` compose image: PostgreSQL 18 + HypoPG). `tools/agents/`: harness neutral agent sources and their committed generated adapters (see its `AGENTS.md`), installed by `khazad agents install`.
+
+Packages and modules ship TS source (`exports` point at `src/`), nothing builds; a module reaches another module only through a port bound in `apps/cli`.
+
+Boundaries are enforced by `.dependency-cruiser.cjs` (`check:boundaries`), each rule named and explained there; the module side is in `modules/AGENTS.md`. Packages import no module, `bench` stays outside the product.
+
+## Scripts
+
+`pnpm test` (turbo, `bun test --isolate` per workspace), `pnpm type-check`, `pnpm check` (biome), `pnpm fix`, `pnpm check:boundaries`, `check:duplication` (jscpd), `check:unused` (knip), `check:kit-jsdoc` (JSDoc on every export reachable from a `packages/*` or `modules/*` `exports`), `check:agents` (generated adapters match `tools/agents` sources; `--write` regenerates), `check:docs-count` (counts quoted in docs match the code), `check:leaks` (no personal path, hashed private name, secret or `.env` in tracked files), `bench:run` (planted defects eval, see `bench/AGENTS.md`). Tests need Docker.
+
+Hooks (husky): `pre-commit` lint-staged (Biome), `commit-msg` commitlint, `pre-push` the full chain. CI (`.github/workflows/ci.yml`) runs the same chain on pull requests and pushes to `main`; keep both lists in sync; its `eval` job adds `pnpm bench:run`. `release.yml` runs release-please with the GitHub App token (`vars.BOT_CLIENT_ID`, `secrets.BOT_PRIVATE_KEY`). `CHANGELOG.md` is release-please's only (`RELEASING.md`); `CONTRIBUTING.md` holds setup and how to add a rule or a planted defect.
+
+## Safety invariants
+
+- Local databases only (localhost, 127.0.0.0/8 dotted-decimal, `[::1]`, a unix socket, compose service names starting with a letter), prod, staging and cloud names refused, only connection URL parameters allowed (`host` as one socket path, `port`, `user`, `password`, `ssl*`, `application_name`, `connect_timeout`; never `client_encoding`, `options` or another setting), no override flag by design.
+- Every unit of work is `BEGIN [READ ONLY] ... ROLLBACK` on one reserved connection: khazad never commits. Only test fixtures on throwaway containers commit.
+- Not transactional, so they persist after the rollback: ANALYZE (`--analyze`, a setup) and CREATE INDEX update `pg_class.reltuples/relpages` in place and reset the analyze counters (`n_mod_since_analyze`, `last_analyze`), which postpones autoanalyze and hides `stale_stats` from later dossiers; investigate reads its table facts before any setup or `--analyze` of the run. Said in `--help`.
+- No load loops.
+- Threat model (`SECURITY.md`): khazad guards against accidents in good-faith SQL and ORM code, not adversarial input. Guaranteed: the local-only URL guard, every unit of work rolled back, accidental transaction control refused in setups, `--index`, the measured query and `db` statements of a `--run` snippet, one statement per extended query (also a snippet's parameterless `db.execute` with `bun-sql`; with `node-postgres`/`postgres-js` a commit the guard misses is only detected, exit 4). Not guaranteed: non-transactional effects of explicit SQL (`dblink_exec`, `COPY ... PROGRAM`/file, replication slots, `pg_terminate_backend`, `setval`, `pg_stat_reset`), and a `--run` snippet that opens its own connection. A change that weakens a guarantee updates `SECURITY.md`, `--help` and the agent prompt in the same commit.
+
+## Dependencies
+
+No runtime dependency (Bun.SQL is the driver), except Zod, allowed in `@packages/agents` and `@packages/contract` only.
+
+npm publish (trusted publishing OIDC) is deferred: no release number or tag by hand.

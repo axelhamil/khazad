@@ -1,0 +1,18 @@
+#!/bin/sh
+
+set -e
+
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "\033[0;31mUncommitted changes detected. Commit before pushing.\033[0m"
+    exit 1
+fi
+
+pnpm ci:check
+pnpm check:boundaries
+pnpm turbo run type-check test --output-logs=errors-only
+pnpm check:duplication
+pnpm check:unused
+pnpm check:kit-jsdoc
+pnpm check:agents
+pnpm check:docs-count
+pnpm check:leaks

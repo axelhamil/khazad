@@ -1,0 +1,72 @@
+import { createDrizzleCommands } from "@modules/drizzle/drizzle.module";
+import { renderIndexDdl } from "@modules/drizzle/services/drizzle-ddl";
+import { captureStatements, drizzleSummary } from "@modules/drizzle/services/emitted-statements";
+import { createHealthCommands } from "@modules/health/health.module";
+import { createIndexAdvisorCommands, type IndexAdvisorDeps } from "@modules/index-advisor/index-advisor.module";
+import type { EmittedQuerySource } from "@modules/measure/application/ports/emitted-query-source.port";
+import { indexMeasurer } from "@modules/measure/index-measurer";
+import { createMeasureCommands } from "@modules/measure/measure.module";
+import { queryMeasurer } from "@modules/measure/query-measurer";
+import type { Command } from "@packages/kit/command";
+import { readIndexKeys, readPartitionRoots } from "@packages/pg/catalog";
+import type { Session } from "@packages/pg/connection";
+import { agentsInstallCommand } from "./commands/agents-install.ts";
+
+const HELP_ORDER = [
+	"probe",
+	"stats",
+	"explain",
+	"compare",
+	"audit",
+	"statements",
+	"drizzle",
+	"drizzle-env",
+	"drizzle-ddl",
+	"investigate",
+	"advise-index",
+	"agents",
+];
+
+const emittedQueries: EmittedQuerySource = {
+	capture: (input) => captureStatements(queryMeasurer, input),
+	environment: drizzleSummary,
+};
+
+const indexAdvisor: IndexAdvisorDeps = {
+	measurer: indexMeasurer,
+	catalog: {
+		list: (session, tables) => session.transaction("read", (tx) => readIndexKeys(tx, tables)),
+		partitionRoots: (session, tables) => session.transaction("read", (tx) => readPartitionRoots(tx, tables)),
+	},
+	renderer: { render: renderIndexDdl },
+	emittedQueries,
+};
+
+/**
+ * Sorts commands by `order`, the order of `khazad --help` (the public contract).
+ * Contract: throws when a command is not listed or a listed name has no command, so a forgotten
+ * entry fails at load instead of reordering the help.
+ */
+export function orderForHelp<TSession>(commands: Command<TSession>[], order: readonly string[]): Command<TSession>[] {
+	const names = new Set(commands.map(({ name }) => name));
+	const unlisted = commands.find(({ name }) => !order.includes(name));
+	const stale = order.find((name) => !names.has(name));
+
+	if (unlisted) throw new Error(`command "${unlisted.name}" is not in HELP_ORDER of apps/cli/src/cli.container.ts`);
+
+	if (stale) throw new Error(`HELP_ORDER lists "${stale}" but no module provides that command`);
+
+	return [...commands].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+}
+
+/** Every command with its ports bound, in the order `khazad --help` lists them. */
+export const COMMANDS: Command<Session>[] = orderForHelp(
+	[
+		...createHealthCommands(),
+		...createMeasureCommands({ emittedQueries }),
+		...createDrizzleCommands({ measurer: queryMeasurer }),
+		...createIndexAdvisorCommands(indexAdvisor),
+		agentsInstallCommand,
+	],
+	HELP_ORDER,
+);

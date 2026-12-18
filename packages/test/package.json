@@ -1,0 +1,21 @@
+{
+	"name": "@packages/test",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./helpers": "./src/helpers.ts",
+		"./hypopg-server": "./src/hypopg-server.ts"
+	},
+	"scripts": {
+		"type-check": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@packages/kit": "workspace:*"
+	},
+	"devDependencies": {
+		"@packages/typescript-config": "workspace:*",
+		"@types/bun": "^1.4.4",
+		"typescript": "^5"
+	}
+}

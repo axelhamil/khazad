@@ -1,0 +1,36 @@
+# Security Policy
+
+## Reporting a vulnerability
+
+Use GitHub Private Vulnerability Reporting on this repository (Security tab, "Report a vulnerability"). Do not open a public issue.
+
+Response within one week (best effort, solo maintainer); confirmed issues are fixed first.
+
+## Threat model
+
+khazad guards against accidents: SQL written in good faith, and the side effects of ORM code, run on a developer's own local database. It does not defend against adversarial input. A `--setup` file, a query or a Drizzle `--run` snippet is code you chose to run with your own credentials, and a `--run` snippet is arbitrary TypeScript.
+
+### Guaranteed
+
+- Local only, no override: the URL guard accepts localhost, dotted-decimal 127.0.0.0/8, `[::1]`, a unix socket and compose service names. It refuses prod, staging and cloud names, URL parameters that redirect the host, and every URL parameter that is not a connection setting (`client_encoding`, `options`), all before connecting.
+- Every unit of work khazad runs is `BEGIN [READ ONLY] ... ROLLBACK` on one reserved connection, with `standard_conforming_strings` on and `client_encoding` UTF8 forced. khazad has no code path that commits.
+- Transaction control written by accident (`COMMIT`, `ROLLBACK`, `SAVEPOINT`, `PREPARE TRANSACTION`), and statements that cannot run in a transaction or change how the server reads SQL, are refused (exit 2). This covers setups, `--index` and the measured query. The tokenizer lexes like PostgreSQL: comments, literals, dollar quotes, identifiers and blanks. It splits scripts like psql, with parentheses and `BEGIN ATOMIC` bodies kept whole.
+- One statement per extended-protocol query: setups, `--index` DDL, the measured query's `PREPARE` and Drizzle `--run` setups are sent statement by statement. The server refuses a text that carries two commands, so a cut the tokenizer gets wrong cannot commit either. Before and after each script, khazad checks the transaction is still open. If it is not, the run fails (exit 4).
+
+### Drizzle `--run` snippets, exactly
+
+- Every statement a snippet sends through `db` is checked by the same guard, in the Drizzle logger, before the driver sends it. Accidental transaction control is refused there (exit 2).
+- With the `bun-sql` driver (the default), khazad hands Drizzle a Bun.SQL connection whose parameterless `unsafe` (a `db.execute` without parameters) goes as one extended-protocol query, like the statements with parameters. The server therefore refuses a text with two commands even when the guard misread it.
+- With `node-postgres` or `postgres-js`, khazad does not wrap the driver client. A text the guard misreads goes in the driver's own protocol, and a commit it hides is only detected: the check after the snippet fails the run (exit 4) once the transaction has ended. What ran before it may be committed.
+- Code that bypasses `db` (`db.$client`, a connection of its own, `psql`) is not checked. Only a commit on khazad's connection is detected afterwards (exit 4).
+
+### Not guaranteed
+
+- Effects outside the transaction, which no rollback undoes. Explicit SQL can still cause them: `dblink_exec`, `COPY ... TO PROGRAM` or `COPY ... TO '<file>'`, replication slots (`pg_create_*_replication_slot`), `pg_terminate_backend` and `pg_cancel_backend`, `setval` and `nextval`, `pg_stat_reset*`, `lo_export`, `pg_reload_conf`. The same goes for planner counters refreshed by `ANALYZE` and `CREATE INDEX`.
+- Adversarial SQL or snippets built to slip past the guard. A Drizzle `--run` snippet is arbitrary TypeScript run with your credentials: see the section above for what is checked on that path.
+
+### In scope
+
+A way for SQL or ORM code written in good faith to commit, or to reach a non-local database, is in scope and high priority, as is the guard refusing such code by mistake.
+
+khazad has no runtime dependency besides Bun; reports on dev dependencies are welcome at lower priority.

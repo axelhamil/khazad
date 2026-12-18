@@ -1,0 +1,49 @@
+{
+	"name": "khazad",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Measure and optimize PostgreSQL and Drizzle queries on a local database, with deterministic verdicts and every change rolled back",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/axelhamil/khazad.git",
+		"directory": "apps/cli"
+	},
+	"homepage": "https://github.com/axelhamil/khazad#readme",
+	"bugs": "https://github.com/axelhamil/khazad/issues",
+	"keywords": [
+		"postgresql",
+		"postgres",
+		"explain",
+		"query-optimization",
+		"index",
+		"drizzle",
+		"hypopg",
+		"ai-agent",
+		"cli"
+	],
+	"type": "module",
+	"bin": {
+		"khazad": "./src/main.ts"
+	},
+	"scripts": {
+		"type-check": "tsc --noEmit",
+		"test": "bun test --isolate"
+	},
+	"dependencies": {
+		"@modules/drizzle": "workspace:*",
+		"@modules/health": "workspace:*",
+		"@modules/index-advisor": "workspace:*",
+		"@modules/measure": "workspace:*",
+		"@packages/agents": "workspace:*",
+		"@packages/contract": "workspace:*",
+		"@packages/kit": "workspace:*",
+		"@packages/pg": "workspace:*"
+	},
+	"devDependencies": {
+		"@packages/test": "workspace:*",
+		"@packages/typescript-config": "workspace:*",
+		"@types/bun": "^1.4.4",
+		"typescript": "^5"
+	}
+}

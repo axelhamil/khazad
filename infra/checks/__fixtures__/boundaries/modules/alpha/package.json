@@ -1,0 +1,9 @@
+{
+	"name": "@modules/alpha",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./alpha.module": "./src/alpha.module.ts",
+		"./domain/thing": "./src/domain/thing.ts"
+	}
+}
