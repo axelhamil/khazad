@@ -55,23 +55,23 @@
   "check": "write_cost",
   "index": "CREATE INDEX ON events (tenant_id, created_at)",
   "status": "pass",
-  "reason": "index maintenance measured on events: 100 rows deleted and reinserted, then updated in place; informs, never rejects",
+  "reason": "index maintenance measured on events: 100 rows deleted and reinserted, then their key updated to another value; informs, never rejects",
   "numbers": {
   "sample_rows": 100,
   "insert_wal_bytes_without": 43625,
-  "insert_wal_bytes_with": 50825,
-  "insert_extra_wal_bytes": 7200,
+  "insert_wal_bytes_with": 50817,
+  "insert_extra_wal_bytes": 7192,
   "insert_wal_records_without": 301,
   "insert_wal_records_with": 401,
-  "insert_buffers_without": 832,
-  "insert_buffers_with": 1034,
+  "insert_buffers_without": 837,
+  "insert_buffers_with": 1037,
   "update_wal_bytes_without": 45525,
-  "update_wal_bytes_with": 52725,
-  "update_extra_wal_bytes": 7200,
+  "update_wal_bytes_with": 53131,
+  "update_extra_wal_bytes": 7606,
   "update_wal_records_without": 301,
-  "update_wal_records_with": 401,
+  "update_wal_records_with": 404,
   "update_buffers_without": 834,
-  "update_buffers_with": 1034
+  "update_buffers_with": 1037
   }
   }
   ],

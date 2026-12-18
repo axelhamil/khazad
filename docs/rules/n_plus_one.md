@@ -20,6 +20,8 @@ await db.select().from(orders).where(inArray(orders.userId, userIds));
 
 or join, or use the relational API (`db.query.users.findMany({ with: { orders: true } })`).
 
+A write run row by row becomes one statement: `db.insert(orders).values(rows)`, in chunks under 65,535 parameters (rows x columns).
+
 ## PostgreSQL versions
 
 13 to 19: not version dependent.
@@ -32,4 +34,5 @@ Fires when one statement shape runs more than once in the snippet. No numeric th
 
 - https://orm.drizzle.team/docs/operators
 - https://orm.drizzle.team/docs/rqb
+- https://www.postgresql.org/docs/current/populate.html
 - https://www.postgresql.org/docs/current/sql-prepare.html

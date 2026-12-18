@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CommandResult, outputSchemas } from "@packages/contract/outputs";
 import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
-import { at, commitSql, FIXTURES, listAt } from "@packages/test/helpers";
+import { at, commitSql, databaseContent, FIXTURES, listAt } from "@packages/test/helpers";
 import { type HypopgServer, startHypopgContainer } from "@packages/test/hypopg-server";
 import {
 	adviseIndexCommand,
@@ -552,6 +552,31 @@ describe("drizzle measures the writes a snippet sends", () => {
 
 			expect(at(output, "rowChanges", "status")).toBe("fail");
 			expect(at(output, "verdict", "rule")).toBe("same results");
+		},
+		TIMEOUT,
+	);
+});
+
+describe("a verified write leaves nothing behind", () => {
+	test(
+		"every table and every schema object is identical before and after",
+		async () => {
+			const before = await databaseContent(url);
+			const rewrite = await rewritten(
+				"DELETE FROM customers WHERE lower(email) = 'c4600@example.com'",
+				"DELETE FROM customers WHERE email = 'c4600@example.com'",
+				"--index",
+				"CREATE INDEX ON orders (customer_id)",
+			);
+			const merge = await verify(
+				"MERGE INTO stock s USING feed f ON s.sku = f.sku WHEN MATCHED THEN UPDATE SET qty = f.qty WHEN NOT MATCHED THEN INSERT VALUES (f.sku, f.qty, 'new')",
+				"--index",
+				"CREATE INDEX ON feed (sku)",
+			);
+
+			expect(rewrite.sameRows?.status).toBe("pass");
+			expect(merge.checks.length).toBeGreaterThan(0);
+			expect(await databaseContent(url)).toEqual(before);
 		},
 		TIMEOUT,
 	);

@@ -1,4 +1,4 @@
-REPO/fixtures/eval/drizzle-app: drizzle-orm 0.45.4, typescript 5.9.3, 26 files scanned, 3 migrations in eval/drizzle-app/drizzle
+REPO/fixtures/eval/drizzle-app: drizzle-orm 0.45.4, typescript 5.9.3, 27 files scanned, 3 migrations in eval/drizzle-app/drizzle
 
 ## Findings
 severity  at                                                      rule                          object

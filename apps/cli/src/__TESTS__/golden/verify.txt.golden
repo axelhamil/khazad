@@ -11,8 +11,8 @@ check  scenario  status  measured
 same_rows  given  pass  rows_before 20, rows_after 20
 no_regression  given  pass  buffers_before 1,112, buffers_after 22
 generic_plan  given  pass
-write_cost  pass  insert +7.0 kB WAL, update +7.0 kB WAL on 100 rows
-write_cost CREATE INDEX ON events (tenant_id, created_at): index maintenance measured on events: 100 rows deleted and reinserted, then updated in place; informs, never rejects
+write_cost  pass  insert +7.0 kB WAL, update +7.4 kB WAL on 100 rows
+write_cost CREATE INDEX ON events (tenant_id, created_at): index maintenance measured on events: 100 rows deleted and reinserted, then their key updated to another value; informs, never rejects
 
 ## Verdict
 KEEP: wins on given, no check failed on any scenario

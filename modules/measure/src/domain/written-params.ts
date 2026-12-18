@@ -2,7 +2,7 @@ import { type Token, tokenize } from "@packages/kit/sql-text";
 import { matchAt, type ParamMatch, rowLockAt } from "./param-matching.ts";
 import { isName, isWord, readTable, type TableRef, unquote } from "./sql-names.ts";
 
-export type KeyRule = "fresh" | "existing" | "existing then fresh";
+type KeyRule = "fresh" | "existing" | "existing then fresh";
 
 export interface WrittenParam {
 	table: TableRef;

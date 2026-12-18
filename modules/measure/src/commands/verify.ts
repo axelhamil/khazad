@@ -31,11 +31,12 @@ const VERIFY_OPTIONS: OptionSpec = {
 export const verifyCommand: Command<Session> = {
 	name: "verify",
 	usage:
-		'verify (--file q.sql | -e "SQL" | stdin) [--params JSON] [--after-file q2.sql] [--index "DDL"]... [--index-file i.sql]... [--after-setup f.sql]... [--tenant-column c]... [--runs N] [--setup f.sql]... [--analyze t]',
+		'verify (--file q.sql | -e "SQL" | stdin) [--params JSON] [--after-file q2.sql] [--index "DDL"]... [--index-file i.sql]... [--after-setup f.sql]... [--tenant-column c]... [--runs N] [--setup f.sql]... [--write] [--analyze t]',
 	summary: "deterministic checks of a proposed fix on hot, cold and largest tenant values, generic plan and write cost",
 	options: VERIFY_OPTIONS,
 	help: [
-		"  proposal        the query (read only), a candidate as in compare (--after-file, --index, --index-file, --after-setup)",
+		"  proposal        the query (--write when it changes or locks rows), a candidate as in compare (--after-file,",
+		"                  --index, --index-file, --after-setup)",
 		"  scenarios       given (--params), then from pg_stats as investigate: hot = most_common_vals[1] (else median",
 		"                  histogram bound), cold = last most_common_vals (else histogram_bounds[1]); largest_tenant when a",
 		"                  $n compares a --tenant-column (config tenantColumns): its value with the most rows (count(*),",
@@ -44,10 +45,14 @@ export const verifyCommand: Command<Session> = {
 		"  checks          per scenario: same_rows (row count + md5 of the ordered rows), no_regression (candidate",
 		"                  shared hit + read grow by more than 10 % = fail), generic_plan (the candidate's generic plan",
 		"                  has another shape and reads > 1.5x its custom plan = fail); per index: write_cost (its",
-		"                  first 100 rows in physical order deleted and reinserted, then updated in place, EXPLAIN",
-		"                  WAL and buffers without then with the index; informs, never fails; inconclusive when the",
-		"                  sample write errors), status pass, fail or inconclusive",
-		"  verdict         reject on any failed check or when no scenario wins by the compare keep rule, else keep",
+		"                  first 100 rows in physical order deleted and reinserted, then their key updated to another",
+		"                  value, EXPLAIN WAL and buffers without then with the index; informs, never fails;",
+		"                  inconclusive when the sample write errors), status pass, fail or inconclusive",
+		"  a write         same_rows compares the old and new rows of every table the write, a cascade or a trigger changes",
+		"                  (baseline run twice, then the candidate, each rolled back): a column that varies on each run of",
+		"                  both sides is left out and named (excluded); what cannot be compared is inconclusive",
+		"  verdict         reject on any failed check, when no scenario wins by the compare keep rule, or when a rewritten",
+		"                  write is not proved to change the same rows, else keep",
 	].join("\n"),
 	run: async (context) => {
 		const proposal = await readProposal(context.values, context.cwd);

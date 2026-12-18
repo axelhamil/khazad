@@ -5,6 +5,7 @@ khazad compare <explain inputs> [--after-file q2.sql] [--index "CREATE INDEX ...
   --index-file i.sql   repeatable: candidate index read from a file, as --index
   --after-setup f.sql  repeatable: extra setup for the candidate only (statistics, SET LOCAL work_mem...)
   --check-results      also compare the rows (md5 of an ordered aggregate), not only the row count
+  --write              a rewrite must change the same rows to the same content, in every table reached (as in verify)
   verdict (buffers decide, they are reproducible): keep when results match, the plan uses the index
            (when given) and shared hit + read drop >= 10 %; keep (time only) when buffers do not grow and
            the slowest warm run after beats the fastest warm run before by >= 30 %; else reject (noise)

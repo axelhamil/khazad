@@ -12,7 +12,7 @@
       "version": "5.9.3",
       "path": "REPO/node_modules/.pnpm/typescript@5.9.3/node_modules/typescript"
     },
-    "files": 26,
+    "files": 27,
     "findings": [
       {
         "rule": "app_role_superuser",
