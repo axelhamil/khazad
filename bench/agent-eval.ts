@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
+import { CLAUDE_HEADLESS_FLAGS, claudeUsage, type HeadlessUsage } from "@packages/agents/headless";
 import { AUTOPILOT_DIR, AUTOPILOT_FILES } from "@packages/contract/autopilot";
 import { parseEnvelope } from "@packages/contract/envelope";
 import { EXIT, type ExitCode } from "@packages/contract/exit-codes";
@@ -16,7 +17,6 @@ import { SQL } from "bun";
 import {
 	type AgentEvalQuery,
 	type AgentEvalResult,
-	type AgentUsage,
 	agentTotals,
 	judgeQuery,
 	parseAgentEvalResult,
@@ -125,7 +125,7 @@ function binDir(appDir: string): string {
 	return join(appDir, STATE_DIR, "bin");
 }
 
-function runAgent(options: Options, url: string): AgentUsage & { models: string[] } {
+function runAgent(options: Options, url: string): HeadlessUsage {
 	const run = Bun.spawnSync(
 		[
 			"claude",
@@ -133,12 +133,9 @@ function runAgent(options: Options, url: string): AgentUsage & { models: string[
 			`/khazad-autopilot ${options.top}`,
 			"--model",
 			options.model,
-			"--output-format",
-			"json",
+			...CLAUDE_HEADLESS_FLAGS,
 			"--setting-sources",
 			"project",
-			"--strict-mcp-config",
-			"--no-session-persistence",
 			"--permission-mode",
 			"acceptEdits",
 			"--allowedTools",
@@ -163,30 +160,12 @@ function runAgent(options: Options, url: string): AgentUsage & { models: string[
 	return usageOf(run.stdout.toString(), run.stderr.toString());
 }
 
-function usageOf(stdout: string, stderr: string): AgentUsage & { models: string[] } {
-	const output: unknown = JSON.parse(stdout || "null");
+function usageOf(stdout: string, stderr: string): HeadlessUsage {
+	const usage = claudeUsage(JSON.parse(stdout || "null"));
 
-	if (!isObject(output) || !isObject(output.modelUsage))
-		throw new Error(`claude gave no usage: ${stderr.trim() || stdout.slice(0, 500)}`);
+	if (!usage) throw new Error(`claude gave no usage: ${stderr.trim() || stdout.slice(0, 500)}`);
 
-	const models = Object.entries(output.modelUsage).flatMap(([name, usage]) =>
-		isObject(usage) ? [{ name, usage }] : [],
-	);
-	const sum = (field: string) => models.reduce((total, { usage }) => total + numberOr0(usage[field]), 0);
-
-	return {
-		models: models.map(({ name }) => name),
-		inputTokens: sum("inputTokens"),
-		outputTokens: sum("outputTokens"),
-		cacheReadTokens: sum("cacheReadInputTokens"),
-		cacheWriteTokens: sum("cacheCreationInputTokens"),
-		costUsd: numberOr0(output.total_cost_usd),
-		durationMs: numberOr0(output.duration_ms),
-	};
-}
-
-function numberOr0(value: unknown): number {
-	return typeof value === "number" ? value : 0;
+	return usage;
 }
 
 function readRun(appDir: string, queries: readonly AppQuery[]): AgentEvalQuery[] {
@@ -278,11 +257,7 @@ function readJson(path: string): unknown {
 	}
 }
 
-function resultOf(
-	options: Options,
-	queries: AgentEvalQuery[],
-	usage: AgentUsage & { models: string[] },
-): AgentEvalResult {
+function resultOf(options: Options, queries: AgentEvalQuery[], usage: HeadlessUsage): AgentEvalResult {
 	const { models, ...totalsUsage } = usage;
 
 	return {

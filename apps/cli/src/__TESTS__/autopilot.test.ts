@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CommandResult, outputSchemas } from "@packages/contract/outputs";
@@ -191,7 +191,7 @@ describe("autopilot on the drizzle-app database", () => {
 			const stateDir = mkdtempSync(join(tmpdir(), "khazad-autopilot-e2e-"));
 			const observer = new SQL({ url: observerUrl(), max: 1 });
 			const before = await commits(observer);
-			const common = ["--state-dir", stateDir, "--repo", DRIZZLE_APP, "--runs", "1"];
+			const common = ["--state-dir", stateDir, "--repo", DRIZZLE_APP, "--runs", "1", "--agent", "none"];
 
 			const first = await autopilot(["--top", "2", ...common]);
 
@@ -222,6 +222,72 @@ describe("autopilot on the drizzle-app database", () => {
 				after.sessions - before.sessions + after.resets - before.resets,
 			);
 			await observer.close();
+		},
+		TIMEOUT,
+	);
+});
+
+function fakeClaude(root: string): string {
+	const bin = join(root, "bin");
+	const answer = (json: object) =>
+		JSON.stringify({
+			is_error: false,
+			result: `\`\`\`json\n${JSON.stringify(json)}\n\`\`\``,
+			total_cost_usd: 0.01,
+			modelUsage: { "claude-sonnet-5-5": { inputTokens: 10, outputTokens: 5 } },
+		});
+	const proposal = answer({
+		decision: "propose",
+		reason: "city is filtered",
+		indexes: ["CREATE INDEX ON users (city)"],
+	});
+	const confirmed = answer({ decision: "confirmed", reason: "every attack held" });
+
+	mkdirSync(bin, { recursive: true });
+	writeFileSync(
+		join(bin, "claude"),
+		`#!/bin/sh\ncase "$*" in\n  *"--agent sql-verifier"*) printf '%s' '${confirmed}' ;;\n  *) printf '%s' '${proposal}' ;;\nesac\n`,
+	);
+	chmodSync(join(bin, "claude"), 0o755);
+
+	for (const agent of ["sql-optimizer", "sql-verifier"]) {
+		mkdirSync(join(root, "home", ".claude", "agents"), { recursive: true });
+		writeFileSync(
+			join(root, "home", ".claude", "agents", `${agent}.md`),
+			`---\nname: ${agent}\n---\nYou are ${agent}.\n`,
+		);
+	}
+
+	return bin;
+}
+
+describe("autopilot driving an agent CLI", () => {
+	test(
+		"one invocation asks claude at each hook and reaches the report, nothing committed",
+		async () => {
+			const root = mkdtempSync(join(tmpdir(), "khazad-autopilot-agent-"));
+			const stateDir = join(root, "state");
+			const saved = { PATH: process.env.PATH, HOME: process.env.HOME };
+			const observer = new SQL({ url: observerUrl(), max: 1 });
+			const before = await commits(observer);
+
+			process.env.PATH = `${fakeClaude(root)}:${saved.PATH ?? ""}`;
+			process.env.HOME = join(root, "home");
+
+			try {
+				const result = await autopilot(["--top", "2", "--state-dir", stateDir, "--runs", "1", "--agent", "claude"]);
+				const after = await commits(observer);
+
+				expect(result.pending).toEqual([]);
+				expect(result.queries.map((query) => query.status)).toEqual(["verified", "verified"]);
+				expect(result.agent).toMatchObject({ cli: "claude", calls: 4 });
+				expect(readFileSync(result.report ?? "", "utf8")).toContain("4 calls to claude");
+				expect(await committedXids(observer, before.xid, after.xid)).toBe(0);
+			} finally {
+				process.env.PATH = saved.PATH;
+				process.env.HOME = saved.HOME;
+				await observer.close();
+			}
 		},
 		TIMEOUT,
 	);

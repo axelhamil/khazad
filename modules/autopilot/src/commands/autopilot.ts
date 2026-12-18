@@ -1,31 +1,43 @@
-import { resolve } from "node:path";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { AUTOPILOT_FILES } from "@packages/contract/autopilot";
 import { type Command, type CommandContext, flagOption, listOption, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
 import type { Session } from "@packages/pg/connection";
 import type { Ui } from "@packages/tui/ui";
+import type { AgentCli } from "../application/ports/agent-cli.port.ts";
 import type { AgentHooks } from "../application/ports/agent-hooks.port.ts";
 import type { KhazadCommands } from "../application/ports/khazad-commands.port.ts";
 import type { ProjectState } from "../application/ports/project-state.port.ts";
 import { outcomeOf } from "../domain/autopilot-report.ts";
 import { DEFAULT_TOP, MAX_TOP } from "../domain/statement-pick.ts";
+import { agentProcess, type Environment } from "../infrastructure/agent-process.ts";
+import { AGENT_OPTIONS, type AgentChoice, chooseAgent } from "../services/agent-choice.ts";
 import { type AutopilotResult, type MeasureArgs, runAutopilot } from "../services/autopilot.ts";
+
+export interface AgentHost {
+	env: Environment;
+	khazad: readonly string[];
+}
 
 export interface AutopilotCommandDeps {
 	commands: KhazadCommands;
 	state: ProjectState;
 	agents: AgentHooks;
+	host: AgentHost;
 }
 
 export function createAutopilotCommand(deps: AutopilotCommandDeps): Command<Session> {
 	return {
 		name: "autopilot",
-		usage:
-			"autopilot [--top 5 | --resume] [--repo DIR [--schema m.ts]...] [--tenant-column c]... [--runs N] [--state-dir DIR]",
+		usage: `autopilot [--top 5 | --resume] [--agent ${AGENT_OPTIONS.join("|")}] [--model M] [--repo DIR [--schema m.ts]...] [--tenant-column c]... [--runs N] [--state-dir DIR]`,
 		summary:
 			"resumable pipeline: top statements, investigate, advise-index, agent proposal, verify, verifier verdict, report",
 		options: {
 			top: { type: "string" },
 			resume: { type: "boolean" },
+			agent: { type: "string" },
+			model: { type: "string" },
 			repo: { type: "string" },
 			schema: { type: "string", multiple: true },
 			"tenant-column": { type: "string", multiple: true },
@@ -40,8 +52,18 @@ export function createAutopilotCommand(deps: AutopilotCommandDeps): Command<Sess
 			"                  sql-verifier's verdict.json, then report.md",
 			"  files           <state dir>/autopilot/<run>/: run.json, statements.json, report.md, and per query",
 			"                  queries/<statement fingerprint>/ the --json envelope of each stage; khazad never applies a fix",
-			"  agent hooks     the engine stops at a missing analysis.json (written by the proposing agent: propose indexes,",
-			"                  afterQuery, params, or no_fix) or verdict.json (written by the sql-verifier); --resume goes on",
+			"  agent hooks     analysis.json (the proposing agent: propose indexes, afterQuery, params, or no_fix) and",
+			"                  verdict.json (the sql-verifier); a missing one is asked to the agent CLI of --agent, which",
+			"                  khazad spawns headless with the installed agent, khazad as its only shell command and no file",
+			"                  writing tool; khazad validates the JSON answer and writes the file itself",
+			"  --agent A       auto (default: claude, else opencode, on PATH; none inside a Claude Code, Codex or OpenCode",
+			"                  session, whose /khazad-autopilot drives the agents), claude, opencode, or none: stop at the",
+			"                  missing file, then --resume once written; codex is refused (codex exec selects no agent and",
+			"                  its sandbox refuses the database socket); agents missing: run khazad install --harness <cli>",
+			"  --model M       passed to the agent CLI (claude: sonnet, opus or a model id; opencode: provider/model)",
+			"  agent's khazad  a shim in <state dir>/agent/ first on its PATH, with your --url forced; an agent",
+			"                  call that fails or answers off the contract is the query's failure, --resume asks again;",
+			"                  tokens and cost the CLI reported go to agent-calls.jsonl and the report",
 			"  --resume        continue the latest run: a stage whose file parses is skipped, a failed one runs again",
 			"  failures        a failing query gets failure.json (stage, error kind, message) and the others go on",
 			"  verdict         the stored verdict is the sql-verifier's (verified-run.json, one runs.jsonl line), never verify's",
@@ -50,21 +72,58 @@ export function createAutopilotCommand(deps: AutopilotCommandDeps): Command<Sess
 			"  --repo, --schema   forwarded to advise-index (Drizzle lines); --tenant-column to verify; --runs to every stage",
 		].join("\n"),
 		run: async (context) => {
+			const stateDir = deps.state.dir(context.cwd, stringOption(context.values, "state-dir"));
+			const top = topOf(context);
+			const choice = chooseAgent(stringOption(context.values, "agent"), {
+				env: deps.host.env,
+				home: deps.host.env.HOME ?? homedir(),
+				cwd: context.cwd,
+			});
 			const result = await runAutopilot(
-				{ run: (name, args) => deps.commands.run(context, name, args), agents: deps.agents, state: deps.state },
 				{
-					stateDir: deps.state.dir(context.cwd, stringOption(context.values, "state-dir")),
-					top: topOf(context),
+					run: (name, args) => deps.commands.run(context, name, args),
+					agents: deps.agents,
+					cli: agentCli(choice, deps.host, context, stateDir),
+					state: deps.state,
+				},
+				{
+					stateDir,
+					top,
 					resume: flagOption(context.values, "resume"),
 					now: new Date(),
 					measure: measureArgs(context),
 					progress: context.progress,
+					...(choice.cli ? {} : { noAgentReason: choice.reason }),
 				},
 			);
 
 			return { text: autopilotText(result, context.ui), json: result };
 		},
 	};
+}
+
+function agentCli(
+	choice: AgentChoice,
+	host: AgentHost,
+	{ values, cwd }: CommandContext<Session>,
+	stateDir: string,
+): AgentCli | undefined {
+	if (!choice.cli) return undefined;
+
+	const model = stringOption(values, "model");
+	const url = stringOption(values, "url");
+
+	return agentProcess({
+		cli: choice.cli,
+		agentFiles: choice.agentFiles,
+		env: host.env,
+		cwd,
+		agentDir: join(stateDir, AUTOPILOT_FILES.agentDir),
+		readDirs: [stateDir],
+		khazad: host.khazad,
+		...(model ? { model } : {}),
+		...(url ? { url } : {}),
+	});
 }
 
 function topOf(context: CommandContext<Session>): number {
@@ -107,11 +166,32 @@ function autopilotText(result: AutopilotResult, ui: Ui): string {
 			ui.field("run", result.dir),
 			ui.field("top", String(result.top)),
 			ui.field("resumed", String(result.resumed)),
+			...(result.agent ? [ui.field("agent", agentLine(result.agent))] : []),
 		].join("\n"),
 		ui.section("Stages", ui.table(["stage", "ran", "skipped"], stages)),
 		ui.section("Queries", rows.length > 0 ? ui.table(["statement", "outcome"], rows) : "no read statement to work on"),
 		...(failures.length > 0 ? [ui.section("Failures", failures.join("\n"))] : []),
-		...(pending.length > 0 ? [ui.section("Waiting for an agent, then --resume", pending.join("\n"))] : []),
+		...(pending.length > 0 ? [ui.section("Waiting for an agent", waitingText(result, pending))] : []),
 		...(result.report ? [ui.field("report", result.report)] : []),
+	].join("\n");
+}
+
+function agentLine(agent: NonNullable<AutopilotResult["agent"]>): string {
+	if (!agent.cli) return `none (${agent.reason ?? "no agent CLI"})`;
+
+	const model = agent.model ? ` ${agent.model}` : "";
+
+	return `${agent.cli}${model}, ${agent.calls} calls, $${agent.costUsd.toFixed(2)}`;
+}
+
+function waitingText(result: AutopilotResult, pending: readonly string[]): string {
+	const why = result.agent?.reason ? [`No agent CLI was spawned: ${result.agent.reason}. Ways on:`] : ["Ways on:"];
+
+	return [
+		...why,
+		"- install claude or opencode, run khazad install --harness claude (or opencode), then khazad autopilot --resume;",
+		"- or run /khazad-autopilot inside your agent harness;",
+		"- or write each file below, then khazad autopilot --resume.",
+		...pending,
 	].join("\n");
 }

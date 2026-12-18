@@ -722,6 +722,22 @@ const AutopilotOutputSchema = z.strictObject({
 		}),
 	),
 	report: z.string().optional().describe("absolute path of report.md, absent while an agent hook is pending"),
+	agent: z
+		.strictObject({
+			cli: z.string().nullable().describe("the agent CLI spawned at the hooks (claude, opencode), null when none"),
+			reason: z
+				.string()
+				.optional()
+				.describe("why no agent CLI was spawned: --agent none, none on PATH, or a harness session"),
+			model: z.string().optional().describe("--model, as passed to the agent CLI"),
+			calls: z.number().int().describe("agent CLI calls of the whole run, resumes included"),
+			inputTokens: z.number(),
+			outputTokens: z.number(),
+			cacheReadTokens: z.number(),
+			cacheWriteTokens: z.number(),
+			costUsd: z.number().describe("as the agent CLI reported it, 0 when it reported none"),
+		})
+		.optional(),
 });
 
 const ReportOutputSchema = z.strictObject({

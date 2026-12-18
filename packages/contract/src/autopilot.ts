@@ -7,8 +7,10 @@ export const AUTOPILOT_DIR = "autopilot";
 
 /**
  * The files of an autopilot run, public contract of the `/khazad-autopilot` command: the run directory
- * holds `manifest`, `statements` and `report`, each `queries/<statement fingerprint>/` the others. The engine
- * writes every file but `analysis` (the proposing agent) and `verdict` (the `sql-verifier` agent).
+ * holds `manifest`, `statements`, `report` and `agentCalls`, each `queries/<statement fingerprint>/` the others;
+ * `agentDir` (`<state dir>/agent/`) holds the `khazad` shim and the agent definitions a spawned agent
+ * CLI gets. `analysis` and `verdict` come from the proposing agent and the `sql-verifier`: written by the agent
+ * in a harness session, by the engine from the answer of the agent CLI it spawned.
  */
 export const AUTOPILOT_FILES = {
 	manifest: "run.json",
@@ -22,6 +24,8 @@ export const AUTOPILOT_FILES = {
 	verifiedRun: "verified-run.json",
 	failure: "failure.json",
 	report: "report.md",
+	agentCalls: "agent-calls.jsonl",
+	agentDir: "agent",
 } as const;
 
 /** The pipeline stages, in order; `analysis` and `verdict` are the agent hooks. */
@@ -97,4 +101,33 @@ export function parseVerdict(text: string): StateParse<VerifierVerdict> {
 /** Parses `run.json`. Contract: never throws. */
 export function parseRunManifest(text: string): StateParse<RunManifest> {
 	return parseStored(text, RunManifestSchema);
+}
+
+/**
+ * One line of `agent-calls.jsonl`: an agent CLI call the engine made at a hook, its duration and the tokens
+ * and cost the CLI reported (zero when it reported none). The report totals them over the whole run.
+ */
+export const AgentCallSchema = z
+	.strictObject({
+		statement: z.string(),
+		hook: z.enum(["analysis", "verdict"]),
+		cli: z.string(),
+		agent: z.string(),
+		model: z.string().optional(),
+		ok: z.boolean().describe("the answer was on the contract"),
+		durationMs: z.number(),
+		inputTokens: z.number(),
+		outputTokens: z.number(),
+		cacheReadTokens: z.number(),
+		cacheWriteTokens: z.number(),
+		costUsd: z.number(),
+	})
+	.meta({ id: "AutopilotAgentCall" });
+
+/** A validated line of `agent-calls.jsonl`. */
+export type AgentCall = z.infer<typeof AgentCallSchema>;
+
+/** Parses one line of `agent-calls.jsonl`. Contract: never throws. */
+export function parseAgentCall(line: string): StateParse<AgentCall> {
+	return parseStored(line, AgentCallSchema);
 }
