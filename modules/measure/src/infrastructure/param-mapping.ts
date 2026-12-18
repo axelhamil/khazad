@@ -40,7 +40,6 @@ interface ResolvedColumn {
 
 type MappedParam = { hot: ParamValue; cold: ParamValue; largest: ParamValue | undefined } | { unmapped: string };
 
-/** A scenario of verify: the investigate ones plus `largest_tenant` (a param on a tenant column). */
 export type VerifyScenario = Omit<Scenario, "name"> & { name: Scenario["name"] | "largest_tenant" };
 
 const TYPES_STATEMENT = "khazad_param_types";
@@ -52,28 +51,18 @@ interface MappedParams {
 	tenant: boolean;
 }
 
-/**
- * Builds the `hot` and `cold` scenarios of a query without `--params`: each `$n` mapped to its column,
- * hot = first most_common_vals entry (else the median histogram bound), cold = last most_common_vals
- * entry (else the first histogram bound), cast to the column type by the server. A `$n` compared with no
- * column (a statement normalized by `pg_stat_statements`) takes its `literalValue`: `LIMIT` 10, `OFFSET` 0,
- * boolean `true`, json `[]`, typed by the server from a throwaway PREPARE.
- * Contract: throws a UsageError listing the params that cannot be mapped or have no statistics.
- */
+export function givenScenario(params: unknown[]): Scenario {
+	return { name: "given", params, values: [] };
+}
+
 export async function statisticalScenarios(tx: Tx, sql: string, paramCount: number): Promise<Scenario[]> {
-	if (paramCount === 0) return [{ name: "given", params: [], values: [] }];
+	if (paramCount === 0) return [givenScenario([])];
 
 	const mapped = await mapParams(tx, sql, paramCount, []);
 
 	return [scenarioOf("hot", mapped.hot), scenarioOf("cold", mapped.cold)];
 }
 
-/**
- * The scenarios of `statisticalScenarios`, plus `largest_tenant` when a `$n` compares a column named in
- * `tenantColumns` (`col`, `table.col` or `schema.table.col`): that param takes the value with the most
- * rows (exact `count(*)`, ties by value), the others their hot value. [] when the query has no `$n`.
- * Contract: throws a UsageError listing the params that cannot be mapped or have no statistics.
- */
 export async function verifyScenarios(
 	tx: Tx,
 	sql: string,

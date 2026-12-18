@@ -3,17 +3,17 @@ import { type Command, listOption, type OptionSpec, type OptionValues, stringOpt
 import { UsageError } from "@packages/kit/errors";
 import { bytes, int, truncate } from "@packages/kit/format";
 import type { Session } from "@packages/pg/connection";
-import { assertMeasurableQuery } from "@packages/pg/guard";
 import type { Ui } from "@packages/tui/ui";
 import type { VerifyCheck } from "../domain/verification.ts";
 import type { VerifyScenario } from "../infrastructure/param-mapping.ts";
 import {
+	assertCandidate,
 	measureSettings,
 	QUERY_SOURCE_OPTIONS,
 	READ_MEASURE_OPTIONS,
+	readCandidate,
 	readParams,
 	readQuery,
-	readText,
 	setupScripts,
 } from "../services/query-input.ts";
 import { type Proposal, type Verification, verifyProposal } from "../services/verification.ts";
@@ -72,21 +72,15 @@ async function readProposal(values: OptionValues, cwd: string): Promise<Proposal
 
 	if (query.writes) throw new UsageError("verify compares the rows of a read query: it cannot verify a write.");
 
-	const afterFile = stringOption(values, "after-file");
-	const candidateQuery = afterFile ? assertMeasurableQuery(readText(afterFile, cwd), afterFile, false) : query;
-	const candidate = {
-		query: candidateQuery,
-		indexes: listOption(values, "index"),
-		setups: setupScripts(listOption(values, "after-setup"), "after-setup", cwd),
-	};
+	const change = readCandidate(values, cwd, query);
+	const setups = setupScripts(change.setupPaths, "after-setup", cwd);
 
-	if (candidateQuery === query && candidate.indexes.length === 0 && candidate.setups.length === 0)
-		throw new UsageError("verify needs a candidate: --after-file, --index or --after-setup.");
+	assertCandidate("verify", query, change);
 
 	return {
 		query,
 		params: stringOption(values, "params") === undefined ? undefined : readParams(values),
-		candidate,
+		candidate: { query: change.query, indexes: change.indexes, setups },
 		tenantColumns: listOption(values, "tenant-column"),
 	};
 }

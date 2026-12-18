@@ -10,10 +10,8 @@ import { runComparison } from "./commands/compare.ts";
 import { explainQuery } from "./commands/explain.ts";
 import type { SourceLocation } from "./domain/plan-analysis.ts";
 
-/** How one distinct statement of a snippet was measured: explained, compared with --index, or skipped. */
 type MeasuredStatement = Extract<CommandResult<"drizzle">, { measurements: unknown }>["measurements"][number];
 
-/** A distinct statement as reported: normalized SQL, call count, first params and call site. */
 export interface StatementGroup {
 	sql: string;
 	count: number;
@@ -21,7 +19,6 @@ export interface StatementGroup {
 	location?: SourceLocation;
 }
 
-/** Statements an ORM snippet sent, grouped and measured, as the ORM command prints and returns them. */
 export interface CapturedMeasurement {
 	text: string;
 	captured: number;
@@ -30,12 +27,6 @@ export interface CapturedMeasurement {
 	findings: CommandFinding[];
 }
 
-/**
- * Groups what an ORM snippet sent (repeats are the N+1 signature) and measures each distinct statement
- * with its first params: explain, or compare with the --index candidates (and --after-setup). `orm`
- * names the origin in refusals; `listed` adds the captured table (run modes). A statement the guard
- * refuses is skipped with its reason, never measured.
- */
 export async function measureCaptured(
 	context: CommandContext<Session>,
 	input: { orm: string; queries: CapturedQuery[]; listed: boolean },
@@ -65,10 +56,6 @@ export async function measureCaptured(
 	};
 }
 
-/**
- * Compares two statements a snippet returned as `{ before, after }`, with the --index and --after-setup
- * candidates applied to the after side. Contract: throws a UsageError when the guard refuses either.
- */
 export async function compareCaptured(
 	context: CommandContext<Session>,
 	input: { orm: string; before: CapturedQuery; after: CapturedQuery },
@@ -94,7 +81,6 @@ export async function compareCaptured(
 	return { ...result, text: `${ui.section("Statements", emitted)}\n${result.text}` };
 }
 
-/** The distinct statements a snippet sent with their first params and count, unmeasured (--sql-only). */
 export function listCaptured(queries: CapturedQuery[], ui: Ui): { text: string; groups: StatementGroup[] } {
 	const groups = groupQueries(queries);
 	const statements = groups.map(
@@ -134,48 +120,46 @@ function siteText(location: SourceLocation | undefined): string {
 async function measureGroup(
 	context: CommandContext<Session>,
 	orm: string,
-	group: QueryGroup,
+	{ first }: QueryGroup,
 ): Promise<{ text: string; json: MeasuredStatement; findings?: readonly CommandFinding[] }> {
 	const { ui } = context;
-	const location = group.first.location;
-	const site = location ? `\n${ui.field("call site", siteText(location))}` : "";
-	const emitted = `${ui.field("emitted SQL", group.first.sql)}\n${ui.field("params", JSON.stringify(group.first.params))}${site}`;
+	const emitted = emittedText(first, ui);
 	let query: MeasuredQuery;
 
 	try {
-		query = assertMeasurableQuery(group.first.sql, orm, flagOption(context.values, "write"));
+		query = assertMeasurableQuery(first.sql, orm, flagOption(context.values, "write"));
 	} catch (error) {
-		const reason = describeError(error);
+		const skipped = describeError(error);
 
-		return {
-			text: ui.section("Skipped", `${emitted}\n${reason}`),
-			json: { sql: group.first.sql, skipped: reason } satisfies MeasuredStatement,
-		};
+		return { text: ui.section("Skipped", `${emitted}\n${skipped}`), json: { sql: first.sql, skipped } };
 	}
 
+	const { text, measured, findings } = await measureStatement(context, query, first);
+
+	return { text: `${ui.section("Statement", emitted)}\n${text}`, json: { sql: first.sql, ...measured }, findings };
+}
+
+function emittedText({ sql, params, location }: CapturedQuery, ui: Ui): string {
+	const site = location ? [ui.field("call site", siteText(location))] : [];
+
+	return [ui.field("emitted SQL", sql), ui.field("params", JSON.stringify(params)), ...site].join("\n");
+}
+
+async function measureStatement(
+	context: CommandContext<Session>,
+	query: MeasuredQuery,
+	{ params, location }: CapturedQuery,
+) {
 	const indexes = listOption(context.values, "index");
 
-	if (indexes.length > 0) {
-		const result = await runComparison(
-			context,
-			query,
-			group.first.params,
-			{ query, indexes, setupPaths: listOption(context.values, "after-setup") },
-			location,
-		);
+	if (indexes.length === 0) {
+		const { text, json, findings } = await explainQuery(context, query, params, location);
 
-		return {
-			text: `${ui.section("Statement", emitted)}\n${result.text}`,
-			json: { sql: group.first.sql, compare: result.json } satisfies MeasuredStatement,
-			findings: result.findings,
-		};
+		return { text, measured: { explain: json }, findings };
 	}
 
-	const output = await explainQuery(context, query, group.first.params, location);
+	const candidate = { query, indexes, setupPaths: listOption(context.values, "after-setup") };
+	const { text, json, findings } = await runComparison(context, query, params, candidate, location);
 
-	return {
-		text: `${ui.section("Statement", emitted)}\n${output.text}`,
-		json: { sql: group.first.sql, explain: output.json } satisfies MeasuredStatement,
-		findings: output.findings,
-	};
+	return { text, measured: { compare: json }, findings };
 }

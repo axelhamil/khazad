@@ -109,14 +109,14 @@ async function adviceInput(context: CommandContext<Session>, deps: AdviseIndexDe
 		alsoParams: deps.measurer.readAlsoParams(context),
 		maxKeyColumns: boundedInt(context.values, "max-columns", DEFAULT_MAX_COLUMNS, MAX_COLUMNS),
 		top: boundedInt(context.values, "top", DEFAULT_TOP, MAX_TOP),
-		render: repo
-			? {
-					orm: source?.orm ?? "drizzle",
-					repo: resolve(context.cwd, repo),
-					schema: schema.map((path) => resolve(context.cwd, path)),
-				}
-			: undefined,
+		render: renderTarget(context.cwd, repo, source?.orm ?? "drizzle", schema),
 	};
+}
+
+function renderTarget(cwd: string, repo: string | undefined, orm: RenderOrm, schema: string[]): AdviceInput["render"] {
+	if (!repo) return undefined;
+
+	return { orm, repo: resolve(cwd, repo), schema: schema.map((path) => resolve(cwd, path)) };
 }
 
 function snippetOption(values: OptionValues): { orm: RenderOrm; snippet: string } | undefined {

@@ -4,6 +4,7 @@ import type { MeasuredQuery } from "@packages/pg/guard";
 import type { FindingItem, Ui } from "@packages/tui/ui";
 import type { Measurement, RunMetrics } from "../domain/measurement.ts";
 import type { Finding } from "../domain/plan-analysis.ts";
+import { buffersOf } from "../domain/verdict.ts";
 
 interface MetricRow {
 	label: string;
@@ -36,7 +37,6 @@ function metricsTable(measurement: Measurement, ui: Ui): string {
 	);
 }
 
-/** The `query:` and `params:` lines every measuring command starts with. */
 export function queryHeader(ui: Ui, query: MeasuredQuery, params: unknown[]): string {
 	return `${ui.field("query", truncate(query.text, 300))}\n${ui.field("params", JSON.stringify(params))}`;
 }
@@ -51,10 +51,6 @@ function findingParts(finding: Finding): { where: string; numbers: string } {
 	return { where: `${node}${at}`, numbers };
 }
 
-/**
- * A finding as the `Ui` lists it: its rule (and `scenario` when given), node and numbers, hint, and the
- * SARIF level of its rule as severity. `extra` goes between the node and the numbers.
- */
 export function findingItem(finding: Finding, scenario?: string, extra = ""): FindingItem {
 	const { where, numbers } = findingParts(finding);
 
@@ -66,10 +62,11 @@ export function findingItem(finding: Finding, scenario?: string, extra = ""): Fi
 	};
 }
 
-/** One line for the end of a styled run: findings by severity, median time and buffers of the warm runs. */
 export function measurementRecap(measurement: Measurement, ui: Ui): string {
-	const buffers = measurement.median.sharedHit + measurement.median.sharedRead;
-	const timing = ui.tone(`median ${ms(measurement.median.executionMs)}, ${int(buffers)} buffers`, "muted");
+	const timing = ui.tone(
+		`median ${ms(measurement.median.executionMs)}, ${int(buffersOf(measurement))} buffers`,
+		"muted",
+	);
 
 	return `${findingsCount(measurement.findings, ui)}  ${timing}`;
 }
@@ -93,9 +90,6 @@ function findingsText(findings: Finding[], ui: Ui): string {
 	return ui.findings(findings.map((finding) => findingItem(finding)));
 }
 
-/**
- * Full human report of one measurement: metrics, findings, created indexes, plan.
- */
 export function measurementText(measurement: Measurement, title: string, ui: Ui): string {
 	const parts = [
 		ui.section(`${title}, EXPLAIN (${measurement.explainOptions.join(", ")})`, metricsTable(measurement, ui)),
@@ -127,9 +121,6 @@ function indexesText(measurement: Measurement, ui: Ui): string {
 	);
 }
 
-/**
- * Measurement without the raw JSON plan unless asked, for `--json` output.
- */
 export function measurementJson(measurement: Measurement, full: boolean) {
 	const { plan, ...rest } = measurement;
 

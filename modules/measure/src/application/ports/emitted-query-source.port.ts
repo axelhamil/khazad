@@ -2,18 +2,13 @@ import type { CommandContext } from "@packages/kit/command";
 import type { Session } from "@packages/pg/connection";
 import type { SourceLocation } from "../../domain/plan-analysis.ts";
 
-/** Which snippet to run and in which package: the command context carries --run, --schema, --driver and --setup. */
-export interface DrizzleCaptureInput {
+interface DrizzleCaptureInput {
 	context: CommandContext<Session>;
 	snippet: string;
 	repo: string;
 }
 
-/**
- * One distinct statement an ORM emitted: its first SQL and params, how many times it ran, how it was
- * captured, and the code line of its first call when known.
- */
-export interface EmittedQuery {
+interface EmittedQuery {
 	sql: string;
 	params: unknown[];
 	count: number;

@@ -4,8 +4,9 @@ import { readExtensions, readSettings } from "@packages/pg/catalog";
 import type { Session, Tx } from "@packages/pg/connection";
 import type { MeasuredQuery } from "@packages/pg/guard";
 import { findPostgresImages } from "@packages/pg/repo-images";
+import type { EmittedQueryEnvironment } from "../application/ports/emitted-query-source.port.ts";
 import { type DossierFinding, genericWorse, nPlusOne, type ScenarioRun } from "../domain/dossier-rules.ts";
-import { runBuffers, warmRuns } from "../domain/measurement.ts";
+import { type PlanMode, runBuffers, warmRuns } from "../domain/measurement.ts";
 import { compareFindings, type SourceLocation, tableFindings } from "../domain/plan-analysis.ts";
 import {
 	type IndexRow,
@@ -16,8 +17,8 @@ import {
 	type TableRow,
 	type TableStatistics,
 } from "../infrastructure/investigate-facts.ts";
-import { analyzeTables, type MeasureInput, measure, runSetups, verbosePlan } from "../infrastructure/measure.ts";
-import { type Scenario, statisticalScenarios } from "../infrastructure/param-mapping.ts";
+import { changesCatalog, measure, verbosePlan, withPreparedCatalog } from "../infrastructure/measure.ts";
+import { givenScenario, type Scenario, statisticalScenarios } from "../infrastructure/param-mapping.ts";
 import { type MeasureSettings, stamped } from "./query-input.ts";
 
 const UNDEFINED_OBJECT_SQLSTATES = new Set(["42P01", "42703", "42883", "42704"]);
@@ -30,13 +31,12 @@ const INVESTIGATE_SETTINGS = [
 	"plan_cache_mode",
 ];
 
-/** Section 1 of the dossier. */
 export interface EnvironmentFacts {
 	server: { version: string; major: number; explainOptions: string[] };
 	images: { file: string; image: string; mismatch: boolean }[];
 	settings: { name: string; value: string; source: string }[];
 	extensions: { name: string; version: string }[];
-	drizzle: { orm: string; kit: string; driver: string; migrator: string } | undefined;
+	drizzle: EmittedQueryEnvironment | undefined;
 }
 
 interface Spread {
@@ -46,10 +46,9 @@ interface Spread {
 	max: number;
 }
 
-/** One measured scenario as the dossier prints it: buffer and time spreads over the runs. */
 export interface ScenarioMeasurement {
 	scenario: string;
-	mode: "custom" | "generic";
+	mode: PlanMode;
 	runs: number;
 	buffers: Spread;
 	sharedReadMedian: number;
@@ -62,7 +61,6 @@ export interface ScenarioMeasurement {
 	textPlan: string;
 }
 
-/** Everything the dossier says about one statement. */
 export interface InvestigatedStatement {
 	position: number;
 	calls: number;
@@ -77,13 +75,11 @@ export interface InvestigatedStatement {
 	location?: SourceLocation;
 }
 
-/** The investigate result: environment, then one entry per statement. */
 export interface Dossier {
 	environment: EnvironmentFacts;
 	statements: InvestigatedStatement[];
 }
 
-/** A statement to investigate: the guarded query, its params (undefined: from pg_stats), their origin, its call count. */
 export interface StatementSource {
 	query: MeasuredQuery;
 	params: unknown[] | undefined;
@@ -92,10 +88,6 @@ export interface StatementSource {
 	location?: SourceLocation;
 }
 
-/**
- * Section 1 of the dossier: server version and EXPLAIN options, the compose images of the repo (and
- * whether their major matches), the planner settings, the installed extensions, the Drizzle stack.
- */
 export async function environmentFacts(
 	session: Session,
 	repo: string | undefined,
@@ -140,11 +132,6 @@ interface CatalogFacts {
 	statistics: TableStatistics;
 }
 
-/**
- * One statement of the dossier: scenarios, catalog facts and plans read in one transaction (after the
- * setups and --analyze), then each scenario measured (custom, and generic when the query has `$n`),
- * then the findings of plans, tables and the dossier rules, sorted.
- */
 export async function investigateStatement(
 	session: Session,
 	settings: MeasureSettings,
@@ -174,15 +161,9 @@ async function catalogFacts(
 	settings: MeasureSettings,
 	source: StatementSource,
 ): Promise<CatalogFacts> {
-	const setups = settings.setups;
-	const analyze = settings.analyzeTables;
-	const changesCatalog = setups.length > 0 || analyze.length > 0;
-	const committed = changesCatalog ? await committedTables(session, source) : [];
+	const committed = changesCatalog(settings) ? await committedTables(session, source) : [];
 
-	return session.transaction(changesCatalog ? "write" : "read", async (tx) => {
-		await runSetups(tx, setups);
-		await analyzeTables(tx, analyze);
-
+	return withPreparedCatalog(session, settings, async (tx) => {
 		const { scenarios, relations, columns } = await plannedRelations(tx, source);
 		const tables = withCommittedFacts(await readTables(tx, relations), committed);
 
@@ -196,8 +177,8 @@ async function catalogFacts(
 }
 
 async function plannedRelations(tx: Tx, source: StatementSource) {
-	const scenarios: Scenario[] = source.params
-		? [{ name: "given", params: source.params, values: [] }]
+	const scenarios = source.params
+		? [givenScenario(source.params)]
 		: await statisticalScenarios(tx, source.query.text, source.query.paramCount);
 	const plans: JsonObject[] = [];
 
@@ -236,31 +217,16 @@ async function measureScenarios(
 	query: MeasuredQuery,
 	scenarios: Scenario[],
 ): Promise<ScenarioRun[]> {
+	const modes: PlanMode[] = query.paramCount === 0 ? ["custom"] : ["custom", "generic"];
 	const measured: ScenarioRun[] = [];
 
-	for (const scenario of scenarios) {
-		const custom: MeasureInput = {
-			...settings,
-			query,
-			params: scenario.params,
-			mode: "custom",
-			progress: settings.progress.within(`${scenario.name} custom`),
-		};
+	for (const { name, params } of scenarios)
+		for (const mode of modes) {
+			const progress = settings.progress.within(`${name} ${mode}`);
+			const measurement = await measure(session, { ...settings, query, params, mode, progress });
 
-		measured.push({ scenario: scenario.name, mode: "custom", measurement: await measure(session, custom) });
-
-		if (query.paramCount === 0) continue;
-
-		const generic: MeasureInput = {
-			...settings,
-			query,
-			params: scenario.params,
-			mode: "generic",
-			progress: settings.progress.within(`${scenario.name} generic`),
-		};
-
-		measured.push({ scenario: scenario.name, mode: "generic", measurement: await measure(session, generic) });
-	}
+			measured.push({ scenario: name, mode, measurement });
+		}
 
 	return measured;
 }
