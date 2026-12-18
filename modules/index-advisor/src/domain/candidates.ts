@@ -16,6 +16,7 @@ export interface ColumnUse {
 	role: "equality" | "range" | "sort" | "join" | "group";
 	tenant: boolean;
 	order: "asc" | "desc";
+	sortPosition?: number;
 }
 
 export interface ExistingIndex {
@@ -37,12 +38,15 @@ type Column = Candidate["columns"][number];
 
 interface RankedColumn extends Column {
 	rank: number;
+	sortFirstRank: number;
+	sortPosition: number;
 }
 
 const COMPARISONS: Record<string, Role> = { "=": "equality", "<": "range", "<=": "range", ">": "range", ">=": "range" };
 const CONDITION_KEYS = ["Index Cond", "Filter"];
 const JOIN_KEYS = ["Hash Cond", "Merge Cond"];
 const ROLE_RANK: Record<Role, number> = { equality: 1, join: 1, range: 2, sort: 3, group: 4 };
+const SORT_FIRST_ROLE_RANK: Record<Role, number> = { ...ROLE_RANK, sort: 2, range: 3 };
 const TENANT_RANK = 0;
 const KEY_SUFFIX = /^(.*?)(?:\s+(ASC|DESC))?(?:\s+NULLS\s+(?:FIRST|LAST))?$/i;
 const ROLE_ORDER: Role[] = ["equality", "join", "range", "sort", "group"];
@@ -96,7 +100,9 @@ function nodeUses(
 			.filter((reference) => reference.operator === "=")
 			.map((reference) => columnUse(reference, "join", "asc")),
 	);
-	const sorts = strList(node, "Sort Key").flatMap((key) => keyUse(key, "sort", relations));
+	const sorts = strList(node, "Sort Key").flatMap((key, sortPosition) =>
+		keyUse(key, "sort", relations).map((item) => ({ ...item, sortPosition })),
+	);
 	const groups = strList(node, "Group Key").flatMap((key) => keyUse(key, "group", relations));
 
 	return [...conditions, ...joins, ...sorts, ...groups];
@@ -165,11 +171,15 @@ function columnsByTable(uses: ColumnUse[]): Map<string, RankedColumn[]> {
 	for (const item of uses) {
 		const columns = tables.get(item.table) ?? new Map<string, RankedColumn>();
 		const known = columns.get(item.column);
-		const rank = rankOf(item);
+		const rank = rankOf(item, ROLE_RANK);
+		const sortFirstRank = rankOf(item, SORT_FIRST_ROLE_RANK);
+		const sortPosition = item.sortPosition ?? 0;
 
 		columns.set(item.column, {
 			name: item.column,
 			rank: Math.min(rank, known?.rank ?? rank),
+			sortFirstRank: Math.min(sortFirstRank, known?.sortFirstRank ?? sortFirstRank),
+			sortPosition: Math.max(sortPosition, known?.sortPosition ?? sortPosition),
 			order: known?.order === "desc" || (item.role === "sort" && item.order === "desc") ? "desc" : "asc",
 		});
 		tables.set(item.table, columns);
@@ -178,10 +188,10 @@ function columnsByTable(uses: ColumnUse[]): Map<string, RankedColumn[]> {
 	return new Map([...tables].map(([table, columns]) => [table, [...columns.values()].sort(compareColumns)]));
 }
 
-function rankOf(item: ColumnUse): number {
+function rankOf(item: ColumnUse, roleRank: Record<Role, number>): number {
 	if (item.tenant && (item.role === "equality" || item.role === "join")) return TENANT_RANK;
 
-	return ROLE_RANK[item.role];
+	return roleRank[item.role];
 }
 
 function combinations(columns: RankedColumn[], maxKeyColumns: number): RankedColumn[][] {
@@ -191,7 +201,10 @@ function combinations(columns: RankedColumn[], maxKeyColumns: number): RankedCol
 			? []
 			: columns.flatMap((first) => columns.filter((second) => second !== first).map((second) => [first, second]));
 
-	return [...singles, ...pairs, columns.slice(0, maxKeyColumns)];
+	const rangeFirst = columns.slice(0, maxKeyColumns);
+	const sortFirst = columns.toSorted(compareSortFirst).slice(0, maxKeyColumns);
+
+	return [...singles, ...pairs, rangeFirst, sortFirst];
 }
 
 function covered(candidate: { table: string; columns: Column[] }, existing: ExistingIndex[]): boolean {
@@ -215,6 +228,10 @@ function leadingKeys(columns: Column[], index: ExistingIndex): boolean {
 
 function compareColumns(a: RankedColumn, b: RankedColumn): number {
 	return a.rank - b.rank || compareText(a.name, b.name);
+}
+
+function compareSortFirst(a: RankedColumn, b: RankedColumn): number {
+	return a.sortFirstRank - b.sortFirstRank || a.sortPosition - b.sortPosition || compareText(a.name, b.name);
 }
 
 function compareCandidates(

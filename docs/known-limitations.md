@@ -12,6 +12,9 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 - Candidate names join the table and its columns with `_` (`khazad_adv_orders_user_id`), so columns `a_b` and `a`, `b` give the same name. Each candidate is built alone in its own rolled-back transaction and the DDL lists its columns quoted, so no measurement ever mixes them; rename the winner if your schema has such columns.
 - A table is carried as `schema.table` text, the format of a VERBOSE plan, so a schema whose name holds a dot is split at the wrong place and its candidates fail to build.
 - A column whose type has no btree operator class (`json`, `point`, `xml`) used by `=` yields a btree candidate that PostgreSQL refuses: `advise-index` fails with the server error (exit 4). Rare in filters; leave that query out or index an expression of a supported type.
+- Sort columns come from the `Sort Key` of the plan. When an existing index already serves the `ORDER BY`, the plan has no sort, so `(tenant_id, created_at DESC, amount)` is not tried on top of an existing `(tenant_id, created_at DESC)`: measure it with `compare --index`.
+- Candidates use the default null order of each direction. `ORDER BY x DESC NULLS LAST` is not served by an index on `x DESC`, so its sort first candidate still sorts; add `NULLS LAST` to the key by hand and measure it with `compare --index`.
+- Without HypoPG the first `--top` candidates in generated order are measured: with a range and a sort, the sort first one comes fifth, so pass `--top 5` or install HypoPG.
 - khazad never runs VACUUM (it cannot in a transaction), so a covering index on a table whose visibility map is not set gets the `vacuumFirst` verdict instead of its index only scan gain. A table filled by `--setup` is never vacuumed: commit the seed, `VACUUM (ANALYZE)` it, then measure.
 
 ## Migration lint

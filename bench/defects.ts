@@ -427,6 +427,18 @@ export const DEFECTS: readonly Defect[] = [
 		expect: { winnerColumns: ["tenant_id", "created_at"] },
 	},
 	{
+		id: "advisor-sorted-range",
+		command: "advise-index",
+		args: ["--file", defectFile("advisor-sorted-range.sql"), "--params", "[3, 9500]"],
+		expect: { winnerColumns: ["tenant_id", "created_at", "amount"] },
+	},
+	{
+		id: "advisor-selective-range",
+		command: "advise-index",
+		args: ["--file", defectFile("advisor-selective-range.sql"), "--params", '[3, 9980, "2025-03-10"]'],
+		expect: { winnerColumns: ["tenant_id", "amount", "created_at"] },
+	},
+	{
 		id: "advisor-already-indexed",
 		command: "advise-index",
 		args: ["--file", defectFile("advisor-already-indexed.sql"), "--params", "[4242]"],

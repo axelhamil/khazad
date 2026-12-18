@@ -94,12 +94,41 @@ describe("index candidates", () => {
 		]);
 	});
 
-	test("equality columns come before a range column, range before sort", () => {
+	test("a range and a sort: both orders are candidates after the equality columns, range first and sort first", () => {
 		const widest = generateCandidates(columnUses(STATUS_TOTAL_SORT), [], MAX_KEY_COLUMNS).filter(
 			(candidate) => candidate.columns.length === 3,
 		);
 
-		expect(names(widest)).toEqual(["app.orders(status, total, created_at desc)"]);
+		expect(names(widest)).toEqual([
+			"app.orders(status, total, created_at desc)",
+			"app.orders(status, created_at desc, total)",
+		]);
+	});
+
+	test("the sort first candidate keeps the ORDER BY columns in their order and directions, the range last", () => {
+		const plan = explain(
+			sorted(
+				["o.priority DESC", "o.created_at"],
+				seqScan("o", "orders", "((o.tenant_id = 3) AND (o.total > '100'::numeric))"),
+			),
+		);
+
+		expect(names(generateCandidates(columnUses(plan), [], 4))).toContain(
+			"app.orders(tenant_id, priority desc, created_at, total)",
+		);
+	});
+
+	test("a sort column that also has a range goes before the other range column in the sort first candidate", () => {
+		const filter = "((o.tenant_id = 3) AND (o.amount > 100) AND (o.created_at >= '2025-01-01'::date))";
+		const plan = explain(sorted(["o.created_at DESC"], seqScan("o", "orders", filter)));
+		const widest = generateCandidates(columnUses(plan), [], MAX_KEY_COLUMNS).filter(
+			(candidate) => candidate.columns.length === 3,
+		);
+
+		expect(names(widest)).toEqual([
+			"app.orders(tenant_id, amount, created_at desc)",
+			"app.orders(tenant_id, created_at desc, amount)",
+		]);
 	});
 
 	test("never more than 3 key columns, even with 5 used columns", () => {
@@ -113,7 +142,10 @@ describe("index candidates", () => {
 		const candidates = generateCandidates(uses, [], MAX_KEY_COLUMNS);
 
 		expect(Math.max(...candidates.map((candidate) => candidate.columns.length))).toBe(3);
-		expect(names(candidates.filter((candidate) => candidate.columns.length === 3))).toEqual(["app.t(tenant_id, c, b)"]);
+		expect(names(candidates.filter((candidate) => candidate.columns.length === 3))).toEqual([
+			"app.t(tenant_id, c, b)",
+			"app.t(tenant_id, c, a)",
+		]);
 		expect(Math.max(...generateCandidates(uses, [], 2).map((c) => c.columns.length))).toBe(2);
 	});
 

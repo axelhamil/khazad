@@ -1,6 +1,6 @@
 # khazad roadmap
 
-Phases P0 (done) then waves 1 to 7. 36 tickets in `tickets/`, each gets its own implementation plan at execution time. Source analysis: [research report](../research/report.md) and the gap with a comparable packaged AI tool (entry commands, knowledge on demand, project state and diff, config, adversarial verifier, distribution, MCP, coverage, real-app eval, governance).
+Phases P0 (done) then waves 1 to 8. 37 tickets in `tickets/`, each gets its own implementation plan at execution time. Source analysis: [research report](../research/report.md) and the gap with a comparable packaged AI tool (entry commands, knowledge on demand, project state and diff, config, adversarial verifier, distribution, MCP, coverage, real-app eval, governance).
 
 ## Decisions on the ticket set
 
@@ -16,6 +16,7 @@ Phases P0 (done) then waves 1 to 7. 36 tickets in `tickets/`, each gets its own 
 - Security (owner request after the first draft): 27 audits roles, grants, functions and extensions from the catalog, 28 catches Drizzle footguns (lost filters, unbounded writes, mass assignment), 29 lints migrations for security regressions, 30 runs them all as `khazad security` and `/khazad-security`; 22 depends on 30 so the real-app eval measures security too.
 - Prisma (owner request after open sourcing): KZD-31 adds a Prisma module next to Drizzle, measurement and `@@index` rendering; security rules stay Drizzle only.
 - Autopilot alone (owner request after 0.1.0): KZD-36 spawns the agent CLI headless at each hook, so `khazad autopilot` runs to the report without a harness session around it.
+- Methods against the state of the art (owner request after 0.1.1): KZD-39 makes `advise-index` try the equality, sort, range column order next to range first, the measure decides.
 - Every ticket that adds a rule depends on 04 (the fiche check), so 04 sits in wave 1; 17 follows it in wave 2.
 
 ## Phases
@@ -26,6 +27,7 @@ Phases P0 (done) then waves 1 to 7. 36 tickets in `tickets/`, each gets its own 
 - Phase 4: Orchestration and CI: autopilot, the GitHub Action and `khazad security`.
 - Phase 5: Proof: eval on a real app and the end-to-end agent eval.
 - Phase 6: One command to the report: the autopilot drives the agent CLI itself.
+- Phase 7: Methods checked against the state of the art, each gap proved by a planted defect.
 
 ## Tickets
 
@@ -67,6 +69,7 @@ Phases P0 (done) then waves 1 to 7. 36 tickets in `tickets/`, each gets its own 
 | KZD-34 | [Autopilot on statements normalized by pg_stat_statements](tickets/KZD-34-autopilot-normalized-statements.md) | E3 | M | KZD-07, KZD-22 | 5 | done |
 | KZD-35 | [Real app false alarms: tenant scoping and Limit-cut estimates](tickets/KZD-35-real-app-false-alarms.md) | E8 | M | KZD-21, KZD-22 | 5 | done |
 | KZD-36 | [Autopilot drives the agent CLI to the report](tickets/KZD-36-autopilot-agent.md) | E3 | L | KZD-07, KZD-34 | 6 | done |
+| KZD-39 | [Index advisor: the equality, sort, range order](tickets/KZD-39-sorted-index-candidate.md) | E8 | M | none | 7 | done |
 
 Epics: E1 Project config and state, E2 Knowledge, E3 Workflows, E4 Verification, E5 Reporting and CI, E6 Distribution, E7 MCP, E8 Coverage, E9 Eval, E10 Governance.
 
@@ -110,6 +113,7 @@ graph TD
   KZD34["KZD-34 Autopilot on normalized statements"]
   KZD35["KZD-35 Real app false alarms"]
   KZD36["KZD-36 Autopilot drives the agent CLI"]
+  KZD39["KZD-39 Index advisor sort before range"]
   KZD01 --> KZD02
   KZD02 --> KZD03
   KZD06 --> KZD03
@@ -185,6 +189,7 @@ Wave 4: KZD-07, KZD-10, KZD-30
 Wave 5: KZD-22
 Wave 6: KZD-34, KZD-35
 Wave 7: KZD-36
+Wave 8: KZD-39
 ```
 
 Critical path (5 waves): KZD-01 or KZD-04, then 08 or 05, then 26, then 07, then 22.
