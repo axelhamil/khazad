@@ -35,6 +35,7 @@
 		"@modules/health": "workspace:*",
 		"@modules/index-advisor": "workspace:*",
 		"@modules/measure": "workspace:*",
+		"@modules/migration-lint": "workspace:*",
 		"@modules/report": "workspace:*",
 		"@modules/state": "workspace:*",
 		"@packages/agents": "workspace:*",

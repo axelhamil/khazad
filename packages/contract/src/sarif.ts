@@ -13,8 +13,9 @@ export type SarifLevel = "error" | "warning" | "note";
 
 /**
  * SARIF level of each rule id: `warning` by default, `error` for the rules whose cost grows with the
- * data (a selective filter read by a seq scan, a sort spilling to disk, an N+1 loop). Listed in full, so a
- * new rule id fails `type-check` until it gets a level.
+ * data (a selective filter read by a seq scan, a sort spilling to disk, an N+1 loop, a migration that
+ * rewrites a table or builds an index while writes wait). Listed in full, so a new rule id fails
+ * `type-check` until it gets a level.
  */
 export const SARIF_LEVEL: Record<RuleId, SarifLevel> = {
 	seq_scan_selective_filter: "error",
@@ -56,6 +57,12 @@ export const SARIF_LEVEL: Record<RuleId, SarifLevel> = {
 	function_in_writable_schema: "warning",
 	external_access_extension: "warning",
 	sensitive_column_plain_text: "note",
+	index_not_concurrent: "error",
+	add_column_rewrite: "error",
+	column_type_rewrite: "error",
+	set_not_null_scan: "warning",
+	constraint_not_valid_missing: "warning",
+	unique_constraint_lock: "error",
 };
 
 /** What code scanning ranks a security rule by: its CVSS-like severity (0.0 to 10.0) and its CWE number. */

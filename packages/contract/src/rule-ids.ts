@@ -54,6 +54,12 @@ export const RULE_IDS = [
 	"join_filter_removes_most_rows",
 	"hash_aggregate_spills",
 	...SECURITY_RULE_IDS,
+	"index_not_concurrent",
+	"add_column_rewrite",
+	"column_type_rewrite",
+	"set_not_null_scan",
+	"constraint_not_valid_missing",
+	"unique_constraint_lock",
 ] as const;
 
 /** One finding rule id from `RULE_IDS`. */

@@ -1,0 +1,24 @@
+{
+	"name": "@modules/migration-lint",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./migration-lint.module": "./src/migration-lint.module.ts"
+	},
+	"scripts": {
+		"type-check": "tsc --noEmit",
+		"test": "bun test --isolate"
+	},
+	"dependencies": {
+		"@packages/contract": "workspace:*",
+		"@packages/kit": "workspace:*",
+		"@packages/pg": "workspace:*"
+	},
+	"devDependencies": {
+		"@packages/test": "workspace:*",
+		"@packages/typescript-config": "workspace:*",
+		"@types/bun": "^1.4.4",
+		"typescript": "^5"
+	}
+}

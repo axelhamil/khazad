@@ -43,7 +43,7 @@ Phases P0 (done) then waves 1 to 5. 32 tickets in `tickets/`, each gets its own 
 | KZD-12 | [npm trusted publishing of the CLI, npx and install script](tickets/KZD-12-npm-publish.md) | E6 | M | KZD-23 | 2 | todo |
 | KZD-13 | [Docs site (GitHub Pages) from docs/ and the rule catalog](tickets/KZD-13-docs-site.md) | E6 | M | KZD-04, KZD-23 | 2 | done |
 | KZD-14 | [apps/mcp: thin read-only MCP server](tickets/KZD-14-mcp-server.md) | E7 | M | KZD-01, KZD-04 | 2 | done |
-| KZD-15 | [modules/migration-lint: drizzle-kit migration lint and lock table](tickets/KZD-15-migration-lint.md) | E8 | L | KZD-01, KZD-04 | 2 | todo |
+| KZD-15 | [modules/migration-lint: drizzle-kit migration lint and lock table](tickets/KZD-15-migration-lint.md) | E8 | L | KZD-01, KZD-04 | 2 | done |
 | KZD-16 | [Schema health as contract findings with Drizzle fixes](tickets/KZD-16-schema-health-findings.md) | E8 | M | KZD-04 | 2 | done |
 | KZD-17 | [Plan rules: buffers-based gate, pev2-inspired rules, documented thresholds](tickets/KZD-17-plan-rules-determinism.md) | E8 | M | KZD-04 | 2 | done |
 | KZD-18 | [modules/security: Drizzle AST rules and CVE version ranges](tickets/KZD-18-security-rules.md) | E8 | L | KZD-04, KZD-19 | 2 | todo |

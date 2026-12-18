@@ -577,6 +577,25 @@ const RulesOutputSchema = z.union([
 	z.strictObject({ rules: z.array(z.strictObject({ id: z.enum(RULE_IDS), summary: z.string() })) }),
 	z.strictObject({ id: z.enum(RULE_IDS), summary: z.string(), markdown: z.string() }),
 ]);
+const MigrationChangeSchema = z.strictObject({
+	line: z.number().int().describe("1-based line of the statement in the migration file"),
+	sql: z.string(),
+	table: z.string().nullable(),
+	kind: z.string().nullable().describe("case of the lock table, null when khazad does not classify the statement"),
+	lock: z.string().nullable().describe("strongest lock on the table, as pg_locks names it"),
+	rewrite: z.boolean().nullable(),
+	scan: z.boolean().nullable().describe("reads the whole table while holding the lock"),
+	newTable: z.boolean().describe("the table was created earlier in the same migration: empty, never flagged"),
+	fix: z.array(z.string()).describe("safer SQL lines, empty when the change is not flagged"),
+});
+
+const MigrationsOutputSchema = z.strictObject({
+	dir: z.string(),
+	pgVersion: z.number().int(),
+	migrations: z.array(z.strictObject({ file: z.string(), changes: z.array(MigrationChangeSchema) })),
+	findings: z.array(FindingSchema),
+});
+
 const InstallOutputSchema = z.strictObject({
 	harness: z.string(),
 	dir: z.string(),
@@ -660,6 +679,7 @@ export const outputSchemas = {
 	init: InitOutputSchema,
 	baseline: BaselineOutputSchema,
 	diff: DiffOutputSchema,
+	migrations: MigrationsOutputSchema,
 } as const;
 
 /** Name of a command with a `--json` contract. */

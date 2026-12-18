@@ -121,6 +121,10 @@ describe("toSarif", () => {
 			"app_role_bypass_rls",
 			"app_role_owns_rls_table",
 			"security_definer_search_path",
+			"index_not_concurrent",
+			"add_column_rewrite",
+			"column_type_rewrite",
+			"unique_constraint_lock",
 		]);
 		expect(SARIF_LEVEL.stale_stats).toBe("warning");
 	});
