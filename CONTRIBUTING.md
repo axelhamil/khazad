@@ -25,7 +25,7 @@ The `pre-push` hook runs lint, types and `check:rules`; the `checks` job of CI (
 | `pnpm check:duplication` | jscpd, 3 % threshold |
 | `pnpm check:unused` | knip: dead files, exports, dependencies |
 | `pnpm check:kit-jsdoc` | JSDoc on every public export of `packages/*` and `modules/*` |
-| `pnpm check:agents` | generated agent adapters match `tools/agents` sources |
+| `pnpm check:agents` | generated agent adapters match `tools/agents` sources and stay under the token budget |
 | `pnpm check:docs-count` | counts quoted in docs match the code |
 | `pnpm check:leaks` | no personal path, private name, secret or `.env` in tracked files |
 | `pnpm check:rules` | one fiche per rule id in `docs/rules/`, same headings, no stray fiche |

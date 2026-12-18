@@ -18,7 +18,7 @@ Measure with the `khazad` binary (run `khazad --help` once: it is the contract).
 
 - `investigate`: the whole fact gathering for one query (Drizzle snippet or SQL) in one deterministic dossier: environment, emitted SQL, params picked by a fixed rule (hot and cold from `pg_stats`), tables, indexes, column statistics, custom and generic measurements, findings with stable rule ids.
 
-A finding of khazad is a lead, not a conclusion: read the plan yourself and keep it only when it explains the cost.
+A finding of khazad is a lead, not a conclusion: read the plan yourself and keep it only when it explains the cost. Open the dossier first, then run `khazad rules <rule_id>` once for each rule id of a finding you will act on (no database needed): the fiche gives why it is slow, how to read it in the plan, the Drizzle fix, version notes and the threshold. Never explain a rule from memory, and never load a fiche for an id the dossier does not carry; `khazad rules` alone lists the ids.
 
 A repo may hold `khazad.config.ts` (written by `khazad init`): it sets the database source, the Drizzle repo and schema files, timeouts, `--fail-on` and an ignore list, and a flag still wins over it; an invalid file exits `2`, read its message instead of working around it.
 

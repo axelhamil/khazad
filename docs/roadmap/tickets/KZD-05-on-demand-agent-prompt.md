@@ -19,10 +19,10 @@ The `sql-optimizer` prompt must stay small: BugHunter measured 12 to 15k tokens 
 
 ## Acceptance criteria
 
-- [ ] `pnpm check:agents` passes and a test asserts the prompt references `khazad rules`.
-- [ ] A test fails when the prompt exceeds the budget constant (verified by temporarily over-length input in the test).
-- [ ] The prompt contains no per-rule explanation text (test greps for fiche headings).
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] `pnpm check:agents` passes and a test asserts the prompt references `khazad rules`.
+- [x] A test fails when the prompt exceeds the budget constant (verified by temporarily over-length input in the test).
+- [x] The prompt contains no per-rule explanation text (test greps for fiche headings).
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

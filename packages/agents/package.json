@@ -6,7 +6,8 @@
 	"exports": {
 		"./generate": "./src/generate.ts",
 		"./install": "./src/install.ts",
-		"./sync": "./src/sync.ts"
+		"./sync": "./src/sync.ts",
+		"./token-budget": "./src/token-budget.ts"
 	},
 	"scripts": {
 		"type-check": "tsc --noEmit",
