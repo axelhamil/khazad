@@ -88,6 +88,7 @@ interface Scenario {
 	drizzle?: boolean;
 	roots?: { table: string; root: string }[];
 	renderFails?: boolean;
+	foreignKeys?: { table: string; columns: string[] }[];
 }
 
 function deps(scenario: Scenario) {
@@ -111,6 +112,7 @@ function deps(scenario: Scenario) {
 			readQuery: async () => ({ query: QUERY.query, params: [] }),
 			verbosePlan: async () => TENANT_PLAN,
 			withIndexes,
+			unindexedForeignKeys: async () => scenario.foreignKeys ?? [],
 			readAlsoParams: () => [],
 			hypothetical: async (_session, query, ddls) =>
 				scenario.byParams
@@ -168,6 +170,25 @@ describe("advise-index use case", () => {
 
 		expect(result.method).toBe("hypopg");
 		expect(triedDdls(result)).toEqual([TENANT_CREATED, CREATED]);
+	});
+
+	test("a foreign key a write checks without index is measured first, whatever hypopg screens, unless one covers it", async () => {
+		const lines = 'CREATE INDEX "khazad_adv_lines_order_id" ON "public"."lines" ("order_id")';
+		const foreignKeys = [{ table: "public.lines", columns: ["order_id"] }];
+		const covering: ExistingIndex = {
+			name: "lines_order_id_idx",
+			table: "public.lines",
+			method: "btree",
+			keys: [{ column: "order_id", order: "asc" }],
+			unique: false,
+			partial: undefined,
+		};
+
+		const checked = await adviseIndex(deps({ foreignKeys, hypothetical: [] }).dependencies, SESSION, input({ top: 1 }));
+		const indexed = deps({ foreignKeys, hypothetical: [], existing: [covering] }).dependencies;
+
+		expect(triedDdls(checked)).toEqual([lines]);
+		expect(triedDdls(await adviseIndex(indexed, SESSION, input({ top: 1 })))).toEqual([]);
 	});
 
 	test("without hypopg the first top candidates of the generated order are measured, method 'all'", async () => {

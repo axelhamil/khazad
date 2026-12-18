@@ -8,7 +8,13 @@ import type {
 	IndexMeasurer,
 	Verdict,
 } from "../application/ports/index-measurer.port.ts";
-import { type Candidate, columnUses, generateCandidates, orderWithoutScreening } from "../domain/candidates.ts";
+import {
+	type Candidate,
+	columnUses,
+	foreignKeyCandidates,
+	generateCandidates,
+	orderWithoutScreening,
+} from "../domain/candidates.ts";
 import { indexDdl, indexName } from "../domain/index-ddl.ts";
 
 export interface AdviceDeps {
@@ -51,6 +57,7 @@ export interface AdviceResult {
 interface Generated {
 	candidates: Candidate[];
 	unscreened: Candidate[];
+	checked: Candidate[];
 	partitioned: Set<string>;
 }
 
@@ -71,7 +78,7 @@ const PARTITIONED_ROLLOUT =
 export async function adviseIndex(deps: AdviceDeps, session: Session, input: AdviceInput): Promise<AdviceResult> {
 	const generated = await candidatesOf(deps, session, input);
 	const screening = await screen(deps.measurer, session, input, generated);
-	const measured = await measureEach(deps.measurer, session, input, screening.candidates);
+	const measured = await measureEach(deps.measurer, session, input, [...generated.checked, ...screening.candidates]);
 	const tried = measured.map(triedEntry);
 	const best = bestKeep(measured);
 
@@ -87,15 +94,21 @@ async function candidatesOf(deps: AdviceDeps, session: Session, input: AdviceInp
 	input.query.context.progress.step("reading the plan");
 
 	const planUses = columnUses(await deps.measurer.verbosePlan(session, input.query));
-	const roots = await partitionRoots(deps.catalog, session, planUses);
-	const uses = planUses.map((use) => ({ ...use, table: roots.get(use.table) ?? use.table }));
-	const tables = [...new Set(uses.map((use) => use.table))];
+	const foreignKeys = await deps.measurer.unindexedForeignKeys(session, input.query);
+	const roots = await partitionRoots(deps.catalog, session, [...planUses, ...foreignKeys]);
+	const onRoot = <T extends { table: string }>(item: T): T => ({ ...item, table: roots.get(item.table) ?? item.table });
+	const uses = planUses.map(onRoot);
+	const keys = foreignKeys.map(onRoot);
+	const tables = [...new Set([...uses, ...keys].map(({ table }) => table))];
 	const existing = tables.length > 0 ? await deps.catalog.list(session, tables) : [];
-	const candidates = generateCandidates(uses, existing, input.maxKeyColumns);
-
+	const checked = foreignKeyCandidates(keys, existing, input.maxKeyColumns);
+	const measured = new Set(checked.map(indexDdl));
+	const candidates = generateCandidates(uses, existing, input.maxKeyColumns).filter(
+		(candidate) => !measured.has(indexDdl(candidate)),
+	);
 	const unscreened = orderWithoutScreening(candidates, uses, input.maxKeyColumns);
 
-	return { candidates, unscreened, partitioned: new Set(roots.values()) };
+	return { candidates, unscreened, checked, partitioned: new Set(roots.values()) };
 }
 
 async function partitionRoots(

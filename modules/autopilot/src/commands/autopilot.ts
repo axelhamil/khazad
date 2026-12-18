@@ -18,6 +18,7 @@ import { type AutopilotResult, type MeasureArgs, runAutopilot } from "../service
 export interface AgentHost {
 	env: Environment;
 	khazad: readonly string[];
+	notice: (text: string) => void;
 }
 
 export interface AutopilotCommandDeps {
@@ -30,11 +31,12 @@ export interface AutopilotCommandDeps {
 export function createAutopilotCommand(deps: AutopilotCommandDeps): Command<Session> {
 	return {
 		name: "autopilot",
-		usage: `autopilot [--top 5 | --resume] [--agent ${AGENT_OPTIONS.join("|")}] [--model M] [--repo DIR [--schema m.ts]...] [--tenant-column c]... [--runs N] [--state-dir DIR]`,
+		usage: `autopilot [--top 5 [--reads-only] | --resume] [--agent ${AGENT_OPTIONS.join("|")}] [--model M] [--repo DIR [--schema m.ts]...] [--tenant-column c]... [--runs N] [--state-dir DIR]`,
 		summary:
 			"resumable pipeline: top statements, investigate, advise-index, agent proposal, verify, verifier verdict, report",
 		options: {
 			top: { type: "string" },
+			"reads-only": { type: "boolean" },
 			resume: { type: "boolean" },
 			agent: { type: "string" },
 			model: { type: "string" },
@@ -45,8 +47,12 @@ export function createAutopilotCommand(deps: AutopilotCommandDeps): Command<Sess
 			"state-dir": { type: "string" },
 		},
 		help: [
-			`  --top N         read statements of pg_stat_statements to work on, by total time (default ${DEFAULT_TOP}, max ${MAX_TOP}),`,
-			"                  printed before the run; SELECT or WITH only, catalog queries left out",
+			`  --top N         statements of pg_stat_statements to work on, by total time (default ${DEFAULT_TOP}, max ${MAX_TOP}),`,
+			"                  printed before the run: reads, INSERT, UPDATE, DELETE, MERGE and row locks; utility",
+			"                  statements and catalog queries are left out",
+			"  a write         runs for real on the database named on stderr before the first one, then is rolled back;",
+			"                  --write is passed to every stage; what survives a rollback: see Safety in khazad --help",
+			"  --reads-only    leave the statements that write or lock rows out of the top (kept by --resume)",
 			"  stages          statements, then per query investigate (the dossier), advise-index (on the hot params, the",
 			"                  other scenarios as --also-params), the agent's analysis.json, verify (its candidate), the",
 			"                  sql-verifier's verdict.json, then report.md",
@@ -85,10 +91,12 @@ export function createAutopilotCommand(deps: AutopilotCommandDeps): Command<Sess
 					agents: deps.agents,
 					cli: agentCli(choice, deps.host, context, stateDir),
 					state: deps.state,
+					announceWrites: async (count) => deps.host.notice(writesNotice(count, (await context.connect()).origin.url)),
 				},
 				{
 					stateDir,
 					top,
+					readsOnly: flagOption(context.values, "reads-only"),
 					resume: flagOption(context.values, "resume"),
 					now: new Date(),
 					measure: measureArgs(context),
@@ -100,6 +108,10 @@ export function createAutopilotCommand(deps: AutopilotCommandDeps): Command<Sess
 			return { text: autopilotText(result, context.ui), json: result };
 		},
 	};
+}
+
+function writesNotice(count: number, url: string): string {
+	return `khazad autopilot: ${count} of the statements write or lock rows. They run for real on ${url} and every run is rolled back (--reads-only leaves them out).`;
 }
 
 function agentCli(
@@ -131,6 +143,9 @@ function topOf(context: CommandContext<Session>): number {
 
 	if (raw !== undefined && flagOption(context.values, "resume"))
 		throw new UsageError("--resume keeps the --top of the run it continues: drop --top.");
+
+	if (flagOption(context.values, "reads-only") && flagOption(context.values, "resume"))
+		throw new UsageError("--resume keeps the --reads-only of the run it continues: drop --reads-only.");
 
 	const top = Number(raw ?? DEFAULT_TOP);
 
@@ -169,7 +184,7 @@ function autopilotText(result: AutopilotResult, ui: Ui): string {
 			...(result.agent ? [ui.field("agent", agentLine(result.agent))] : []),
 		].join("\n"),
 		ui.section("Stages", ui.table(["stage", "ran", "skipped"], stages)),
-		ui.section("Queries", rows.length > 0 ? ui.table(["statement", "outcome"], rows) : "no read statement to work on"),
+		ui.section("Queries", rows.length > 0 ? ui.table(["statement", "outcome"], rows) : "no statement to work on"),
 		...(failures.length > 0 ? [ui.section("Failures", failures.join("\n"))] : []),
 		...(pending.length > 0 ? [ui.section("Waiting for an agent", waitingText(result, pending))] : []),
 		...(result.report ? [ui.field("report", result.report)] : []),

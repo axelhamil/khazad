@@ -100,10 +100,12 @@ function fakeAgents(): FakeAgents {
 
 let stateDir = "";
 let recorded: string[] = [];
+let announced: number[] = [];
 
 beforeEach(() => {
 	stateDir = mkdtempSync(join(tmpdir(), "khazad-autopilot-"));
 	recorded = [];
+	announced = [];
 });
 
 afterEach(() => {
@@ -115,6 +117,7 @@ function ports(commands: FakeCommands, agents: AgentHooks): AutopilotPorts {
 		run: commands.run,
 		agents,
 		state: { recordVerdict: (_dir, statement, verdict) => recorded.push(`${statement} ${verdict}`) },
+		announceWrites: async (count) => void announced.push(count),
 	};
 }
 
@@ -122,6 +125,7 @@ function input(resume: boolean): AutopilotInput {
 	return {
 		stateDir,
 		top: 5,
+		readsOnly: false,
 		resume,
 		now: new Date("2026-12-18T10:00:00.000Z"),
 		measure: { schema: [], tenantColumns: ["tenant_id"] },
@@ -264,11 +268,32 @@ describe("autopilot failures", () => {
 		expect(report).toContain("verified: confirmed");
 	});
 
-	test("catalog and write statements are left out of the top", async () => {
-		const commands = fakeCommands(["SELECT * FROM pg_class", "UPDATE orders SET total = $1", SLOW]);
+	test("writes and row locks are picked by default, announced once and measured with --write; utility and catalog ones are not", async () => {
+		const write = "UPDATE orders SET total = $1 WHERE id = $2";
+		const lock = "SELECT id FROM orders WHERE id = $1 FOR UPDATE";
+		const left = ["SELECT * FROM pg_class", "VACUUM orders", "CREATE INDEX ON orders (total)", "BEGIN"];
+		const commands = fakeCommands([...left, SLOW, write, lock]);
 		const result = await runAutopilot(ports(commands, fakeAgents()), input(false));
+		const ofWrite = fakeCommands([write]);
 
-		expect(result.queries.map((query) => query.query)).toEqual([SLOW]);
+		await runAutopilot(ports(ofWrite, fakeAgents()), { ...input(false), now: new Date("2026-12-18T11:00:00.000Z") });
+
+		expect(result.queries.map(({ query }) => query)).toEqual([SLOW, write, lock]);
+		expect(announced).toEqual([2, 1]);
+
+		for (const stage of ["investigate", "advise-index", "verify"] as const)
+			expect(ofWrite.args.get(stage)).toContain("--write");
+	});
+
+	test("--reads-only keeps reads without --write, and a resumed run keeps the choice", async () => {
+		const commands = fakeCommands(["DELETE FROM orders WHERE id = $1", SLOW]);
+		const first = await runAutopilot(ports(commands, fakeAgents()), { ...input(false), readsOnly: true });
+		const resumed = await runAutopilot(ports(fakeCommands([]), fakeAgents()), input(true));
+
+		expect(first.queries.map(({ query }) => query)).toEqual([SLOW]);
+		expect(resumed.queries.map(({ query }) => query)).toEqual([SLOW]);
+		expect(commands.args.get("verify")).not.toContain("--write");
+		expect(announced).toEqual([]);
 	});
 });
 

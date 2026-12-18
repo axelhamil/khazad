@@ -35,6 +35,7 @@ function measured(buffers: number, options: { shape?: string; hash?: string; mod
 		median,
 		runs: [median, median],
 		findings: [],
+		unindexedChecks: [],
 		plan: {},
 		planShape: options.shape ?? "0:Index Scan",
 		textPlan: "",

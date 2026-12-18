@@ -23,6 +23,7 @@ export interface IndexMeasurer {
 	readQuery(context: CommandContext<Session>): Promise<{ query: MeasuredQuery; params: unknown[] }>;
 	readAlsoParams(context: CommandContext<Session>): unknown[][];
 	verbosePlan(session: Session, input: AdviceQuery): Promise<JsonObject>;
+	unindexedForeignKeys(session: Session, input: AdviceQuery): Promise<{ table: string; columns: string[] }[]>;
 	withIndexes(
 		session: Session,
 		input: AdviceQuery,

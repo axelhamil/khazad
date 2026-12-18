@@ -86,7 +86,11 @@ const autopilot: AutopilotDeps = {
 			recordRun(dir, { command: "autopilot", findings: [], statements: [statement], verdicts: [verdict] });
 		},
 	},
-	host: { env: process.env, khazad: KHAZAD_ARGV },
+	host: {
+		env: process.env,
+		khazad: KHAZAD_ARGV,
+		notice: (text) => void process.stderr.write(`${text}\n`),
+	},
 };
 
 function commandNamed(name: string): Command<Session> {

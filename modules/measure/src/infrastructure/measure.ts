@@ -5,7 +5,7 @@ import { type Capabilities, supports } from "@packages/pg/capabilities";
 import type { Row, Session, Tx } from "@packages/pg/connection";
 import { assertSafeSql, type MeasuredQuery } from "@packages/pg/guard";
 import type { Progress } from "@packages/tui/progress";
-import { unindexedCheckFindings } from "../domain/foreign-key-checks.ts";
+import { costlyChecks, unindexedCheckFindings } from "../domain/foreign-key-checks.ts";
 import {
 	type CreatedIndex,
 	type Measurement,
@@ -96,19 +96,21 @@ async function measureInTransaction(tx: Tx, capabilities: Capabilities, input: M
 	const scannedByTriggers = firesTriggers(representative)
 		? runs.flatMap(({ effects }) => effects?.scannedIndexes ?? [])
 		: [];
+	const checks = costlyChecks(await unindexedChecks(tx, representative));
 	const returnsRows = input.checkResults && input.query.effect !== "write";
 
 	return {
 		mode: input.mode,
 		explainOptions: options,
 		...summary,
-		findings: [...findings, ...unindexedCheckFindings(await unindexedChecks(tx, representative))],
+		findings: [...findings, ...unindexedCheckFindings(checks)],
 		plan: representative,
 		planShape: planShape(plan),
 		textPlan: shownPlan.text,
 		hiddenPlanLines: shownPlan.hidden,
 		rowCount: summary.median.rows,
 		changes: runs[0]?.effects?.changes,
+		unindexedChecks: checks,
 		resultHash: returnsRows ? await resultHash(tx, input.query, execute) : undefined,
 		genericShape: input.mode === "generic" ? await genericShape(tx, capabilities, input.query) : undefined,
 		indexes: created.map((index) => createdIndex(index, used, indexOnly, scannedByTriggers)),

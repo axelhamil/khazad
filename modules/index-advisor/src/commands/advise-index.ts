@@ -58,6 +58,8 @@ export function createAdviseIndexCommand(deps: AdviseIndexDeps): Command<Session
 			"  screening       with hypopg: the candidates the planner uses, by hypothetical cost; without: generated order,",
 			"                  which starts with both widest orders, then pairs, then single columns, when a table has an",
 			"                  equality, a range and an ORDER BY under a LIMIT: the default --top measures both orders",
+			"  a write         (--write) its child tables too: a foreign key without index that a DELETE or a key UPDATE",
+			"                  checks is in no plan and hypopg cannot screen it, so it is always measured, on top of --top",
 			"  --also-params J other params to screen and measure each candidate on too (repeatable), such as the cold value",
 			"                  of a skewed column next to the hot one of --params: a candidate wins on the params it drops",
 			"                  most, unless another set's buffers grow by more than 10 % (verify's no_regression)",

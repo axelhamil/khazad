@@ -83,6 +83,7 @@ export const RunManifestSchema = z.strictObject({
 	id: z.string().min(1),
 	startedAt: z.iso.datetime(),
 	top: z.number().int().positive(),
+	readsOnly: z.boolean().optional().describe("--reads-only: writes are left out of the top"),
 });
 
 /** A validated `run.json`. */

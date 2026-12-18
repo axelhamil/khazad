@@ -12,7 +12,7 @@ import type { AgentHooks } from "../application/ports/agent-hooks.port.ts";
 import type { StageCommand } from "../application/ports/khazad-commands.port.ts";
 import type { ProjectState } from "../application/ports/project-state.port.ts";
 import { type AgentSummary, agentSummary, renderAutopilotReport } from "../domain/autopilot-report.ts";
-import { pickStatements } from "../domain/statement-pick.ts";
+import { changesOrLocks, pickStatements } from "../domain/statement-pick.ts";
 import {
 	clearFailure,
 	createRun,
@@ -37,19 +37,22 @@ type RunCommand = (name: StageCommand, args: string[]) => Promise<unknown>;
 
 /**
  * What the pipeline calls: other khazad commands, the agent files, the agent CLI it spawns at a hook when
- * a file is missing (none: the engine waits for the file), the `.khazad/` ledger.
+ * a file is missing (none: the engine waits for the file), the `.khazad/` ledger, and `announceWrites`, called
+ * once before the first statement that writes is measured (it runs for real, rolled back).
  */
 export interface AutopilotPorts {
 	run: RunCommand;
 	agents: AgentHooks;
 	cli?: AgentCli;
 	state: Pick<ProjectState, "recordVerdict">;
+	announceWrites: (count: number) => Promise<void>;
 }
 
-/** One invocation: a new run of the `top` statements, or `resume` of the latest one. */
+/** One invocation: a new run of the `top` statements, reads only or not, or `resume` of the latest one. */
 export interface AutopilotInput {
 	stateDir: string;
 	top: number;
+	readsOnly: boolean;
 	resume: boolean;
 	now: Date;
 	measure: MeasureArgs;
@@ -88,10 +91,13 @@ const STATEMENT_ROWS = "100";
  * never stops the others, and is retried on resume; only the statements stage throws (no query to work on).
  */
 export async function runAutopilot(ports: AutopilotPorts, input: AutopilotInput): Promise<AutopilotResult> {
-	const run = input.resume ? latestRun(input.stateDir) : createRun(input.stateDir, input.top, input.now);
+	const run = input.resume ? latestRun(input.stateDir) : createRun(input.stateDir, pickOf(input), input.now);
 	const pipeline: Pipeline = { ports, input, run, tally: stageTally() };
 	const statements = await statementsStage(pipeline);
 	const queries: QueryOutcome[] = [];
+	const writes = statements.filter(changesOrLocks).length;
+
+	if (writes > 0) await ports.announceWrites(writes);
 
 	for (const [index, query] of statements.entries()) {
 		const label = `query ${index + 1}/${statements.length}`;
@@ -115,6 +121,10 @@ export async function runAutopilot(ports: AutopilotPorts, input: AutopilotInput)
 		...(report ? { report } : {}),
 		agent,
 	};
+}
+
+function pickOf({ top, readsOnly }: AutopilotInput): { top: number; readsOnly?: boolean } {
+	return readsOnly ? { top, readsOnly } : { top };
 }
 
 function workOf(run: RunDir, query: string, progress: Progress): QueryWork {
@@ -158,7 +168,7 @@ async function statementsStage(pipeline: Pipeline): Promise<string[]> {
 
 	return pickStatements(
 		result.rows.map((row) => row.query),
-		run.manifest.top,
+		{ top: run.manifest.top, readsOnly: run.manifest.readsOnly ?? false },
 	);
 }
 
@@ -240,7 +250,7 @@ async function commandStage(pipeline: Pipeline, name: StageCommand, file: string
 }
 
 function investigateArgs(work: QueryWork, input: AutopilotInput): string[] {
-	return ["-e", work.query, ...runsArgs(input.measure)];
+	return [...queryArgs(work), ...runsArgs(input.measure)];
 }
 
 function adviceArgs(work: QueryWork, input: AutopilotInput, dossier: Envelope): string[] {
@@ -248,8 +258,7 @@ function adviceArgs(work: QueryWork, input: AutopilotInput, dossier: Envelope): 
 	const { repo, schema } = input.measure;
 
 	return [
-		"-e",
-		work.query,
+		...queryArgs(work),
 		...(params.length > 0 ? ["--params", JSON.stringify(params)] : []),
 		...others.flatMap((other) => ["--also-params", JSON.stringify(other)]),
 		...(repo ? ["--repo", repo, ...schema.flatMap((path) => ["--schema", path])] : []),
@@ -277,14 +286,17 @@ function verifyArgs(
 	const candidate = analysis.afterQuery ? candidateFile(work, analysis.afterQuery) : undefined;
 
 	return [
-		"-e",
-		work.query,
+		...queryArgs(work),
 		...(analysis.params ? ["--params", JSON.stringify(analysis.params)] : []),
 		...(analysis.indexes ?? []).flatMap((ddl) => ["--index", ddl]),
 		...(candidate ? ["--after-file", candidate] : []),
 		...input.measure.tenantColumns.flatMap((column) => ["--tenant-column", column]),
 		...runsArgs(input.measure),
 	];
+}
+
+function queryArgs({ query }: QueryWork): string[] {
+	return ["-e", query, ...(changesOrLocks(query) ? ["--write"] : [])];
 }
 
 function candidateFile(work: QueryWork, query: string): string {

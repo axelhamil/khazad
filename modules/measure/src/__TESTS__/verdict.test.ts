@@ -28,6 +28,7 @@ describe("compare verdict", () => {
 			median: run(sorted[Math.floor(sorted.length / 2)] ?? 0, buffers),
 			runs,
 			findings: [],
+			unindexedChecks: [],
 			plan: {},
 			planShape: "",
 			textPlan: "",

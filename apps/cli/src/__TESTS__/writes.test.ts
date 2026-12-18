@@ -4,9 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CommandResult, outputSchemas } from "@packages/contract/outputs";
 import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
-import { commitSql, FIXTURES } from "@packages/test/helpers";
+import { at, commitSql, FIXTURES, listAt } from "@packages/test/helpers";
 import { type HypopgServer, startHypopgContainer } from "@packages/test/hypopg-server";
-import { compareCommand, explainCommand, investigateCommand, verifyCommand } from "./commands.ts";
+import {
+	adviseIndexCommand,
+	compareCommand,
+	drizzleCommand,
+	explainCommand,
+	investigateCommand,
+	verifyCommand,
+} from "./commands.ts";
 import { runJson } from "./run-json.ts";
 
 const TIMEOUT = 120_000;
@@ -477,6 +484,74 @@ describe("investigate finds the values of a write whose literals are hidden", ()
 			await expect(investigated("DELETE FROM feed WHERE sku = ANY(string_to_array($1, ',')::int[])")).rejects.toThrow(
 				/\$1 \(text\).*--params/,
 			);
+		},
+		TIMEOUT,
+	);
+});
+
+describe("advise-index on a write", () => {
+	async function advised(sql: string) {
+		const result = outputSchemas["advise-index"].parse(
+			await runJson(adviseIndexCommand, ["--url", url, "--write", "--runs", "2", "-e", sql]),
+		);
+
+		return result.winner?.ddl;
+	}
+
+	test(
+		"the WHERE of the write and the foreign key its delete checks each give their index",
+		async () => {
+			expect(await advised("UPDATE orders SET note = 'late' WHERE status = 'pending'")).toContain(
+				'ON "public"."orders" ("status")',
+			);
+			expect(await advised("DELETE FROM customers WHERE id = 4500")).toContain('ON "public"."orders" ("customer_id")');
+			expect(await advised("DELETE FROM orders WHERE id = 1")).toBeUndefined();
+		},
+		TIMEOUT,
+	);
+});
+
+describe("drizzle measures the writes a snippet sends", () => {
+	const drizzle = (snippet: string, ...args: string[]) =>
+		runJson(drizzleCommand, [
+			join(FIXTURES, "snippets", snippet),
+			"--repo",
+			join(FIXTURES, "drizzle-app"),
+			"--url",
+			url,
+			"--setup",
+			join(FIXTURES, "seed-users.sql"),
+			"--runs",
+			"1",
+			...args,
+		]);
+	const changesOf = (measurement: unknown) => at(measurement, "explain", "custom", "changes", 0);
+
+	test(
+		"--run --write: the insert loop is one statement sent 3 times, each write is measured, none without --write",
+		async () => {
+			const output = await drizzle("run-writes.ts", "--run", "--write");
+			const measurements = listAt(output, "measurements");
+			const refused = listAt(await drizzle("run-writes.ts", "--run"), "measurements");
+
+			expect(at(output, "groups", 0, "count")).toBe(3);
+			expect(measurements.map(changesOf)).toEqual([
+				{ table: "public.users", inserted: 1, updated: 0, deleted: 0, hotUpdated: 0 },
+				expect.objectContaining({ table: "public.users", inserted: 0, updated: 400, deleted: 0 }),
+				{ table: "public.users", inserted: 0, updated: 0, deleted: 400, hotUpdated: 0 },
+			]);
+			expect(refused.every((measurement) => String(at(measurement, "skipped")).includes("--write"))).toBe(true);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"{ before, after }: a rewrite that updates other rows is rejected",
+		async () => {
+			const output = await drizzle("compare-writes.ts", "--write");
+
+			expect(at(output, "rowChanges", "status")).toBe("fail");
+			expect(at(output, "verdict", "rule")).toBe("same results");
 		},
 		TIMEOUT,
 	);

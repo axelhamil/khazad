@@ -197,6 +197,19 @@ function candidateKey({ table, columns }: Candidate): string {
 	return `${table}(${columns.map((column) => column.name).join(",")})`;
 }
 
+export function foreignKeyCandidates(
+	keys: { table: string; columns: string[] }[],
+	existing: ExistingIndex[],
+	maxKeyColumns: number,
+): Candidate[] {
+	const unique = new Map(keys.map((key) => [`${key.table}(${key.columns.join(",")})`, key]));
+
+	return [...unique.values()]
+		.filter(({ columns }) => columns.length <= maxKeyColumns)
+		.map(({ table, columns }) => ({ table, columns: columns.map((name): Column => ({ name, order: "asc" })) }))
+		.filter((candidate) => !covered(candidate, existing));
+}
+
 function columnsByTable(uses: ColumnUse[]): Map<string, RankedColumn[]> {
 	const tables = new Map<string, Map<string, RankedColumn>>();
 

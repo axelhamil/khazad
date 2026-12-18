@@ -1,4 +1,5 @@
 import type { JsonObject } from "@packages/kit/values";
+import type { ForeignKeyCheck } from "./foreign-key-checks.ts";
 import type { Finding } from "./plan-analysis.ts";
 import type { TableChanges } from "./write-effects.ts";
 
@@ -54,6 +55,7 @@ export interface Measurement {
 	hiddenPlanLines: number;
 	rowCount: number;
 	changes?: TableChanges[];
+	unindexedChecks: ForeignKeyCheck[];
 	resultHash: string | undefined;
 	genericShape: string | undefined;
 	indexes: CreatedIndex[];

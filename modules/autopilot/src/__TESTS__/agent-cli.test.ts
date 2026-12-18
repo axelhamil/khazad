@@ -139,7 +139,7 @@ async function autopilot({ values = {}, env = {} }: Invocation) {
 		},
 		state: { dir: () => stateDir, recordVerdict: () => undefined },
 		agents: agentFiles,
-		host: { env: { PATH: bin, HOME: home, ...env }, khazad: ["/usr/bin/env", "true"] },
+		host: { env: { PATH: bin, HOME: home, ...env }, khazad: ["/usr/bin/env", "true"], notice: () => undefined },
 	});
 	const output = await command.run({
 		connect: async (): Promise<Session> => {

@@ -156,6 +156,26 @@ describe("prisma", () => {
 	);
 
 	test(
+		"--run --write: each write of the snippet is measured with the rows it changes, and nothing is committed",
+		async () => {
+			const before = await count("SELECT count(*) FROM orders WHERE status = 'late'");
+			const args = ["--repo", APP, "--run", "--write", "--url", url, "--runs", "1"];
+			const output = await runJson(prismaCommand, [join(SNIPPETS, "prisma-run-writes.ts"), ...args]);
+			const changes = listAt(output, "measurements").map((item) => at(item, "explain", "custom", "changes", 0));
+
+			expect(changes.map((change) => [at(change, "table"), Number(at(change, "updated")) > 0])).toEqual([
+				["public.orders", true],
+				["public.orders", false],
+				["public.users", false],
+			]);
+			expect(at(changes[1], "deleted")).toBe(at(changes[0], "updated"));
+			expect(await count("SELECT count(*) FROM orders WHERE status = 'late'")).toBe(before);
+			expect(await count("SELECT count(*) FROM users WHERE id = 900001")).toBe(0);
+		},
+		TIMEOUT,
+	);
+
+	test(
 		"--run without @prisma/adapter-pg in the repo is refused before any connection",
 		async () => {
 			const run = runCommand(

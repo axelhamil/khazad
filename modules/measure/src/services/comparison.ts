@@ -54,7 +54,7 @@ async function rowProof(
 	candidate: MeasureInput,
 	tables: string[],
 ): Promise<RowProof | undefined> {
-	const rewrite = baseline.query.text !== candidate.query.text;
+	const rewrite = isRewrite(baseline, candidate);
 	const writes = [baseline, candidate].some(({ query }) => query.effect === "write");
 
 	if (writes && (rewrite || baseline.checkResults)) {
@@ -64,6 +64,12 @@ async function rowProof(
 	}
 
 	return rewrite && !writes ? lockProof(baseline, candidate) : undefined;
+}
+
+function isRewrite(baseline: MeasureInput, candidate: MeasureInput): boolean {
+	const statementOf = ({ query, params }: MeasureInput) => JSON.stringify([query.text, params]);
+
+	return statementOf(baseline) !== statementOf(candidate);
 }
 
 function lockProof(baseline: MeasureInput, candidate: MeasureInput): RowProof | undefined {

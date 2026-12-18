@@ -149,7 +149,7 @@ function indexesText(measurement: Measurement, ui: Ui): string {
 }
 
 export function measurementJson(measurement: Measurement, full: boolean) {
-	const { plan, ...rest } = measurement;
+	const { plan, unindexedChecks, ...rest } = measurement;
 
-	return full ? measurement : rest;
+	return full ? { ...rest, plan } : rest;
 }
