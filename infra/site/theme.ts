@@ -79,7 +79,7 @@ const DOCS = `
 .group a[aria-current=page]{background:var(--raised);color:var(--link);font-weight:600;box-shadow:inset 0 0 0 1px var(--line)}
 .group details>summary{padding:.3rem 0;color:var(--muted);cursor:pointer}
 .group details a{font:.8125rem/1.5 var(--mono);overflow-wrap:normal}
-.prose{min-width:0;max-width:54rem;padding:var(--s7) var(--s7) var(--s9)}
+.prose{min-width:0;max-width:54rem;padding:var(--s7) var(--s7) var(--s9);overflow-wrap:break-word}
 .toc{display:none}
 @media (min-width:80rem){.shell{grid-template-columns:16rem minmax(0,1fr) 14rem}.toc{display:block;position:sticky;top:var(--bar);align-self:start;max-height:calc(100dvh - var(--bar));overflow:auto;padding:var(--s7) var(--s5) var(--s5) 0;font-size:.875rem}}
 .toc p{margin:0 0 var(--s2);font:italic 400 1rem/1.4 var(--serif);color:var(--muted)}
@@ -212,7 +212,7 @@ const HOME = `
 .lost p{color:var(--muted)}
 @media (max-width:60rem){
 .ledger{grid-template-columns:repeat(2,minmax(0,1fr))}
-.section{grid-template-columns:1fr;padding:var(--s8) var(--s4)}
+.section{grid-template-columns:minmax(0,1fr);padding:var(--s8) var(--s4)}
 .section>header{position:static}
 .hero{padding:var(--s6) var(--s4) var(--s7)}
 .proof,.demo{padding-inline:var(--s4)}
@@ -220,7 +220,7 @@ const HOME = `
 }
 @media (max-width:40rem){
 .hero h1 br{display:none}
-.ledger,.grid{grid-template-columns:1fr}
+.ledger,.grid{grid-template-columns:minmax(0,1fr)}
 .ledger a{padding:var(--s5) var(--s4)}
 .install{padding-left:var(--s4);gap:var(--s3)}
 .install code{font-size:.9375rem}
