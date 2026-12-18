@@ -117,7 +117,7 @@ A desktop app does not read your shell profile, hence the absolute path: `which 
 | `probe` | Facts of the database: version, settings, extensions, largest tables |
 | `statements` | The costliest statements of `pg_stat_statements`, with the age of its counters |
 | `investigate` | The full dossier on one slow query: tables, indexes, statistics, measures, findings |
-| `explain` | One query measured: cold run, warm medians, buffers, plan |
+| `explain` | One query measured: first run, warm medians, buffers, plan |
 | `advise-index` | The best index for a query, built for real and rolled back |
 | `compare` | Your own index or rewrite, before and after, with a keep or reject verdict |
 | `verify` | The last check of a fix: same rows read or changed, no regression on other parameters, write cost |

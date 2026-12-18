@@ -6,6 +6,14 @@ Gaps khazad knows about and does not close today, each with the reason. A fix th
 
 The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_stats` shares, the audit ratios) are constants listed in `--help`. No flag overrides them: thresholds belong in the project config file (KZD-01), not in one more flag per rule.
 
+## Verdict
+
+- A sort or a hash keeps one `work_mem` per process. An index that turns a parallel scan into a serial one can make the same sort spill, or spill more, with far fewer buffers: it is rejected, with the temp blocks in the reason. Measure it again with `--after-setup` raising `work_mem`.
+- Time decides only with 4 warm runs a side and 1 ms of gap: a candidate slower by less, or measured with `--runs` under 5, is reported and not rejected.
+- The first run is not a cold read: khazad drops no cache, neither PostgreSQL's nor the system's. The JSON field stays named `cold`.
+- Values of one real row are taken per table (per alias when a table appears twice). Values of two joined tables are picked apart, so a combination across a join can match no row.
+- The choice of the generic plan is tested on 5 executions with the same values. A mix never costs more on average than its dearest value, so "never picked" holds for any mix of the measured values, not for a value no scenario holds.
+
 ## Server guard
 
 - The check after connecting recognizes a standby, a server with a physical replica attached, Amazon RDS and Aurora, Google Cloud SQL, Azure and Neon. It cannot recognize a tunnel to a self-hosted server without replica: nothing that server says differs from a local one. AlloyDB and hosted Supabase have no marker khazad could prove absent from a local stack or a restored dump, so they pass too. The Neon marker was read in its source code, not confirmed on a live compute.

@@ -126,11 +126,13 @@ function expectationReasons(defect: Defect, result: unknown, found: RuleId[], ve
 }
 
 function checkReasons(defect: Defect, failedChecks: string[] | undefined): string[] {
-	const expected = defect.expect.failedChecks ?? [];
+	const { failedChecks: expected = [], passedChecks = [] } = defect.expect;
+	const failed = failedChecks ?? [];
 
-	return expected
-		.filter((check) => !(failedChecks ?? []).includes(check))
-		.map((check) => `verify check ${check} did not fail`);
+	return [
+		...expected.filter((check) => !failed.includes(check)).map((check) => `verify check ${check} did not fail`),
+		...passedChecks.filter((check) => failed.includes(check)).map((check) => `unexpected failed check ${check}`),
+	];
 }
 
 function objectReasons(defect: Defect, objects: string[]): string[] {

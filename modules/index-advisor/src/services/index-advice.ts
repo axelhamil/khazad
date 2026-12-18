@@ -71,7 +71,6 @@ interface Measured {
 }
 
 const NO_WINNER = "no candidate wins";
-const MAX_GROWTH_ELSEWHERE = 0.1;
 const PARTITIONED_ROLLOUT =
 	"partitioned table: CREATE INDEX on the parent cannot run CONCURRENTLY. To avoid the lock in production, CREATE INDEX ON ONLY the parent, CREATE INDEX CONCURRENTLY on each partition, then ALTER INDEX <parent index> ATTACH PARTITION <each partition index>.";
 
@@ -228,7 +227,7 @@ async function measureOnEach(
 }
 
 function decisive(scenarios: ParamsVerdict[]): ParamsVerdict {
-	const grown = scenarios.find(({ verdict }) => verdict.bufferChange > MAX_GROWTH_ELSEWHERE);
+	const worse = scenarios.find(({ verdict }) => verdict.regression);
 	const [bestKeepOn] = scenarios
 		.filter(({ verdict }) => verdict.decision === "keep")
 		.sort((a, b) => a.verdict.bufferChange - b.verdict.bufferChange);
@@ -236,7 +235,7 @@ function decisive(scenarios: ParamsVerdict[]): ParamsVerdict {
 
 	if (!first) throw new Error("unreachable: a candidate is measured on at least one param set");
 
-	if (grown && bestKeepOn) return grown;
+	if (worse && bestKeepOn) return worse;
 
 	return bestKeepOn ?? first;
 }

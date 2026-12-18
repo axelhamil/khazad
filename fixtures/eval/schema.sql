@@ -47,6 +47,16 @@ CREATE TABLE payments (
 	created_at timestamptz NOT NULL
 );
 
+-- verify-rare-regression, verify-real-combination, verify-small-growth: logins are read per account, newest first.
+CREATE TABLE logins (
+	id int PRIMARY KEY,
+	account_id int NOT NULL,
+	region text NOT NULL,
+	note text NOT NULL,
+	created_at timestamptz NOT NULL
+);
+CREATE INDEX logins_account_id_idx ON logins (account_id);
+
 -- unused-index: nothing reads events by kind, so events_kind_idx is never scanned. The audit defects
 -- run before any query defect, while every counter is still zero (users_email_idx is scanned once by the seed).
 CREATE INDEX events_kind_idx ON events (kind);

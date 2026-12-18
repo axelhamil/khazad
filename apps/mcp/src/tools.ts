@@ -48,7 +48,9 @@ const params = asJson(
 
 const mappedParams = asJson(
 	"params",
-	paramList.describe("Values bound to $1..$n. Left out, khazad picks hot and cold values from the column statistics."),
+	paramList.describe(
+		"Values bound to $1..$n. Left out, khazad picks hot, cold and rare values from the column statistics, as real rows hold them.",
+	),
 );
 
 const runs = asValue(
@@ -115,7 +117,7 @@ export const TOOLS: readonly ToolSpec[] = [
 		title: "Query dossier",
 		command: ["investigate"],
 		description:
-			"Diagnose one slow query: tables, indexes, column statistics, measures on hot and cold parameters, generic plan, findings with rule ids. Start here, before proposing a fix.",
+			"Diagnose one slow query: tables, indexes, column statistics, measures on hot, cold and rare parameters, generic plan when the server would pick it, findings with rule ids. Start here, before proposing a fix.",
 		inputs: { sql, params: mappedParams, runs },
 		write: "with --allow-writes",
 	},
@@ -124,7 +126,7 @@ export const TOOLS: readonly ToolSpec[] = [
 		title: "Measure a query",
 		command: ["explain"],
 		description:
-			"Measure one query with EXPLAIN ANALYZE: cold run, warm medians, buffers, plan, findings. Lighter than investigate when you only need numbers on given parameters.",
+			"Measure one query with EXPLAIN ANALYZE: first run, warm medians, buffers, plan, findings. Lighter than investigate when you only need numbers on given parameters.",
 		inputs: {
 			sql,
 			params,
@@ -148,7 +150,7 @@ export const TOOLS: readonly ToolSpec[] = [
 					.array(paramList)
 					.min(1)
 					.max(5)
-					.describe("Other parameter sets the index must not slow down, such as the cold values."),
+					.describe("Other parameter sets the index must not slow down, such as the rare values."),
 			),
 			runs,
 			top: asValue("top", z.number().int().min(1).max(10).describe("Candidates built for real (default 3).")),
@@ -180,7 +182,7 @@ export const TOOLS: readonly ToolSpec[] = [
 		title: "Verify a fix",
 		command: ["verify"],
 		description:
-			"Last check before you recommend a fix: same rows read, or changed to the same content by a write, no regression on hot, cold and largest tenant values, generic plan, write cost of the index. Recommend it only on keep.",
+			"Last check before you recommend a fix: same rows read, or changed to the same content by a write, no regression (buffers, spills, time) on hot, cold, rare and largest tenant values, generic plan, write cost of the index. Recommend it only on keep.",
 		inputs: { sql, params: mappedParams, runs, candidateSql, indexes, tenantColumns },
 		builds: true,
 		write: "with --allow-writes",

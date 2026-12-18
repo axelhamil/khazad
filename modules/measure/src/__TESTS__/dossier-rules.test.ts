@@ -19,7 +19,13 @@ function metrics(buffers: number): RunMetrics {
 	};
 }
 
-function run(mode: "custom" | "generic", buffers: number, planShape: string): ScenarioRun {
+function run(
+	mode: "custom" | "generic",
+	buffers: number,
+	planShape: string,
+	scenario = "hot",
+	switches = true,
+): ScenarioRun {
 	const median = metrics(buffers);
 	const measurement: Measurement = {
 		mode,
@@ -36,11 +42,12 @@ function run(mode: "custom" | "generic", buffers: number, planShape: string): Sc
 		rowCount: 1,
 		resultHash: undefined,
 		genericShape: undefined,
+		switchesToGeneric: mode === "generic" ? switches : undefined,
 		indexes: [],
 		indexesUsed: [],
 	};
 
-	return { scenario: "hot", mode, measurement };
+	return { scenario, mode, measurement };
 }
 
 describe("generic_plan_worse", () => {
@@ -55,6 +62,21 @@ describe("generic_plan_worse", () => {
 	test("stays silent at 1.5 times or with the same plan shape", () => {
 		expect(genericWorse([run("custom", 100, "Index Scan"), run("generic", 150, "Seq Scan")])).toEqual([]);
 		expect(genericWorse([run("custom", 100, "Seq Scan"), run("generic", 900, "Seq Scan")])).toEqual([]);
+	});
+});
+
+describe("generic_plan_worse and the choice of the server", () => {
+	const bad = [run("custom", 100, "Index Scan", "rare"), run("generic", 900, "Seq Scan", "rare", false)];
+
+	test("stays silent when PostgreSQL keeps custom plans on every measured value", () => {
+		expect(genericWorse(bad)).toEqual([]);
+		expect(genericWorse([...bad, run("generic", 900, "Seq Scan", "hot", false)])).toEqual([]);
+	});
+
+	test("fires on the rare value when the executions on the hot one make the server switch", () => {
+		const hot = [run("custom", 900, "Seq Scan", "hot"), run("generic", 900, "Seq Scan", "hot", true)];
+
+		expect(genericWorse([...hot, ...bad]).map(({ scenario }) => scenario)).toEqual(["rare generic"]);
 	});
 });
 

@@ -1,9 +1,14 @@
 import { genericWorse } from "./dossier-rules.ts";
 import { type Measurement, runBuffers } from "./measurement.ts";
+import { buffersGrow, type RegressionKind, tempBlocks } from "./regression.ts";
 import { type RowProof, unprovedReason } from "./row-changes.ts";
 import type { Verdict } from "./verdict.ts";
 
-const REGRESSION_TOLERANCE = 0.1;
+const REGRESSION_REASONS: Record<RegressionKind, string> = {
+	buffers: "shared hit + read grow by more than 10 % and 4 blocks on this scenario",
+	temp: "the candidate starts to spill to disk, or spills over 10 % more: avoid the sort or the hash, or raise work_mem with --after-setup",
+	time: "the candidate is slower by 30 % or more, on every warm run of two rounds",
+};
 
 type CheckStatus = "pass" | "fail" | "inconclusive";
 
@@ -21,6 +26,7 @@ export interface ScenarioComparison {
 	scenario: string;
 	before: Measurement;
 	after: Measurement;
+	beforeGeneric: Measurement | undefined;
 	afterGeneric: Measurement | undefined;
 	verdict: Verdict;
 	proof?: RowProof;
@@ -46,8 +52,18 @@ export interface VerifyVerdict {
 	reason: string;
 }
 
-export function scenarioChecks(comparison: ScenarioComparison): VerifyCheck[] {
-	return [sameRows(comparison), noRegression(comparison), genericPlan(comparison)];
+export function scenarioChecks(comparisons: ScenarioComparison[]): VerifyCheck[] {
+	const choice = genericChoice(comparisons);
+
+	return comparisons.flatMap((comparison) => [
+		sameRows(comparison),
+		noRegression(comparison),
+		genericPlan(comparison, choice),
+	]);
+}
+
+export function hasBadGenericPlan(comparisons: ScenarioComparison[]): boolean {
+	return genericChoice(comparisons).after && comparisons.some(readsFarMoreGeneric);
 }
 
 function sameRows({ scenario, before, after, proof }: ScenarioComparison): VerifyCheck {
@@ -71,24 +87,53 @@ function sameChanges(scenario: string, { changes }: RowProof): VerifyCheck {
 	return { check: "same_rows", scenario, status, reason, ...(excluded.length > 0 ? { excluded } : {}), numbers };
 }
 
-function noRegression({ scenario, before, after }: ScenarioComparison): VerifyCheck {
-	const buffersBefore = runBuffers(before.median);
-	const buffersAfter = runBuffers(after.median);
-	const grows = buffersAfter > buffersBefore * (1 + REGRESSION_TOLERANCE);
-	const tolerance = `${REGRESSION_TOLERANCE * 100} %`;
+function noRegression({ scenario, before, after, verdict }: ScenarioComparison): VerifyCheck {
+	const { regression } = verdict;
 
 	return {
 		check: "no_regression",
 		scenario,
-		status: grows ? "fail" : "pass",
-		reason: grows
-			? `shared hit + read grow by more than ${tolerance} on this scenario`
-			: `shared hit + read do not grow by more than ${tolerance}`,
-		numbers: { buffers_before: buffersBefore, buffers_after: buffersAfter },
+		status: regression ? "fail" : "pass",
+		reason: regression
+			? REGRESSION_REASONS[regression]
+			: "shared hit + read do not grow by more than 10 % and 4 blocks, no new spill, not slower beyond the run spread",
+		numbers: {
+			buffers_before: runBuffers(before.median),
+			buffers_after: runBuffers(after.median),
+			temp_before: tempBlocks(before),
+			temp_after: tempBlocks(after),
+		},
 	};
 }
 
-function genericPlan({ scenario, after, afterGeneric }: ScenarioComparison): VerifyCheck {
+interface GenericChoice {
+	before: boolean;
+	after: boolean;
+}
+
+function genericChoice(comparisons: ScenarioComparison[]): GenericChoice {
+	return {
+		before: comparisons.some(({ beforeGeneric }) => beforeGeneric?.switchesToGeneric),
+		after: comparisons.some(({ afterGeneric }) => afterGeneric?.switchesToGeneric),
+	};
+}
+
+function readsFarMoreGeneric({ scenario, after, afterGeneric }: ScenarioComparison): boolean {
+	if (!afterGeneric) return false;
+
+	const picked = { ...afterGeneric, switchesToGeneric: true };
+
+	return (
+		genericWorse([
+			{ scenario, mode: "custom", measurement: after },
+			{ scenario, mode: "generic", measurement: picked },
+		]).length > 0
+	);
+}
+
+function genericPlan(comparison: ScenarioComparison, choice: GenericChoice): VerifyCheck {
+	const { scenario, after, beforeGeneric, afterGeneric } = comparison;
+
 	if (!afterGeneric)
 		return {
 			check: "generic_plan",
@@ -98,22 +143,46 @@ function genericPlan({ scenario, after, afterGeneric }: ScenarioComparison): Ver
 			numbers: {},
 		};
 
-	const worse = genericWorse([
-		{ scenario, mode: "custom", measurement: after },
-		{ scenario, mode: "generic", measurement: afterGeneric },
-	]);
-	const numbers = { custom_buffers: runBuffers(after.median), generic_buffers: runBuffers(afterGeneric.median) };
-
 	return {
 		check: "generic_plan",
 		scenario,
-		status: worse.length > 0 ? "fail" : "pass",
-		reason:
-			worse.length > 0
-				? "the candidate's generic plan has another shape and reads far more than its custom plan (generic_plan_worse)"
-				: "the candidate's generic plan does not read far more than its custom plan",
-		numbers,
+		...genericStatus(comparison, choice),
+		numbers: {
+			custom_buffers: runBuffers(after.median),
+			generic_buffers: runBuffers(afterGeneric.median),
+			...(beforeGeneric ? { baseline_generic_buffers: runBuffers(beforeGeneric.median) } : {}),
+		},
 	};
+}
+
+function genericStatus(comparison: ScenarioComparison, choice: GenericChoice): Pick<VerifyCheck, "status" | "reason"> {
+	if (!readsFarMoreGeneric(comparison))
+		return { status: "pass", reason: "the candidate's generic plan does not read far more than its custom plan" };
+
+	if (!choice.after)
+		return {
+			status: "pass",
+			reason:
+				"the candidate's generic plan reads far more, but PostgreSQL never picks it: after 5 executions on the values of any scenario it keeps custom plans",
+		};
+
+	if (choice.before && !growsGeneric(comparison))
+		return {
+			status: "pass",
+			reason: "the candidate's generic plan reads far more than its custom plan, as the baseline's already does",
+		};
+
+	return {
+		status: "fail",
+		reason:
+			"after 5 executions PostgreSQL switches to the candidate's generic plan, which has another shape and reads far more than its custom plan (generic_plan_worse)",
+	};
+}
+
+function growsGeneric({ beforeGeneric, afterGeneric }: ScenarioComparison): boolean {
+	if (!beforeGeneric || !afterGeneric) return true;
+
+	return buffersGrow(runBuffers(beforeGeneric.median), runBuffers(afterGeneric.median));
 }
 
 export function writeCostChecks(costs: WriteCost[]): VerifyCheck[] {

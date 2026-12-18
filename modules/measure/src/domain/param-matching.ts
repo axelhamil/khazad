@@ -25,6 +25,13 @@ export interface PickedValue {
 	rule: string;
 }
 
+export interface ScenarioPicks {
+	hot: PickedValue;
+	cold: PickedValue;
+	rare?: PickedValue;
+	largest_tenant?: PickedValue;
+}
+
 export type RowClause = "LIMIT" | "OFFSET";
 
 export function matchParams(sql: string): {
@@ -83,21 +90,31 @@ export function columnLabel(column: ColumnRef): string {
 	return column.qualifier ? `${column.qualifier}.${column.column}` : column.column;
 }
 
-export function pickStatisticValues(
-	mcv: string[],
-	hist: string[],
-): { hot: PickedValue; cold: PickedValue } | undefined {
+export function isEquality(operator: string): boolean {
+	return operator === "=" || operator === "IN" || operator === "= ANY";
+}
+
+export function isLowerBound(operator: string): boolean {
+	return operator.startsWith(">");
+}
+
+export function isUpperBound(operator: string): boolean {
+	return operator.startsWith("<");
+}
+
+export function pickStatisticValues(mcv: string[], hist: string[]): ScenarioPicks | undefined {
 	const firstMcv = mcv[0];
 	const lastMcv = mcv[mcv.length - 1];
+	const median = Math.floor(hist.length / 2);
+	const medianBound = hist[median];
 
 	if (firstMcv !== undefined && lastMcv !== undefined)
 		return {
 			hot: { text: firstMcv, rule: "most_common_vals[1]" },
 			cold: { text: lastMcv, rule: `most_common_vals[${mcv.length}] (last)` },
+			...(medianBound === undefined ? {} : { rare: rareValue(medianBound, median) }),
 		};
 
-	const median = Math.floor(hist.length / 2);
-	const medianBound = hist[median];
 	const firstBound = hist[0];
 
 	if (medianBound === undefined || firstBound === undefined) return undefined;
@@ -106,6 +123,10 @@ export function pickStatisticValues(
 		hot: { text: medianBound, rule: `histogram_bounds[${median + 1}] (median bound)` },
 		cold: { text: firstBound, rule: "histogram_bounds[1]" },
 	};
+}
+
+function rareValue(text: string, position: number): PickedValue {
+	return { text, rule: `histogram_bounds[${position + 1}] (median bound, none of most_common_vals)` };
 }
 
 function rowClauses(tokens: Token[]): Map<number, RowClause> {

@@ -3,15 +3,19 @@ khazad investigate (--file q.sql | -e "SQL" | stdin | --drizzle snippet.ts --rep
   query           same inputs as explain, or --drizzle <snippet> --repo DIR (params from the snippet; with --run
                   every distinct statement is investigated, grouped with its call count)
   parameters      --params gives one scenario 'given'; without it each $n is mapped to its column (col = $n,
-                  <, <=, >, >=, LIKE, ILIKE, IN ($n, ...), = ANY($n), aliases from FROM/JOIN) and two scenarios
-                  come from pg_stats: hot = most_common_vals[1] (else median histogram bound), cold = last
-                  most_common_vals (else histogram_bounds[1]), cast to the column type; a $n compared with no
-                  column (pg_stat_statements text) takes LIMIT 10, OFFSET 0, boolean true or json '[]' (Drizzle's
-                  literals, typed by the server); any other unmapped param is an error
+                  <, <=, >, >=, LIKE, ILIKE, IN ($n, ...), = ANY($n), aliases from FROM/JOIN) and two or three
+                  scenarios come from pg_stats: hot = most_common_vals[1] (else median histogram bound), cold =
+                  last most_common_vals (else histogram_bounds[1]), rare = median histogram bound when the column
+                  has most_common_vals too (they hold none of it); several params of one table come from one real
+                  row, the middle one for that value, and a range with two bounds spans one histogram bucket. Cast
+                  to the column type; a $n compared with no column (pg_stat_statements text) takes LIMIT 10,
+                  OFFSET 0, boolean true or json '[]' (Drizzle's literals, typed by the server); any other
+                  unmapped param is an error
   a write         (--write) its values too: a fresh key for an INSERT, an existing then a fresh one for an upsert or
                   a MERGE, rows no foreign key keeps for a DELETE; a scenario the server refuses is left out, named
-  measurements    per scenario: custom plan (cold run apart, warm median, min/max over --runs) and the generic
-                  plan when the query has parameters; buffers are the primary metric, planning apart
+  measurements    per scenario: custom plan (first run apart, warm median, min/max over --runs) and the generic
+                  plan when the query has parameters (a finding only when PostgreSQL would switch to it);
+                  buffers are the primary metric, planning apart
   --out FILE      also write the dossier (text, or JSON with --json); refused inside a git repository
   order           fixed sections; tables and indexes by size desc then name; findings by node buffers
                   (shared hit + read) desc, then rule, path, node, scenario: time is shown, never decides

@@ -127,4 +127,11 @@ describe("rule ids", () => {
 
 		expect([...emitted, ...DOSSIER_ONLY, ...MIGRATION_LINT].sort()).toEqual([...planRules].sort());
 	});
+
+	test("triggers never take more than the whole execution, though the two medians come from different runs", () => {
+		const triggers = [{ name: "fk", relation: "orders", ms: 10.002, calls: 1 }];
+		const [finding] = analyzePlan(QUIET_ROOT, { ...QUIET, executionMs: 10, triggers });
+
+		expect(finding?.hint).toContain("triggers take 100 %");
+	});
 });

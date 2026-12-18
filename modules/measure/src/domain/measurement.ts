@@ -32,6 +32,11 @@ export function warmRuns<T>(runs: T[]): T[] {
 	return runs.length > 1 ? runs.slice(1) : runs;
 }
 
+export interface TimedRound {
+	before: number[];
+	after: number[];
+}
+
 export interface CreatedIndex {
 	name: string;
 	ddl: string;
@@ -58,6 +63,7 @@ export interface Measurement {
 	unindexedChecks: ForeignKeyCheck[];
 	resultHash: string | undefined;
 	genericShape: string | undefined;
+	switchesToGeneric: boolean | undefined;
 	indexes: CreatedIndex[];
 	indexesUsed: string[];
 }

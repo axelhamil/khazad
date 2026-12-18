@@ -36,8 +36,8 @@ export interface Score {
 /**
  * Scores a run of the manifest: a planted defect (one expecting rules, failed verify checks, flagged objects, an
  * audit section or an advisor winner) counts as detected when it passed; every rule found that its defect lists
- * in `absentRules`, every node it lists in `absentNodes` and every finding on a `notFlagged` object is a
- * false alarm; a `keep` verdict where a `reject` was expected, or an advisor winner where none should win,
+ * in `absentRules`, every node it lists in `absentNodes`, every failed check it lists in `passedChecks` and every
+ * finding on a `notFlagged` object is a false alarm; a `keep` verdict where a `reject` was expected, or an advisor winner where none should win,
  * is a false keep (the reverse is a plain failure).
  */
 export function score(results: readonly DefectResult[], defects: readonly Defect[] = DEFECTS): Score {
@@ -75,10 +75,12 @@ function falseAlarmsOf(result: DefectResult, defect: Defect): number {
 	const absentNodes = defect.expect.absentNodes ?? [];
 	const controls = (defect.expect.notFlagged ?? []).map(objectKey);
 	const objects = result.objects ?? [];
+	const passed: string[] = defect.expect.passedChecks ?? [];
 
 	return (
 		result.found.filter((rule) => absent.includes(rule)).length +
 		(result.nodes ?? []).filter((node) => absentNodes.includes(node)).length +
+		(result.failedChecks ?? []).filter((check) => passed.includes(check)).length +
 		objects.filter((object) => controls.includes(object)).length
 	);
 }

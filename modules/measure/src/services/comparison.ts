@@ -1,8 +1,9 @@
 import { rowLocks, tokenize } from "@packages/kit/sql-text";
 import type { Session } from "@packages/pg/connection";
 import type { MeasuredQuery } from "@packages/pg/guard";
-import type { Measurement } from "../domain/measurement.ts";
+import type { Measurement, TimedRound } from "../domain/measurement.ts";
 import type { SourceLocation } from "../domain/plan-analysis.ts";
+import { needsSecondRound, warmTimes } from "../domain/regression.ts";
 import { notCompared, type RowProof } from "../domain/row-changes.ts";
 import { decide, type Verdict } from "../domain/verdict.ts";
 import { hypotheticalPlans } from "../infrastructure/hypothetical.ts";
@@ -45,7 +46,18 @@ export async function measureCandidate(
 	const after = await measure(session, scoped(candidateInput, "candidate"));
 	const proof = await rowProof(session, baselineInput, candidateInput, changedTables([before, after]));
 
-	return { before, after, proof, verdict: decide(before, after, candidateInput.indexes.length > 0, proof) };
+	const compared = { before, after, sameInput: isSameInput(baselineInput, candidateInput) };
+	const second = needsSecondRound(compared) ? await timeAgain(session, baselineInput, candidateInput) : undefined;
+	const verdict = decide({ ...compared, second }, { withIndex: candidateInput.indexes.length > 0, proof });
+
+	return { before, after, proof, verdict };
+}
+
+async function timeAgain(session: Session, baseline: MeasureInput, candidate: MeasureInput): Promise<TimedRound> {
+	const timed = async (input: MeasureInput, label: string) =>
+		warmTimes(await measure(session, scoped({ ...input, checkResults: false }, `${label}, timed again`)));
+
+	return { before: await timed(baseline, "baseline"), after: await timed(candidate, "candidate") };
 }
 
 async function rowProof(
@@ -70,6 +82,10 @@ function isRewrite(baseline: MeasureInput, candidate: MeasureInput): boolean {
 	const statementOf = ({ query, params }: MeasureInput) => JSON.stringify([query.text, params]);
 
 	return statementOf(baseline) !== statementOf(candidate);
+}
+
+function isSameInput(baseline: MeasureInput, candidate: MeasureInput): boolean {
+	return !isRewrite(baseline, candidate) && baseline.setups.length === candidate.setups.length;
 }
 
 function lockProof(baseline: MeasureInput, candidate: MeasureInput): RowProof | undefined {

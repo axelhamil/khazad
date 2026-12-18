@@ -13,13 +13,13 @@ rows  20  20  same
 
 ## Verdict
 KEEP: buffers D, time D
-rule: shared hit + read drop >= D
+rule: shared hit + read drop >= D and 4 blocks
 
 ## Hypothetical pass (hypopg)
 hypopg not installed: skipped the hypothetical pass, real pass only
 
 ## Before (custom plan), EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SERIALIZE, MEMORY)
-metric  cold (run 1)  median runs 2..3
+metric  first run  median runs 2..3
 execution T
 planning T
 shared hit  1,112  1,112
@@ -55,7 +55,7 @@ Serialization: time=T  output=1kB  format=text
 Execution Time=T
 
 ## After (custom plan), EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SERIALIZE, MEMORY)
-metric  cold (run 1)  median runs 2..3
+metric  first run  median runs 2..3
 execution T
 planning T
 shared hit  20  22

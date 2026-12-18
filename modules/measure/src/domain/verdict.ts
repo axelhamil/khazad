@@ -1,10 +1,17 @@
 import { ms, pct } from "@packages/kit/format";
-import { type CreatedIndex, type Measurement, runBuffers, warmRuns } from "./measurement.ts";
+import { type CreatedIndex, type Measurement, runBuffers } from "./measurement.ts";
+import {
+	buffersDrop,
+	type ComparedRuns,
+	type RegressionKind,
+	regressionOf,
+	tempBlocks,
+	timeShift,
+	warmTimes,
+} from "./regression.ts";
 import { type RowProof, unprovedReason } from "./row-changes.ts";
 import { changesText } from "./write-effects.ts";
 
-const MIN_GAIN = 0.1;
-const TIME_ONLY_MIN_GAIN = 0.3;
 const VISIBLE_MIN_SHARE = 0.5;
 
 export interface Verdict {
@@ -13,6 +20,7 @@ export interface Verdict {
 	reason: string;
 	bufferChange: number;
 	timeChange: number;
+	regression?: RegressionKind;
 	vacuumFirst?: string;
 }
 
@@ -24,10 +32,6 @@ function gain(before: number, after: number): number {
 	return before === 0 ? 0 : (before - after) / before;
 }
 
-function warmTimes(measurement: Measurement): number[] {
-	return warmRuns(measurement.runs).map((run) => run.executionMs);
-}
-
 function unsetVisibilityMap(after: Measurement): CreatedIndex | undefined {
 	return after.indexes.find((index) => index.used && index.indexOnly && index.visibleShare < VISIBLE_MIN_SHARE);
 }
@@ -35,25 +39,26 @@ function unsetVisibilityMap(after: Measurement): CreatedIndex | undefined {
 interface Gains {
 	buffers: number;
 	time: number;
-	worstCase: number;
 	summary: string;
 	spread: string;
 }
 
-function gainsOf(before: Measurement, after: Measurement): Gains {
+function gainsOf({ before, after }: ComparedRuns): Gains {
 	const buffers = gain(buffersOf(before), buffersOf(after));
 	const time = gain(before.median.executionMs, after.median.executionMs);
-	const fastestBefore = Math.min(...warmTimes(before));
-	const slowestAfter = Math.max(...warmTimes(after));
+	const times = { before: warmTimes(before), after: warmTimes(after) };
 	const summary = `buffers ${pct(-buffers)}, time ${pct(-time)}`;
 
 	return {
 		buffers,
 		time,
-		worstCase: gain(fastestBefore, slowestAfter),
 		summary,
-		spread: `${summary}; fastest before ${ms(fastestBefore)}, slowest after ${ms(slowestAfter)}`,
+		spread: `${summary}; warm runs ${spreadText(times.before)} before, ${spreadText(times.after)} after`,
 	};
+}
+
+function spreadText(times: number[]): string {
+	return `${ms(Math.min(...times))} to ${ms(Math.max(...times))}`;
 }
 
 function resultsDiffer(before: Measurement, after: Measurement, proof: RowProof | undefined): string | undefined {
@@ -78,50 +83,99 @@ function notConclusive(index: CreatedIndex, gains: Gains): string {
 	return `${gains.summary}, not conclusive: an index only scan on ${index.name} could answer the query, but the plan reads the heap, the visibility map of ${index.table} covers ${pct(index.visibleShare)} of its pages (not vacuumed since it was loaded). Run VACUUM (ANALYZE) ${index.table} outside khazad, then measure again`;
 }
 
-function verdictOf(gains: Gains, decision: Verdict["decision"], rule: string, reason: string): Verdict {
-	return { decision, rule, reason, bufferChange: -gains.buffers, timeChange: -gains.time };
+interface VerdictContext {
+	withIndex: boolean;
+	proof?: RowProof;
 }
 
-export function decide(before: Measurement, after: Measurement, withIndex: boolean, proof?: RowProof): Verdict {
-	const gains = gainsOf(before, after);
+type Ruling = Pick<Verdict, "decision" | "rule" | "reason" | "vacuumFirst">;
+
+export function decide(compared: ComparedRuns, context: VerdictContext): Verdict {
+	const gains = gainsOf(compared);
+	const regression = regressionOf(compared);
+	const ruling =
+		unusable(compared, context) ??
+		worse(compared, gains, regression) ??
+		better(compared, gains) ??
+		notBetter(compared, context, gains);
+
+	return { ...ruling, bufferChange: -gains.buffers, timeChange: -gains.time, regression };
+}
+
+function unusable({ before, after }: ComparedRuns, { withIndex, proof }: VerdictContext): Ruling | undefined {
 	const difference = resultsDiffer(before, after, proof);
 
-	if (difference) return verdictOf(gains, "reject", "same results", difference);
+	if (difference) return { decision: "reject", rule: "same results", reason: difference };
 
 	if (withIndex && !after.indexes.some((index) => index.used))
-		return verdictOf(gains, "reject", "candidate index used", "the plan does not use the candidate index");
+		return {
+			decision: "reject",
+			rule: "candidate index used",
+			reason: "the plan does not use the candidate index",
+		};
 
-	if (gains.buffers >= MIN_GAIN)
-		return verdictOf(gains, "keep", `shared hit + read drop >= ${MIN_GAIN * 100} %`, gains.summary);
+	return undefined;
+}
 
-	if (gains.buffers >= 0 && gains.worstCase >= TIME_ONLY_MIN_GAIN)
-		return verdictOf(
-			gains,
-			"keep (time only)",
-			`slowest warm run after faster than fastest warm run before by >= ${TIME_ONLY_MIN_GAIN * 100} %`,
-			gains.spread,
-		);
+function worse(
+	{ before, after }: ComparedRuns,
+	gains: Gains,
+	regression: RegressionKind | undefined,
+): Ruling | undefined {
+	if (regression === "temp")
+		return {
+			decision: "reject",
+			rule: "no new spill to disk",
+			reason: `temp blocks grow from ${tempBlocks(before)} to ${tempBlocks(after)} (${gains.summary}): a sort or a hash no longer fits in work_mem. Read an index in order, sort fewer or narrower rows, or raise work_mem for this statement and measure it as --after-setup`,
+		};
 
+	if (regression === "time")
+		return {
+			decision: "reject",
+			rule: "not slower beyond the run spread",
+			reason: `slower on every warm run of two rounds (${gains.spread}): the blocks saved cost more CPU`,
+		};
+
+	return undefined;
+}
+
+function better(compared: ComparedRuns, gains: Gains): Ruling | undefined {
+	const [before, after] = [buffersOf(compared.before), buffersOf(compared.after)];
+
+	if (buffersDrop(before, after))
+		return { decision: "keep", rule: "shared hit + read drop >= 10 % and 4 blocks", reason: gains.summary };
+
+	if (after <= before && timeShift(compared) === "faster")
+		return {
+			decision: "keep (time only)",
+			rule: "every warm run of two rounds faster by >= 30 %",
+			reason: gains.spread,
+		};
+
+	return undefined;
+}
+
+function notBetter({ after }: ComparedRuns, { withIndex }: VerdictContext, gains: Gains): Ruling {
 	const unvacuumed = withIndex ? unsetVisibilityMap(after) : undefined;
 
 	if (unvacuumed)
 		return {
-			...verdictOf(gains, "reject", "visibility map set", notConclusive(unvacuumed, gains)),
+			decision: "reject",
+			rule: "visibility map set",
+			reason: notConclusive(unvacuumed, gains),
 			vacuumFirst: unvacuumed.table,
 		};
 
 	if (gains.buffers < 0)
-		return verdictOf(
-			gains,
-			"reject",
-			"shared hit + read do not grow",
-			`buffers grow (${gains.summary}): buffers win over time`,
-		);
+		return {
+			decision: "reject",
+			rule: "shared hit + read do not grow",
+			reason: `buffers grow (${gains.summary}): buffers win over time`,
+		};
 
-	return verdictOf(
-		gains,
-		"reject (noise)",
-		`shared hit + read drop under ${MIN_GAIN * 100} % and no time gain beyond run spread`,
-		gains.spread,
-	);
+	return {
+		decision: "reject (noise)",
+		rule: "shared hit + read drop under 10 % or 4 blocks and no time gain beyond run spread",
+		reason: gains.spread,
+	};
 }

@@ -12,12 +12,12 @@ khazad advise-index <explain inputs> [--also-params JSON]... [--drizzle|--prisma
                   equality, a range and an ORDER BY under a LIMIT: the default --top measures both orders
   a write         (--write) its child tables too: a foreign key without index that a DELETE or a key UPDATE
                   checks is in no plan and hypopg cannot screen it, so it is always measured, on top of --top
-  --also-params J other params to screen and measure each candidate on too (repeatable), such as the cold value
+  --also-params J other params to screen and measure each candidate on too (repeatable), such as the rare value
                   of a skewed column next to the hot one of --params: a candidate wins on the params it drops
-                  most, unless another set's buffers grow by more than 10 % (verify's no_regression)
+                  most, unless it is worse on another set (verify's no_regression: buffers, spills, time)
   --top N         candidates measured as real indexes, each in a rolled-back transaction (default 3)
   --max-columns N widest candidate (default 3)
-  winner          the keep verdict (shared hit + read drop >= 10 %, the compare rule) with the largest buffer
+  winner          the keep verdict (shared hit + read drop >= 10 % and 4 blocks, as compare) with the largest buffer
                   drop; ties: fewer key columns, then the smaller index; no keep: no winner, exit 0
   --generic       refused (usage error): candidates are measured on the custom plan only
   --repo DIR      render the winner with the repo's drizzle-kit (DDL) and its Drizzle index() line; --schema

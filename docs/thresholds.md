@@ -1,6 +1,6 @@
 # Finding thresholds
 
-Every number a plan rule fires on, from `FINDING_THRESHOLDS` in `modules/measure/src/domain/plan-analysis.ts` (also printed by `khazad investigate --help`). A test keeps this table in sync with the code. Each rule fiche in `docs/rules/` gives the rationale of its own threshold.
+The numbers behind a finding, then the numbers behind a [verdict](#verdict-thresholds). Every number a plan rule fires on, from `FINDING_THRESHOLDS` in `modules/measure/src/domain/plan-analysis.ts` (also printed by `khazad investigate --help`). A test keeps this table in sync with the code. Each rule fiche in `docs/rules/` gives the rationale of its own threshold.
 
 ## Node gate
 
@@ -39,3 +39,21 @@ Not configurable: a threshold that moves between machines would make a baseline 
 | `JOIN_FILTER_MIN_REMOVED` | 1000 | join_filter_removes_most_rows: rows removed at least |
 | `HASH_AGG_MIN_DISK_KB` | 1000 | hash_aggregate_spills: kB written to disk at least |
 
+## Verdict thresholds
+
+What `compare`, `advise-index` and `verify` (`no_regression`) decide on, from `VERDICT_THRESHOLDS` in `modules/measure/src/domain/regression.ts` (also printed by `khazad compare --help`). The same test keeps this table in sync.
+
+| Name | Value | Meaning |
+| --- | --- | --- |
+| `MIN_CHANGE` | 0.1 | shared hit + read: a drop is a gain, a growth a regression, from this share |
+| `MIN_BLOCKS` | 4 | and from this many blocks: under it, the depth of an index or one heap page |
+| `SPILL_GROWTH` | 0.1 | temp read + written: a regression above this growth, or from 0 to any |
+| `TIME_MARGIN` | 0.3 | time: every warm run of one side beats every one of the other by this share |
+| `TIME_MIN_MS` | 1 | and by this many ms |
+| `TIME_MIN_WARM_RUNS` | 4 | warm runs a side needs before time decides (`--runs 5`) |
+
+Where each one comes from:
+
+- **Spill**: the rule and the 10 % of [RegreSQL](https://github.com/boringSQL/regresql) (`IsSpillRegression`): temp blocks that appear or grow. It rejects even a large gain in buffers, since a spill grows with the data and with concurrent sessions. `work_mem` raised for that statement (`--after-setup`) is measured like any other fix.
+- **Time**: no overlap at all between the two sets of runs, the strictest outcome of a [rank test](https://en.wikipedia.org/wiki/Mann%E2%80%93Whitney_U_test) (with 4 runs a side, 2 orders out of 70 by chance), then a second round, baseline then candidate again, that must agree. Repeating both sides in turn is how [benchmarks on shared machines](https://doi.org/10.1145/3030207.3030229) keep a load spike from looking like a change. The second round runs only when time would change the verdict. The same statement, settings and plan are the same work: no time decides between them.
+- **Ours**: `MIN_BLOCKS`, `TIME_MARGIN` and `TIME_MIN_MS`. No published value was found. The planted defects hold them, each with a control just under: 6 more blocks rejected and 3 accepted, 1.6 times the time rejected and 1.16 accepted, 0.6 times the time kept and 0.84 left as noise.

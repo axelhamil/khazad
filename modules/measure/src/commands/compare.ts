@@ -7,6 +7,7 @@ import type { MeasuredQuery } from "@packages/pg/guard";
 import type { Ui } from "@packages/tui/ui";
 import type { Measurement } from "../domain/measurement.ts";
 import type { SourceLocation } from "../domain/plan-analysis.ts";
+import { VERDICT_THRESHOLDS } from "../domain/regression.ts";
 import type { RowChanges } from "../domain/row-changes.ts";
 import { buffersOf, type Verdict } from "../domain/verdict.ts";
 import { changedRows } from "../domain/write-effects.ts";
@@ -48,10 +49,16 @@ export const compareCommand: Command<Session> = {
 		"  --check-results      also compare the rows (md5 of an ordered aggregate), not only the row count",
 		"  --write              a rewrite must change the same rows to the same content, in every table reached (as in verify)",
 		"  verdict (buffers decide, they are reproducible): keep when results match, the plan uses the index",
-		"           (when given) and shared hit + read drop >= 10 %; keep (time only) when buffers do not grow and",
-		"           the slowest warm run after beats the fastest warm run before by >= 30 %; else reject (noise)",
-		"           or, when the index could serve an index only scan on a table whose visibility map covers under",
-		'           50 % of its pages, reject "visibility map set" with vacuumFirst: VACUUM (ANALYZE) it, then rerun',
+		"           (when given) and shared hit + read drop >= 10 % and 4 blocks; reject whatever the buffers when the",
+		"           candidate starts to spill to disk (or spills > 10 % more), or when every warm run of two rounds is",
+		"           slower by >= 30 %; keep (time only) when buffers do not grow and every warm run of two rounds is",
+		"           faster by >= 30 %; else reject (noise) or, when the index could serve an index only scan on a table",
+		'           whose visibility map covers under 50 % of its pages, reject "visibility map set" with vacuumFirst:',
+		"           VACUUM (ANALYZE) it, then rerun",
+		"  time     decides only with 4 warm runs a side (--runs 5), a gap of 1 ms, and a second round, baseline then",
+		"           candidate, that says the same; never when statement, settings and plan are the same",
+		"  verdict thresholds:",
+		...VERDICT_THRESHOLDS.map(([name, value, meaning]) => `    ${name} = ${value}: ${meaning}`),
 	].join("\n"),
 	run: async (context) => {
 		const query = await readQuery(context.values, context.cwd);

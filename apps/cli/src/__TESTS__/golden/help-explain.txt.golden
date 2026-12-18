@@ -1,14 +1,15 @@
 khazad explain (--file q.sql | -e "SQL" | stdin) [--params JSON] [--runs N] [--setup f.sql]... [--write] [--generic] [--analyze t1,t2] [--full]
-  measure one query: cold run, warm medians, findings, plan
+  measure one query: first run, warm medians, findings, plan
   --params '[1,"a"]'  JSON array bound to $1..$n (planned with the real values: custom plan)
-  --runs N            EXPLAIN ANALYZE runs (default 5): run 1 = cold, median of runs 2..N
+  --runs N            EXPLAIN ANALYZE runs (default 5): the first apart, median of runs 2..N
   --setup f.sql       repeatable, runs first in the same rolled-back transaction (seed, CREATE INDEX, SET LOCAL),
                       after SELECT setseed(0.42): seed with random() + generate_series for reproducible data,
                       never gen_random_uuid() for anything that drives the distribution
   --write             allow INSERT, UPDATE, DELETE, MERGE and row locks (FOR UPDATE...): run for real, each run rolled
                       back; adds the rows changed per table, WAL, HOT updates and the blocks read by foreign key
                       checks and triggers, which no plan node shows and the buffers count
-  --generic           also measure the generic plan (prepared statements after 5 executions)
+  --generic           also measure the generic plan of a prepared statement, and say whether PostgreSQL would pick
+                      it after 5 executions on these parameters
   --analyze t1,t2     ANALYZE these tables inside the transaction first (reltuples, relpages and the analyze
                       counters stay refreshed after the rollback: they are updated in place)
   --full              keep the whole text plan (and raw JSON plan with --json)
