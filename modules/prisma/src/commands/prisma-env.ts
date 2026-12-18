@@ -2,8 +2,8 @@ import { resolve } from "node:path";
 import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
-import { section, table } from "@packages/kit/format";
 import type { Session } from "@packages/pg/connection";
+import type { Ui } from "@packages/tui/ui";
 import { type PrismaEnv, readPrismaEnv } from "../services/prisma-facts.ts";
 import type { InstalledPackage } from "../services/prisma-runtime.ts";
 
@@ -30,12 +30,12 @@ export const prismaEnvCommand: Command<Session> = {
 		const schema = stringOption(context.values, "schema");
 		const env = readPrismaEnv(resolve(context.cwd, repoDir), schema ? resolve(context.cwd, schema) : undefined);
 
-		return { text: envText(env), json: env satisfies CommandResult<"prisma-env"> };
+		return { text: envText(env, context.ui), json: env satisfies CommandResult<"prisma-env"> };
 	},
 };
 
-function envText(env: PrismaEnv): string {
-	const packages = table(
+function envText(env: PrismaEnv, ui: Ui): string {
+	const packages = ui.table(
 		["package", "version"],
 		[
 			["@prisma/client", installed(env.client)],
@@ -55,10 +55,10 @@ function envText(env: PrismaEnv): string {
 	}`;
 
 	return [
-		section("Packages", packages),
-		section("Schema", schema),
-		section("Migrations", migrations),
-		section("prisma --run", `${env.run.supported ? "yes" : "no"}: ${env.run.reason}`),
+		ui.section("Packages", packages),
+		ui.section("Schema", schema),
+		ui.section("Migrations", migrations),
+		ui.section("prisma --run", `${env.run.supported ? "yes" : "no"}: ${env.run.reason}`),
 	].join("\n");
 }
 

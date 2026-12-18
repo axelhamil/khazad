@@ -1,10 +1,11 @@
 import type { CommandResult } from "@packages/contract/outputs";
 import { type CommandContext, type CommandFinding, flagOption, listOption } from "@packages/kit/command";
 import { describeError } from "@packages/kit/errors";
-import { section, table, truncate } from "@packages/kit/format";
+import { truncate } from "@packages/kit/format";
 import { type CapturedQuery, groupQueries, type QueryGroup } from "@packages/kit/query-groups";
 import type { Session } from "@packages/pg/connection";
 import { assertMeasurableQuery, type MeasuredQuery } from "@packages/pg/guard";
+import type { Ui } from "@packages/tui/ui";
 import { runComparison } from "./commands/compare.ts";
 import { explainQuery } from "./commands/explain.ts";
 import type { SourceLocation } from "./domain/plan-analysis.ts";
@@ -44,7 +45,8 @@ export async function measureCaptured(
 	const measurements: MeasuredStatement[] = [];
 	const findings: CommandFinding[] = [];
 
-	if (input.listed) reports.push(section("Captured queries", capturedText(input.queries.length, groups)));
+	if (input.listed)
+		reports.push(context.ui.section("Captured queries", capturedText(input.queries.length, groups, context.ui)));
 
 	for (const group of groups) {
 		const report = await measureGroup(context, input.orm, group);
@@ -75,7 +77,13 @@ export async function compareCaptured(
 	const { before, after } = input;
 	const beforeQuery = assertMeasurableQuery(before.sql, `${input.orm} before`, write);
 	const afterQuery = assertMeasurableQuery(after.sql, `${input.orm} after`, write);
-	const emitted = `before SQL: ${before.sql}\nbefore params: ${JSON.stringify(before.params)}\nafter SQL: ${after.sql}\nafter params: ${JSON.stringify(after.params)}`;
+	const { ui } = context;
+	const emitted = [
+		ui.field("before SQL", before.sql),
+		ui.field("before params", JSON.stringify(before.params)),
+		ui.field("after SQL", after.sql),
+		ui.field("after params", JSON.stringify(after.params)),
+	].join("\n");
 	const result = await runComparison(context, beforeQuery, before.params, {
 		query: afterQuery,
 		params: after.params,
@@ -83,32 +91,32 @@ export async function compareCaptured(
 		setupPaths: listOption(context.values, "after-setup"),
 	});
 
-	return { ...result, text: `${section("Statements", emitted)}\n${result.text}` };
+	return { ...result, text: `${ui.section("Statements", emitted)}\n${result.text}` };
 }
 
 /** The distinct statements a snippet sent with their first params and count, unmeasured (--sql-only). */
-export function listCaptured(queries: CapturedQuery[]): { text: string; groups: StatementGroup[] } {
+export function listCaptured(queries: CapturedQuery[], ui: Ui): { text: string; groups: StatementGroup[] } {
 	const groups = groupQueries(queries);
 	const statements = groups.map(
 		(group, index) =>
 			`${index + 1}. (${group.count}x) ${group.first.sql}\n   params: ${JSON.stringify(group.first.params)}`,
 	);
 
-	return { text: section("Emitted SQL", statements.join("\n")), groups: groups.map(groupJson) };
+	return { text: ui.section("Emitted SQL", statements.join("\n")), groups: groups.map(groupJson) };
 }
 
 function groupJson(group: QueryGroup): StatementGroup {
 	return { sql: group.sql, count: group.count, params: group.first.params, location: group.first.location };
 }
 
-function capturedText(total: number, groups: QueryGroup[]): string {
+function capturedText(total: number, groups: QueryGroup[], ui: Ui): string {
 	const repeated = groups.filter((group) => group.count > 1);
 	const warning =
 		repeated.length > 0
-			? `\nN+1 suspect: ${repeated.map((group) => `${group.count}x "${truncate(group.sql, 60)}"`).join("; ")}`
+			? `\n${ui.tone("N+1 suspect", "bad")}: ${repeated.map((group) => `${group.count}x "${truncate(group.sql, 60)}"`).join("; ")}`
 			: "";
 
-	return `${total} queries, ${groups.length} distinct${warning}\n${table(
+	return `${total} queries, ${groups.length} distinct${warning}\n${ui.table(
 		["#", "count", "call site", "sql"],
 		groups.map((group, index) => [
 			String(index + 1),
@@ -128,9 +136,10 @@ async function measureGroup(
 	orm: string,
 	group: QueryGroup,
 ): Promise<{ text: string; json: MeasuredStatement; findings?: readonly CommandFinding[] }> {
+	const { ui } = context;
 	const location = group.first.location;
-	const site = location ? `\ncall site: ${siteText(location)}` : "";
-	const emitted = `emitted SQL: ${group.first.sql}\nparams: ${JSON.stringify(group.first.params)}${site}`;
+	const site = location ? `\n${ui.field("call site", siteText(location))}` : "";
+	const emitted = `${ui.field("emitted SQL", group.first.sql)}\n${ui.field("params", JSON.stringify(group.first.params))}${site}`;
 	let query: MeasuredQuery;
 
 	try {
@@ -139,7 +148,7 @@ async function measureGroup(
 		const reason = describeError(error);
 
 		return {
-			text: section("Skipped", `${emitted}\n${reason}`),
+			text: ui.section("Skipped", `${emitted}\n${reason}`),
 			json: { sql: group.first.sql, skipped: reason } satisfies MeasuredStatement,
 		};
 	}
@@ -156,7 +165,7 @@ async function measureGroup(
 		);
 
 		return {
-			text: `${section("Statement", emitted)}\n${result.text}`,
+			text: `${ui.section("Statement", emitted)}\n${result.text}`,
 			json: { sql: group.first.sql, compare: result.json } satisfies MeasuredStatement,
 			findings: result.findings,
 		};
@@ -165,7 +174,7 @@ async function measureGroup(
 	const output = await explainQuery(context, query, group.first.params, location);
 
 	return {
-		text: `${section("Statement", emitted)}\n${output.text}`,
+		text: `${ui.section("Statement", emitted)}\n${output.text}`,
 		json: { sql: group.first.sql, explain: output.json } satisfies MeasuredStatement,
 		findings: output.findings,
 	};

@@ -2,6 +2,7 @@ import type { CommandResult } from "@packages/contract/outputs";
 import type { CommandContext, CommandFinding, CommandOutput, OptionSpec } from "@packages/kit/command";
 import type { CapturedQuery } from "@packages/kit/query-groups";
 import type { Session } from "@packages/pg/connection";
+import type { Ui } from "@packages/tui/ui";
 
 interface SetupScript {
 	label: string;
@@ -30,5 +31,5 @@ export interface QueryMeasurer {
 		context: CommandContext<Session>,
 		input: { orm: string; before: CapturedQuery; after: CapturedQuery },
 	): Promise<CommandOutput & { json: CommandResult<"compare"> }>;
-	listCaptured(queries: CapturedQuery[]): { text: string; groups: DrizzleMeasured["groups"] };
+	listCaptured(queries: CapturedQuery[], ui: Ui): { text: string; groups: DrizzleMeasured["groups"] };
 }

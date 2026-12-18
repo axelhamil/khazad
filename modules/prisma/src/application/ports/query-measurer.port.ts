@@ -2,6 +2,7 @@ import type { CommandResult } from "@packages/contract/outputs";
 import type { CommandContext, CommandFinding, OptionSpec } from "@packages/kit/command";
 import type { CapturedQuery } from "@packages/kit/query-groups";
 import type { Session } from "@packages/pg/connection";
+import type { Ui } from "@packages/tui/ui";
 
 type PrismaMeasured = Extract<CommandResult<"prisma">, { measurements: unknown }>;
 
@@ -19,5 +20,5 @@ export interface QueryMeasurer {
 		measurements: PrismaMeasured["measurements"];
 		findings: CommandFinding[];
 	}>;
-	listCaptured(queries: CapturedQuery[]): { text: string; groups: PrismaMeasured["groups"] };
+	listCaptured(queries: CapturedQuery[], ui: Ui): { text: string; groups: PrismaMeasured["groups"] };
 }

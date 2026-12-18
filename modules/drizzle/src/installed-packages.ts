@@ -1,4 +1,4 @@
-import { packageRoot, tryResolve } from "./services/drizzle-runtime.ts";
+import { packageRoot, tryResolve } from "@packages/kit/repo-modules";
 
 /** A package a repo resolves from its own install: its entry file, root directory and version. */
 export interface InstalledPackage {

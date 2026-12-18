@@ -1,6 +1,7 @@
 import type { CommandContext, OptionSpec } from "@packages/kit/command";
 import type { CapturedQuery } from "@packages/kit/query-groups";
 import type { Session } from "@packages/pg/connection";
+import type { Ui } from "@packages/tui/ui";
 import {
 	type CapturedMeasurement,
 	compareCaptured,
@@ -26,7 +27,7 @@ export interface QueryMeasurer {
 		input: { orm: string; queries: CapturedQuery[]; listed: boolean },
 	): Promise<CapturedMeasurement>;
 	compareCaptured: typeof compareCaptured;
-	listCaptured(queries: CapturedQuery[]): { text: string; groups: StatementGroup[] };
+	listCaptured(queries: CapturedQuery[], ui: Ui): { text: string; groups: StatementGroup[] };
 }
 
 /** The measure module's QueryMeasurer, bound by the app to the ports of other modules. */

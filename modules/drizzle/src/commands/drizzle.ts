@@ -2,6 +2,7 @@ import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, type CommandContext, flagOption, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
 import type { Session } from "@packages/pg/connection";
+import type { Ui } from "@packages/tui/ui";
 import type { QueryMeasurer } from "../application/ports/query-measurer.port.ts";
 import { type Captured, captureDrizzle } from "../services/drizzle-capture.ts";
 import type { RepoDrizzle } from "../services/drizzle-runtime.ts";
@@ -46,7 +47,7 @@ export function createDrizzleCommand(measurer: QueryMeasurer): Command<Session> 
 
 			const { repo, captured } = await captureDrizzle(measurer, context, snippetPath, repoDir);
 
-			if (flagOption(context.values, "sql-only")) return emittedOnly(measurer, repo, captured);
+			if (flagOption(context.values, "sql-only")) return emittedOnly(measurer, repo, captured, context.ui);
 
 			return measureCaptured(measurer, context, repo, captured);
 		},
@@ -59,7 +60,7 @@ async function measureCaptured(
 	repo: RepoDrizzle,
 	captured: Captured,
 ) {
-	const header = headerText(repo, captured);
+	const header = headerText(repo, captured, context.ui);
 
 	if (captured.before && captured.after) {
 		const result = await measurer.compareCaptured(context, {
@@ -93,20 +94,20 @@ function drizzleInfo(repo: RepoDrizzle, captured: Captured) {
 	return { version: repo.version, driver: repo.driver, mode: captured.mode };
 }
 
-function headerText(repo: RepoDrizzle, captured: Captured): string {
+function headerText(repo: RepoDrizzle, captured: Captured, ui: Ui): string {
 	const rcNote = repo.version.startsWith("1.")
-		? "\nwarning: drizzle-orm 1.x: .toSQL() may drop casts, prefer --run (logger) for the exact SQL"
+		? `\n${ui.tone("warning: drizzle-orm 1.x: .toSQL() may drop casts, prefer --run (logger) for the exact SQL", "warn")}`
 		: "";
 
 	return `drizzle-orm ${repo.version} (${repo.driver}), ${captured.mode} mode${rcNote}`;
 }
 
-function emittedOnly(measurer: QueryMeasurer, repo: RepoDrizzle, captured: Captured) {
+function emittedOnly(measurer: QueryMeasurer, repo: RepoDrizzle, captured: Captured, ui: Ui) {
 	const queries = captured.before && captured.after ? [captured.before, captured.after] : captured.queries;
-	const listed = measurer.listCaptured(queries);
+	const listed = measurer.listCaptured(queries, ui);
 
 	return {
-		text: `${headerText(repo, captured)}\n${listed.text}`,
+		text: `${headerText(repo, captured, ui)}\n${listed.text}`,
 		json: { drizzle: drizzleInfo(repo, captured), groups: listed.groups } satisfies CommandResult<"drizzle">,
 	};
 }

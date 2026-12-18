@@ -149,6 +149,10 @@ Measure on data shaped like production without copying it. `khazad stats --snaps
 
 `khazad security --repo apps/api` reads the code with the repo's own TypeScript and the installed drizzle-orm, with no database. It reports `sql.raw` or `sql.identifier` of a non constant value, `execute` of a built string, SQL built by concatenation and a drizzle-orm inside a known CVE range, each at its `file:line` so `--sarif` puts it in code scanning. Parameterized `sql` templates stay silent, and a rule that cannot run is listed under Not checked instead of passing.
 
+## Prisma
+
+A Prisma repo (6.16 or later, with the `@prisma/adapter-pg` driver adapter) gets the same measurements. `khazad prisma-env --repo apps/api` lists the installed versions, the schema and the generated client. `khazad prisma snippet.ts --repo apps/api` records the SQL the repo's own client sends without a database, `--run` executes it on a rolled-back connection and groups repeats (N+1), and `khazad advise-index --prisma snippet.ts` prints the `@@index` line next to the DDL.
+
 ## What it does
 
 | Command | Purpose |

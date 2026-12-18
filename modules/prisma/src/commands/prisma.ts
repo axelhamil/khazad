@@ -2,6 +2,7 @@ import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, type CommandContext, flagOption, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
 import type { Session } from "@packages/pg/connection";
+import type { Ui } from "@packages/tui/ui";
 import type { QueryMeasurer } from "../application/ports/query-measurer.port.ts";
 import { capturePrisma, type PrismaCaptured } from "../services/prisma-capture.ts";
 import type { RepoPrisma } from "../services/prisma-runtime.ts";
@@ -48,15 +49,15 @@ export function createPrismaCommand(measurer: QueryMeasurer): Command<Session> {
 				schema: stringOption(context.values, "schema"),
 			});
 
-			if (flagOption(context.values, "sql-only")) return listed(measurer, repo, captured);
+			if (flagOption(context.values, "sql-only")) return listed(measurer, repo, captured, context.ui);
 
 			return measured(measurer, context, repo, captured);
 		},
 	};
 }
 
-function listed(measurer: QueryMeasurer, repo: RepoPrisma, captured: PrismaCaptured) {
-	const list = measurer.listCaptured(captured.queries);
+function listed(measurer: QueryMeasurer, repo: RepoPrisma, captured: PrismaCaptured, ui: Ui) {
+	const list = measurer.listCaptured(captured.queries, ui);
 
 	return {
 		text: `${headerText(repo, captured)}\n${list.text}`,
