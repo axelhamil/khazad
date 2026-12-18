@@ -1,7 +1,9 @@
 import { UnsafeTargetError, UsageError } from "@packages/kit/errors";
 import {
 	maxParamIndex,
+	type StatementEffect,
 	splitStatements,
+	statementEffect,
 	statementText,
 	type Token,
 	tokenize,
@@ -224,16 +226,15 @@ export function assertSafeSql(sql: string, origin: string): Token[][] {
 
 const READ_STARTS = new Set(["SELECT", "WITH", "VALUES", "TABLE"]);
 const WRITE_STARTS = new Set(["INSERT", "UPDATE", "DELETE", "MERGE"]);
-const WRITE_WORDS = new Set(["INSERT", "UPDATE", "DELETE", "MERGE", "TRUNCATE"]);
 
 /**
- * A user query that passed the guard: its text, how many `$n` parameters it takes, whether it writes, and
- * `line`, the 1-based line of the source text where the statement starts (after leading comments and blanks).
+ * A user query that passed the guard: its text, how many `$n` parameters it takes, whether it reads, locks
+ * rows or writes, and `line`, the 1-based line of the source text where the statement starts (after leading comments and blanks).
  */
 export interface MeasuredQuery {
 	text: string;
 	paramCount: number;
-	writes: boolean;
+	effect: StatementEffect;
 	line: number;
 }
 
@@ -264,9 +265,9 @@ export function assertMeasurableQuery(sql: string, origin: string, allowWrite: b
 			`${origin}: the measured query must be SELECT, WITH, VALUES, TABLE, INSERT, UPDATE, DELETE or MERGE (got ${first}). Put DDL in --setup.`,
 		);
 
-	const writes = words.some((word) => WRITE_WORDS.has(word));
+	const effect = statementEffect(statement);
 
-	if (writes && !allowWrite)
+	if (effect !== "read" && !allowWrite)
 		throw new UsageError(
 			`${origin}: the query writes or locks rows: add --write (it still runs in a transaction that is rolled back).`,
 		);
@@ -274,7 +275,7 @@ export function assertMeasurableQuery(sql: string, origin: string, allowWrite: b
 	return {
 		text: statementText(sql, statement),
 		paramCount: maxParamIndex(statement),
-		writes,
+		effect,
 		line: lineAt(sql, statement[0]?.start ?? 0),
 	};
 }

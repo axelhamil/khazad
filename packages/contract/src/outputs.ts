@@ -152,6 +152,13 @@ const RunMetricsSchema = z
 		jitMs: z.number().optional(),
 		serializeMs: z.number().optional(),
 		serializeKb: z.number().optional(),
+		triggerBuffers: z
+			.number()
+			.optional()
+			.describe("writes only: blocks read by AFTER triggers and foreign key checks, in no plan node"),
+		walRecords: z.number().optional(),
+		walBytes: z.number().optional(),
+		walFpi: z.number().optional().describe("full page images: they depend on checkpoints, not on the query"),
 		rows: z.number(),
 	})
 	.meta({ id: "RunMetrics" });
@@ -211,7 +218,19 @@ const MeasurementSchema = z
 		planShape: z.string(),
 		textPlan: z.string(),
 		hiddenPlanLines: z.number(),
-		rowCount: z.number(),
+		rowCount: z.number().describe("rows the statement returns: 0 for a write without RETURNING"),
+		changes: z
+			.array(
+				z.strictObject({
+					table: z.string(),
+					inserted: z.number(),
+					updated: z.number(),
+					deleted: z.number(),
+					hotUpdated: z.number().describe("updates that touched no index"),
+				}),
+			)
+			.optional()
+			.describe("writes only: rows one run changes per table, triggers and cascades included"),
 		resultHash: z.string().optional(),
 		genericShape: z.string().optional(),
 		indexes: z.array(
@@ -257,6 +276,15 @@ const CompareOutputSchema = z
 			.optional(),
 		before: MeasurementSchema,
 		after: MeasurementSchema,
+		rowChanges: z
+			.object({
+				status: z.enum(["pass", "fail", "inconclusive"]),
+				reason: z.string(),
+				excluded: z.array(z.string()).describe("columns left out because they vary on every run of both sides"),
+				numbers: z.record(z.string(), z.number()),
+			})
+			.optional()
+			.describe("writes: whether both sides change the same rows to the same content"),
 		verdict: VerdictSchema,
 	})
 	.meta({ id: "CompareOutput" });
@@ -663,6 +691,10 @@ const VerifyCheckSchema = z
 		index: z.string().optional().describe("the candidate index DDL a write_cost check measured"),
 		status: z.enum(["pass", "fail", "inconclusive"]),
 		reason: z.string().describe("the rule that decided, without measured numbers: stable across runs"),
+		excluded: z
+			.array(z.string())
+			.optional()
+			.describe("same_rows on a write: columns left out because they vary on every run (sequence, uuid, clock)"),
 		numbers: z.record(z.string(), z.number()),
 	})
 	.meta({ id: "VerifyCheck" });

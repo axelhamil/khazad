@@ -19,6 +19,7 @@ import {
 } from "../infrastructure/investigate-facts.ts";
 import { changesCatalog, measure, verbosePlan, withPreparedCatalog } from "../infrastructure/measure.ts";
 import { givenScenario, type Scenario, statisticalScenarios } from "../infrastructure/param-mapping.ts";
+import { refusedText, runnableScenarios } from "./derived-scenarios.ts";
 import { type MeasureSettings, stamped } from "./query-input.ts";
 
 const UNDEFINED_OBJECT_SQLSTATES = new Set(["42P01", "42703", "42883", "42704"]);
@@ -139,14 +140,18 @@ export async function investigateStatement(
 	position: number,
 ): Promise<InvestigatedStatement> {
 	const facts = await catalogFacts(session, settings, source);
-	const measured = await measureScenarios(session, settings, source.query, facts.scenarios);
+	const { scenarios, refused } = await runnableScenarios(session, settings, source.query, facts.scenarios);
+	const measured = await measureScenarios(session, settings, source.query, scenarios);
 
 	return {
 		position,
 		calls: source.calls,
 		query: source.query.text.replace(/\s+/g, " ").trim(),
-		paramSource: source.paramSource,
-		scenarios: facts.scenarios,
+		paramSource:
+			refused.length === 0
+				? source.paramSource
+				: `${source.paramSource}; left out, the write fails on ${refusedText(refused)}`,
+		scenarios,
 		tables: facts.tables,
 		indexes: facts.indexes.map((index) => ({ ...index, usedBy: usedBy(index.name, measured) })),
 		statistics: facts.statistics,

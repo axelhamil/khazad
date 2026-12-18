@@ -6,6 +6,21 @@ Gaps khazad knows about and does not close today, each with the reason. A fix th
 
 The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_stats` shares, the audit ratios) are constants listed in `--help`. No flag overrides them: thresholds belong in the project config file (KZD-01), not in one more flag per rule.
 
+## Server guard
+
+- The check after connecting recognizes a standby, a server with a physical replica attached, Amazon RDS and Aurora, Google Cloud SQL, Azure and Neon. It cannot recognize a tunnel to a self-hosted server without replica: nothing that server says differs from a local one. AlloyDB and hosted Supabase have no marker khazad could prove absent from a local stack or a restored dump, so they pass too. The Neon marker was read in its source code, not confirmed on a live compute.
+
+## Writes
+
+- The proof that a rewritten write has the same effect (`same_rows`) holds for the parameters measured and the local data. No tool found proves two PostgreSQL writes equivalent in general.
+- The proof is a comparison of changed rows, in every table a cascade or a trigger reaches. Effects outside the tables (sequences consumed, `NOTIFY`, a trigger calling another server) are not compared.
+- A column that varies on every run of both sides (`gen_random_uuid()`, `clock_timestamp()`, a serial) is left out and named in `excluded`. `now()` is constant in a transaction, so it never varies: two sides that both write it are equal.
+- `inconclusive`, so never a keep: a foreign table (no trigger can capture it), an inheritance child, triggers turned off (`session_replication_role`), a role that cannot create a trigger on the table, rows picked at random, and a write that changes no row on any scenario.
+- WAL, full page images and the share of HOT updates are numbers without a verdict: no threshold was found that separates a good write from a bad one.
+- One session, one transaction: lock waits, `SKIP LOCKED` under concurrency and the size of a batch committed apart are not measured.
+- Deferred constraints are checked at the end of the statement (`SET CONSTRAINTS ALL IMMEDIATE`), unless a setup sets them: a write that is only valid at commit, across several statements, is refused by the server.
+- Values picked by khazad that the server refuses (a duplicate key, a check) leave that scenario out, named; when every one is refused, pass `--params`.
+
 ## Index advisor
 
 - Candidates pair every two columns a plan uses on a table, so their count grows with the square of those columns. A single plan touches few columns per table, and with HypoPG each pair costs one plain EXPLAIN, never an execution; only `--top` candidates are built for real.
@@ -52,8 +67,8 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 
 ## Verify write cost
 
-- `write_cost` deletes and reinserts the first 100 rows of the table in physical order, then updates their first key column to itself, all rolled back. A table with a generated column, a RESTRICT foreign key pointing at it or a trigger that refuses the write makes the sample fail: the check is `inconclusive`. Triggers that accept the write run and add their own cost to both sides.
-- An index whose first key is an expression gets no update sample. Updating a key to its own value stays HOT when the page has room, so on a table with free space the update sample can show no index cost where an update that changes the key would pay one.
+- `write_cost` deletes and reinserts the first 100 rows of the table in physical order, then updates their first key column to another value of the table, all rolled back. A table with a generated column, a RESTRICT foreign key pointing at it or a trigger that refuses the write makes the sample fail: the check is `inconclusive`. Triggers that accept the write run and add their own cost to both sides.
+- An index whose first key is an expression, a column holding a single value, or a key the table refuses to change (unique, foreign key, check) gets no update sample.
 - WAL bytes include full page images when a checkpoint falls between runs: the warm median of 3 runs after a first one damps it, the numbers inform and never decide.
 - On a partitioned parent, `ctid` repeats across partitions, so the sample moves up to 100 rows per partition.
 - `n_plus_one_scaling` counts calls per scale, not time: Drizzle's logger fires before the send, so a statement has no duration. It also needs a snippet that sizes its loop from the data; one that loops over a constant list gives the same count at every scale and is read as bounded.

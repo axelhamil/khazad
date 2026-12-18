@@ -14,11 +14,15 @@ export interface PgServer {
 	stop(): void;
 }
 
-/** What `startContainer` runs: the base container name (suffixed with the checkout id), the image and the database. */
+/**
+ * What `startContainer` runs: the base container name (suffixed with the checkout id), the image, the database and
+ * the server settings a test needs on top (`wal_level=logical`).
+ */
 export interface ContainerSpec {
 	base: string;
 	image: string;
 	database: string;
+	settings?: string[];
 }
 
 /**
@@ -48,6 +52,7 @@ export function startContainer(spec: ContainerSpec): PgServer {
 		"shared_preload_libraries=pg_stat_statements",
 		"-c",
 		"fsync=off",
+		...(spec.settings ?? []).flatMap((setting) => ["-c", setting]),
 	]).orThrow(`could not start container ${name}`);
 
 	const stop = () => docker(["rm", "-f", name]);

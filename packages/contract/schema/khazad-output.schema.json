@@ -5008,7 +5008,35 @@
 					"type": "number"
 				},
 				"rowCount": {
-					"type": "number"
+					"type": "number",
+					"description": "rows the statement returns: 0 for a write without RETURNING"
+				},
+				"changes": {
+					"description": "writes only: rows one run changes per table, triggers and cascades included",
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"table": {
+								"type": "string"
+							},
+							"inserted": {
+								"type": "number"
+							},
+							"updated": {
+								"type": "number"
+							},
+							"deleted": {
+								"type": "number"
+							},
+							"hotUpdated": {
+								"type": "number",
+								"description": "updates that touched no index"
+							}
+						},
+						"required": ["table", "inserted", "updated", "deleted", "hotUpdated"],
+						"additionalProperties": false
+					}
 				},
 				"resultHash": {
 					"type": "string"
@@ -5105,6 +5133,20 @@
 					"type": "number"
 				},
 				"serializeKb": {
+					"type": "number"
+				},
+				"triggerBuffers": {
+					"description": "writes only: blocks read by AFTER triggers and foreign key checks, in no plan node",
+					"type": "number"
+				},
+				"walRecords": {
+					"type": "number"
+				},
+				"walBytes": {
+					"type": "number"
+				},
+				"walFpi": {
+					"description": "full page images: they depend on checkpoints, not on the query",
 					"type": "number"
 				},
 				"rows": {
@@ -5288,6 +5330,36 @@
 				},
 				"after": {
 					"$ref": "#/$defs/Measurement"
+				},
+				"rowChanges": {
+					"description": "writes: whether both sides change the same rows to the same content",
+					"type": "object",
+					"properties": {
+						"status": {
+							"type": "string",
+							"enum": ["pass", "fail", "inconclusive"]
+						},
+						"reason": {
+							"type": "string"
+						},
+						"excluded": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"description": "columns left out because they vary on every run of both sides"
+						},
+						"numbers": {
+							"type": "object",
+							"propertyNames": {
+								"type": "string"
+							},
+							"additionalProperties": {
+								"type": "number"
+							}
+						}
+					},
+					"required": ["status", "reason", "excluded", "numbers"]
 				},
 				"verdict": {
 					"$ref": "#/$defs/Verdict"
@@ -6170,6 +6242,13 @@
 				"reason": {
 					"type": "string",
 					"description": "the rule that decided, without measured numbers: stable across runs"
+				},
+				"excluded": {
+					"description": "same_rows on a write: columns left out because they vary on every run (sequence, uuid, clock)",
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
 				},
 				"numbers": {
 					"type": "object",

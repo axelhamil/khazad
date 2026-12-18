@@ -20,7 +20,9 @@ khazad explain (--file q.sql | -e "SQL" | stdin) [--params JSON] [--runs N] [--s
   --setup f.sql       repeatable, runs first in the same rolled-back transaction (seed, CREATE INDEX, SET LOCAL),
                       after SELECT setseed(0.42): seed with random() + generate_series for reproducible data,
                       never gen_random_uuid() for anything that drives the distribution
-  --write             allow DML or row locks (still rolled back, each run isolated, WAL added)
+  --write             allow INSERT, UPDATE, DELETE, MERGE and row locks (FOR UPDATE...): run for real, each run rolled
+                      back; adds the rows changed per table, WAL, HOT updates and the blocks read by foreign key
+                      checks and triggers, which no plan node shows and the buffers count
   --generic           also measure the generic plan (prepared statements after 5 executions)
   --analyze t1,t2     ANALYZE these tables inside the transaction first (reltuples, relpages and the analyze
                       counters stay refreshed after the rollback: they are updated in place)
@@ -33,6 +35,7 @@ khazad compare <explain inputs> [--after-file q2.sql] [--index "CREATE INDEX ...
   --index-file i.sql   repeatable: candidate index read from a file, as --index
   --after-setup f.sql  repeatable: extra setup for the candidate only (statistics, SET LOCAL work_mem...)
   --check-results      also compare the rows (md5 of an ordered aggregate), not only the row count
+  --write              a rewrite must change the same rows to the same content, in every table reached (as in verify)
   verdict (buffers decide, they are reproducible): keep when results match, the plan uses the index
            (when given) and shared hit + read drop >= 10 %; keep (time only) when buffers do not grow and
            the slowest warm run after beats the fastest warm run before by >= 30 %; else reject (noise)
@@ -156,7 +159,7 @@ khazad prisma-env --repo <package dir> [--schema schema.prisma]
                   the schema (prisma.config.ts, package.json prisma.schema, prisma/), its client generator and
                   generated client, the migrations folder and latest, and whether prisma --run can bind the client
 
-khazad investigate (--file q.sql | -e "SQL" | stdin | --drizzle snippet.ts --repo DIR [--schema m.ts]... [--run]) [--params JSON] [--runs N] [--setup f.sql]... [--analyze t] [--out FILE]
+khazad investigate (--file q.sql | -e "SQL" | stdin | --drizzle snippet.ts --repo DIR [--schema m.ts]... [--run]) [--params JSON] [--runs N] [--setup f.sql]... [--write] [--analyze t] [--out FILE]
   one deterministic dossier: environment, query, parameters, tables, indexes, statistics, measurements, findings
   query           same inputs as explain, or --drizzle <snippet> --repo DIR (params from the snippet; with --run
                   every distinct statement is investigated, grouped with its call count)
@@ -166,6 +169,8 @@ khazad investigate (--file q.sql | -e "SQL" | stdin | --drizzle snippet.ts --rep
                   most_common_vals (else histogram_bounds[1]), cast to the column type; a $n compared with no
                   column (pg_stat_statements text) takes LIMIT 10, OFFSET 0, boolean true or json '[]' (Drizzle's
                   literals, typed by the server); any other unmapped param is an error
+  a write         (--write) its values too: a fresh key for an INSERT, an existing then a fresh one for an upsert or
+                  a MERGE, rows no foreign key keeps for a DELETE; a scenario the server refuses is left out, named
   measurements    per scenario: custom plan (cold run apart, warm median, min/max over --runs) and the generic
                   plan when the query has parameters; buffers are the primary metric, planning apart
   --out FILE      also write the dossier (text, or JSON with --json); refused inside a git repository
@@ -186,6 +191,8 @@ khazad investigate (--file q.sql | -e "SQL" | stdin | --drizzle snippet.ts --rep
     JIT_SHORT_QUERY_MS = 1000: jit_on_short_query: execution under (ms)
     PLANNING_MIN_MS = 1: planning_exceeds_execution: planning at least (ms)
     TRIGGER_MAX_SHARE = 0.1: trigger_time: trigger share of execution above
+    TRIGGER_MIN_MS = 1: trigger_time: trigger time at least (ms)
+    FK_CHECK_MIN_PAGES = 100: fk_without_index on a measured write: pages its foreign key checks scan at least
     SHARED_READ_MIN_BLOCKS = 100: shared_read_on_warm_runs: warm reads at least
     SERIALIZE_MAX_SHARE = 0.3: serialize_heavy: serialization share above
     STALE_MOD_SHARE = 0.1: stale_stats: rows modified since ANALYZE / rows above, and pages grew, live rows fell by this share or VACUUM ran since
@@ -209,6 +216,8 @@ khazad advise-index <explain inputs> [--also-params JSON]... [--drizzle|--prisma
   screening       with hypopg: the candidates the planner uses, by hypothetical cost; without: generated order,
                   which starts with both widest orders, then pairs, then single columns, when a table has an
                   equality, a range and an ORDER BY under a LIMIT: the default --top measures both orders
+  a write         (--write) its child tables too: a foreign key without index that a DELETE or a key UPDATE
+                  checks is in no plan and hypopg cannot screen it, so it is always measured, on top of --top
   --also-params J other params to screen and measure each candidate on too (repeatable), such as the cold value
                   of a skewed column next to the hot one of --params: a candidate wins on the params it drops
                   most, unless another set's buffers grow by more than 10 % (verify's no_regression)
@@ -224,9 +233,10 @@ khazad advise-index <explain inputs> [--also-params JSON]... [--drizzle|--prisma
                   to the table (field names, not @map columns) and the SQL of the repo's prisma migrate diff;
                   --schema then is the schema.prisma when it is not found from prisma.config.ts or prisma/
 
-khazad verify (--file q.sql | -e "SQL" | stdin) [--params JSON] [--after-file q2.sql] [--index "DDL"]... [--index-file i.sql]... [--after-setup f.sql]... [--tenant-column c]... [--runs N] [--setup f.sql]... [--analyze t]
+khazad verify (--file q.sql | -e "SQL" | stdin) [--params JSON] [--after-file q2.sql] [--index "DDL"]... [--index-file i.sql]... [--after-setup f.sql]... [--tenant-column c]... [--runs N] [--setup f.sql]... [--write] [--analyze t]
   deterministic checks of a proposed fix on hot, cold and largest tenant values, generic plan and write cost
-  proposal        the query (read only), a candidate as in compare (--after-file, --index, --index-file, --after-setup)
+  proposal        the query (--write when it changes or locks rows), a candidate as in compare (--after-file,
+                  --index, --index-file, --after-setup)
   scenarios       given (--params), then from pg_stats as investigate: hot = most_common_vals[1] (else median
                   histogram bound), cold = last most_common_vals (else histogram_bounds[1]); largest_tenant when a
                   $n compares a --tenant-column (config tenantColumns): its value with the most rows (count(*),
@@ -235,10 +245,14 @@ khazad verify (--file q.sql | -e "SQL" | stdin) [--params JSON] [--after-file q2
   checks          per scenario: same_rows (row count + md5 of the ordered rows), no_regression (candidate
                   shared hit + read grow by more than 10 % = fail), generic_plan (the candidate's generic plan
                   has another shape and reads > 1.5x its custom plan = fail); per index: write_cost (its
-                  first 100 rows in physical order deleted and reinserted, then updated in place, EXPLAIN
-                  WAL and buffers without then with the index; informs, never fails; inconclusive when the
-                  sample write errors), status pass, fail or inconclusive
-  verdict         reject on any failed check or when no scenario wins by the compare keep rule, else keep
+                  first 100 rows in physical order deleted and reinserted, then their key updated to another
+                  value, EXPLAIN WAL and buffers without then with the index; informs, never fails;
+                  inconclusive when the sample write errors), status pass, fail or inconclusive
+  a write         same_rows compares the old and new rows of every table the write, a cascade or a trigger changes
+                  (baseline run twice, then the candidate, each rolled back): a column that varies on each run of
+                  both sides is left out and named (excluded); what cannot be compared is inconclusive
+  verdict         reject on any failed check, when no scenario wins by the compare keep rule, or when a rewritten
+                  write is not proved to change the same rows, else keep
 
 khazad autopilot ...
 
@@ -339,7 +353,7 @@ khazad agents install --harness claude|codex|opencode [--dir D] [--commands-dir 
 
 khazad mcp [--allow-writes] [--project DIR]
   MCP server over stdio: khazad as tools of any MCP client (Claude Code, Codex, Cursor, VS Code...)
-  --allow-writes  let explain, investigate, compare and advise-index run a statement that writes (still rolled back);
+  --allow-writes  let explain, investigate, compare, verify and advise-index run a statement that writes (rolled back);
                   without it a write is refused and no tool input can allow one
   --project DIR   project khazad works on (default: working directory): where the config and .env are read, and the
                   only tree a tool may name a directory of; set it for a client with no project folder
@@ -390,14 +404,19 @@ Exit codes:
   0  success, no finding matches --fail-on
   1  a finding matches --fail-on
   2  usage: missing or unknown command, bad option or argument, SQL khazad cannot run
-  3  unsafe target: the guard refused the database URL, no connection opened
+  3  unsafe target: the guard refused the database URL (no connection opened), or the server looks live or managed
   4  database or runtime error (unreachable server, failed statement), even with --fail-on
 With --json, once the command is known, stdout holds one envelope, success or failure (ok false, result null),
 and messages go to stderr; an unknown command prints no envelope, only its message on stderr (exit 2).
 
 Safety: local databases only (localhost, 127.0.0.1, ::1, compose service names), never prod/staging/cloud, no override;
 URL parameters limited to port, user, password, ssl*, application_name, connect_timeout, host (a unix socket).
+The server is checked right after connecting, before any statement of yours: one in recovery, with a physical replica
+attached, or marked as Amazon RDS or Aurora, Google Cloud SQL, Azure or Neon is refused (exit 3, no override). Not
+detected: a tunnel to a self-hosted server without replica, AlloyDB, hosted Supabase.
 Everything runs in BEGIN [READ ONLY] ... ROLLBACK on one reserved connection: khazad never commits.
+A write (--write, the autopilot, --run) runs for real, several times, then is rolled back. What stays: sequence values,
+dead tuples and WAL, effects of triggers outside the transaction; its row locks make other sessions wait meanwhile.
 Except planner counters: ANALYZE (--analyze, or in a setup) and CREATE INDEX update reltuples, relpages and the
 analyze counters in place, which ROLLBACK does not undo; investigate reads the table facts before them.
 Guards against accidents, not adversarial input: effects outside the transaction (dblink_exec, COPY TO PROGRAM,

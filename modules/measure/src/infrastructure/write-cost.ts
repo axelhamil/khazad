@@ -14,7 +14,7 @@ const SAVEPOINT = "khazad_index";
 
 interface WriteTarget {
 	table: string;
-	keyColumn: string | undefined;
+	update: string | undefined;
 	rows: number;
 }
 
@@ -77,19 +77,41 @@ async function writeTarget(tx: Tx, ddl: string): Promise<WriteTarget> {
 	if (!row) throw new UsageError(`--index "${ddl}": its table is not in pg_index.`);
 
 	const table = str(row, "table_name");
+	const key = optStr(row, "key_column");
 	const [count] = await tx.rows(`SELECT count(*)::float8 AS n FROM (SELECT 1 FROM ${table} LIMIT ${SAMPLE_ROWS}) s`);
 
-	return { table, keyColumn: optStr(row, "key_column"), rows: count ? num(count, "n") : 0 };
+	return {
+		table,
+		update: key === undefined ? undefined : await otherValueUpdate(tx, table, quoteIdentifier(key)),
+		rows: count ? num(count, "n") : 0,
+	};
+}
+
+function sampleOf(table: string): string {
+	return `ctid = ANY(ARRAY(SELECT ctid FROM ${table} LIMIT ${SAMPLE_ROWS}))`;
+}
+
+async function otherValueUpdate(tx: Tx, table: string, key: string): Promise<string | undefined> {
+	const [row] = await tx.rows(
+		`SELECT quote_literal(a.value::text) AS value, quote_literal(b.value::text) AS other, pg_typeof(a.value)::text AS type
+		 FROM (SELECT ${key} AS value FROM ${table} WHERE ${key} IS NOT NULL LIMIT 1) a
+		 CROSS JOIN LATERAL (SELECT ${key} AS value FROM ${table} WHERE ${key} <> a.value LIMIT 1) b`,
+	);
+
+	if (!row) return undefined;
+
+	const [value, other] = [`${str(row, "value")}::${str(row, "type")}`, `${str(row, "other")}::${str(row, "type")}`];
+	const update = `UPDATE ${table} SET ${key} = CASE WHEN ${key} = ${value} THEN ${other} ELSE ${value} END WHERE ${sampleOf(table)}`;
+
+	return (await tx.attempt(update)) ? update : undefined;
 }
 
 async function writeSamples(tx: Tx, target: WriteTarget): Promise<WriteSamples> {
-	const sample = `ctid = ANY(ARRAY(SELECT ctid FROM ${target.table} LIMIT ${SAMPLE_ROWS}))`;
-	const insert = `WITH moved AS (DELETE FROM ${target.table} WHERE ${sample} RETURNING *) INSERT INTO ${target.table} OVERRIDING SYSTEM VALUE SELECT * FROM moved`;
-	const key = target.keyColumn === undefined ? undefined : quoteIdentifier(target.keyColumn);
+	const insert = `WITH moved AS (DELETE FROM ${target.table} WHERE ${sampleOf(target.table)} RETURNING *) INSERT INTO ${target.table} OVERRIDING SYSTEM VALUE SELECT * FROM moved`;
 
 	return {
 		insert: await writeSample(tx, insert),
-		update: key ? await writeSample(tx, `UPDATE ${target.table} SET ${key} = ${key} WHERE ${sample}`) : undefined,
+		update: target.update ? await writeSample(tx, target.update) : undefined,
 	};
 }
 

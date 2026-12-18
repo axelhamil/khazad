@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		"./checkout": "./src/checkout.ts",
 		"./container": "./src/container.ts",
 		"./helpers": "./src/helpers.ts",
 		"./hypopg-server": "./src/hypopg-server.ts",

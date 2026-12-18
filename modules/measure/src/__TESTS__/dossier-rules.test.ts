@@ -28,6 +28,7 @@ function run(mode: "custom" | "generic", buffers: number, planShape: string): Sc
 		median,
 		runs: [median],
 		findings: [],
+		unindexedChecks: [],
 		plan: {},
 		planShape,
 		textPlan: "",

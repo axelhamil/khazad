@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { type CommandResult, outputSchemas } from "@packages/contract/outputs";
 import { LEDGER_FILE, parseLedgerLine } from "@packages/contract/state";
 import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
-import { commitSql, FIXTURES } from "@packages/test/helpers";
+import { commitSql, databaseContent, FIXTURES } from "@packages/test/helpers";
 import { startPgContainer } from "@packages/test/pg-server";
 import { SQL } from "bun";
 import { autopilotCommand, investigateCommand, statementsCommand } from "./commands.ts";
@@ -104,8 +104,8 @@ async function committedXids(client: SQL, from: bigint, to: bigint): Promise<num
 	return row.n;
 }
 
-async function autopilot(args: string[]): Promise<CommandResult<"autopilot">> {
-	return outputSchemas.autopilot.parse(await runJson(autopilotCommand, ["--url", url, ...args]));
+async function autopilot(args: string[], target = url): Promise<CommandResult<"autopilot">> {
+	return outputSchemas.autopilot.parse(await runJson(autopilotCommand, ["--url", target, ...args]));
 }
 
 function ledgerVerdicts(stateDir: string): string[][] {
@@ -222,6 +222,61 @@ describe("autopilot on the drizzle-app database", () => {
 				after.sessions - before.sessions + after.resets - before.resets,
 			);
 			await observer.close();
+		},
+		TIMEOUT,
+	);
+});
+
+const APP_WRITES = ["UPDATE orders SET note = 'called' WHERE customer_id = 7", "DELETE FROM customers WHERE id = 4900"];
+
+async function databaseOfWrites(): Promise<string> {
+	const target = url.replace(`/${DATABASE}`, "/khazad_writes");
+
+	await commitSql(observerUrl(), "CREATE DATABASE khazad_writes");
+	await commitSql(target, readFileSync(join(FIXTURES, "seed-writes.sql"), "utf8"));
+	await commitSql(target, "CREATE EXTENSION pg_stat_statements");
+	await commitSql(
+		target,
+		"SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database WHERE datname = current_database()))",
+	);
+
+	for (const write of APP_WRITES) await commitSql(target, write);
+
+	return target;
+}
+
+describe("autopilot on statements that write", () => {
+	test(
+		"a slow UPDATE and a DELETE on a parent reach the report with their verdict, and no table changes",
+		async () => {
+			const target = await databaseOfWrites();
+			const before = await databaseContent(target);
+			const stateDir = mkdtempSync(join(tmpdir(), "khazad-autopilot-writes-"));
+			const common = ["--state-dir", stateDir, "--runs", "2", "--agent", "none"];
+			const listed = outputSchemas.statements.parse(await runJson(statementsCommand, ["--url", target]));
+
+			expect(listed.rows.map((row) => row.query)).toEqual(
+				expect.arrayContaining([
+					"UPDATE orders SET note = $1 WHERE customer_id = $2",
+					"DELETE FROM customers WHERE id = $1",
+				]),
+			);
+
+			const first = await autopilot(["--top", "2", ...common], target);
+
+			writeProposals(first);
+			writeVerdicts(await autopilot(["--resume", ...common], target));
+
+			const last = await autopilot(["--resume", ...common], target);
+			const report = readFileSync(last.report ?? "", "utf8");
+
+			expect(last.queries.map(({ status, verdict }) => [status, verdict])).toEqual([
+				["verified", "confirmed"],
+				["verified", "confirmed"],
+			]);
+			expect(report).toContain("UPDATE orders SET note");
+			expect(report).toContain("fk_without_index");
+			expect(await databaseContent(target)).toEqual(before);
 		},
 		TIMEOUT,
 	);

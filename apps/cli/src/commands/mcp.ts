@@ -22,7 +22,7 @@ export const mcpCommand: Command<unknown> = {
 	summary: "MCP server over stdio: khazad as tools of any MCP client (Claude Code, Codex, Cursor, VS Code...)",
 	options: { "allow-writes": { type: "boolean" }, project: { type: "string" } },
 	help: [
-		"  --allow-writes  let explain, investigate, compare and advise-index run a statement that writes (still rolled back);",
+		"  --allow-writes  let explain, investigate, compare, verify and advise-index run a statement that writes (rolled back);",
 		"                  without it a write is refused and no tool input can allow one",
 		"  --project DIR   project khazad works on (default: working directory): where the config and .env are read, and the",
 		"                  only tree a tool may name a directory of; set it for a client with no project folder",

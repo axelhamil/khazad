@@ -37,7 +37,7 @@ export function createInvestigateCommand(emittedQueries: EmittedQuerySource): Co
 	return {
 		name: COMMAND,
 		usage:
-			'investigate (--file q.sql | -e "SQL" | stdin | --drizzle snippet.ts --repo DIR [--schema m.ts]... [--run]) [--params JSON] [--runs N] [--setup f.sql]... [--analyze t] [--out FILE]',
+			'investigate (--file q.sql | -e "SQL" | stdin | --drizzle snippet.ts --repo DIR [--schema m.ts]... [--run]) [--params JSON] [--runs N] [--setup f.sql]... [--write] [--analyze t] [--out FILE]',
 		summary:
 			"one deterministic dossier: environment, query, parameters, tables, indexes, statistics, measurements, findings",
 		options: {
@@ -59,6 +59,8 @@ export function createInvestigateCommand(emittedQueries: EmittedQuerySource): Co
 			"                  most_common_vals (else histogram_bounds[1]), cast to the column type; a $n compared with no",
 			"                  column (pg_stat_statements text) takes LIMIT 10, OFFSET 0, boolean true or json '[]' (Drizzle's",
 			"                  literals, typed by the server); any other unmapped param is an error",
+			"  a write         (--write) its values too: a fresh key for an INSERT, an existing then a fresh one for an upsert or",
+			"                  a MERGE, rows no foreign key keeps for a DELETE; a scenario the server refuses is left out, named",
 			"  measurements    per scenario: custom plan (cold run apart, warm median, min/max over --runs) and the generic",
 			"                  plan when the query has parameters; buffers are the primary metric, planning apart",
 			"  --out FILE      also write the dossier (text, or JSON with --json); refused inside a git repository",

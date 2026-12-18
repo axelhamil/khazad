@@ -1,13 +1,15 @@
 import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, type CommandContext, flagOption } from "@packages/kit/command";
 import { statementFingerprint } from "@packages/kit/fingerprint";
-import { delta, int, ms, truncate } from "@packages/kit/format";
+import { bytes, delta, int, ms, truncate } from "@packages/kit/format";
 import type { Session } from "@packages/pg/connection";
 import type { MeasuredQuery } from "@packages/pg/guard";
 import type { Ui } from "@packages/tui/ui";
 import type { Measurement } from "../domain/measurement.ts";
 import type { SourceLocation } from "../domain/plan-analysis.ts";
+import type { RowChanges } from "../domain/row-changes.ts";
 import { buffersOf, type Verdict } from "../domain/verdict.ts";
+import { changedRows } from "../domain/write-effects.ts";
 import type { MeasureInput } from "../infrastructure/measure.ts";
 import { type CandidateChange, compareCandidate, type HypotheticalResult } from "../services/comparison.ts";
 import {
@@ -44,6 +46,7 @@ export const compareCommand: Command<Session> = {
 		"  --index-file i.sql   repeatable: candidate index read from a file, as --index",
 		"  --after-setup f.sql  repeatable: extra setup for the candidate only (statistics, SET LOCAL work_mem...)",
 		"  --check-results      also compare the rows (md5 of an ordered aggregate), not only the row count",
+		"  --write              a rewrite must change the same rows to the same content, in every table reached (as in verify)",
 		"  verdict (buffers decide, they are reproducible): keep when results match, the plan uses the index",
 		"           (when given) and shared hit + read drop >= 10 %; keep (time only) when buffers do not grow and",
 		"           the slowest warm run after beats the fastest warm run before by >= 30 %; else reject (noise)",
@@ -76,13 +79,14 @@ export async function runComparison(
 	);
 	const before = located(compared.before, query.text, location);
 	const afterMeasurement = located(compared.after, candidate.query.text, candidate.location);
-	const { verdict, hypothetical } = compared;
+	const { verdict, hypothetical, proof } = compared;
 	const full = flagOption(context.values, "full");
 
 	return {
 		text: comparisonText(context.ui, { query, after: candidate.query, params }, before, afterMeasurement, {
 			verdict,
 			hypothetical,
+			rowChanges: proof?.changes,
 		}),
 		json: {
 			query: query.text,
@@ -91,12 +95,17 @@ export async function runComparison(
 			hypothetical,
 			before: measurementJson(before, full),
 			after: measurementJson(afterMeasurement, full),
+			rowChanges: proof && rowChangesJson(proof.changes),
 			verdict,
 		} satisfies CommandResult<"compare">,
 		findings: afterMeasurement.findings,
 		statements: [statementFingerprint(query.text)],
 		verdicts: [verdict.decision],
 	};
+}
+
+function rowChangesJson({ status, reason, excluded, numbers }: RowChanges) {
+	return { status, reason, excluded, numbers };
 }
 
 function candidateInput(baseline: MeasureInput, candidate: CandidateChange, cwd: string): MeasureInput {
@@ -118,6 +127,7 @@ interface ComparedQueries {
 interface ComparisonOutcome {
 	verdict: Verdict;
 	hypothetical: HypotheticalResult | undefined;
+	rowChanges: RowChanges | undefined;
 }
 
 function comparisonText(
@@ -125,7 +135,7 @@ function comparisonText(
 	{ query, after, params }: ComparedQueries,
 	before: Measurement,
 	candidate: Measurement,
-	{ verdict, hypothetical }: ComparisonOutcome,
+	{ verdict, hypothetical, rowChanges }: ComparisonOutcome,
 ): string {
 	const rewrite = after === query ? [] : [ui.field("candidate query", truncate(after.text, 300))];
 	const parts = [
@@ -136,6 +146,8 @@ function comparisonText(
 		),
 		ui.section("Verdict", ui.box(`${ui.verdict(verdict.decision, verdict.reason)}\n${ui.field("rule", verdict.rule)}`)),
 	];
+
+	if (rowChanges) parts.push(ui.section("Changed rows", `${rowChanges.status}: ${rowChanges.reason}`));
 
 	if (hypothetical) parts.push(ui.section("Hypothetical pass (hypopg)", hypotheticalText(hypothetical)));
 
@@ -180,6 +192,23 @@ const COMPARED_METRICS: ComparedMetric[] = [
 	},
 ];
 
+const WRITE_METRICS: ComparedMetric[] = [
+	{
+		label: "rows changed",
+		value: ({ changes = [] }) => changes.reduce((total, change) => total + changedRows(change), 0),
+		format: int,
+		change: (before, after) => (before === after ? "same" : "DIFFERENT"),
+	},
+	{
+		label: "updates that stay HOT",
+		value: ({ changes = [] }) => changes.reduce((total, { hotUpdated }) => total + hotUpdated, 0),
+		format: int,
+		change: delta,
+	},
+	{ label: "trigger buffers", value: ({ median }) => median.triggerBuffers ?? 0, format: int, change: delta },
+	{ label: "WAL", value: ({ median }) => median.walBytes ?? 0, format: bytes, change: delta },
+];
+
 function metricChange({ value, format, change }: ComparedMetric, baseline: Measurement, candidate: Measurement) {
 	const before = value(baseline);
 	const after = value(candidate);
@@ -195,7 +224,9 @@ function bufferBars(before: Measurement, candidate: Measurement, ui: Ui): string
 }
 
 function deltaRows(before: Measurement, candidate: Measurement, ui: Ui): string[][] {
-	return COMPARED_METRICS.map((metric) => {
+	const metrics = before.changes || candidate.changes ? [...COMPARED_METRICS, ...WRITE_METRICS] : COMPARED_METRICS;
+
+	return metrics.map((metric) => {
 		const { beforeText, afterText, change } = metricChange(metric, before, candidate);
 
 		return [metric.label, beforeText, afterText, ui.change(change)];

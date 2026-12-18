@@ -8,7 +8,7 @@ Each delete or update of a referenced row checks the referencing table for rows 
 
 ## Reading it in the plan
 
-Not a plan node: a schema finding on the constraint. It lists the referencing columns and the referenced table. At runtime it shows as `trigger_time` on a delete.
+Not a plan node. `audit` reports it from the schema, on the constraint, with the referencing columns and the referenced table. On a measured write (`--write`) it names the constraint whose check scanned the child table, with its `calls` and `pages`: those blocks are in `triggerBuffers`, outside every node. `advise-index --write` measures the index.
 
 ## Fix with Drizzle
 
@@ -26,7 +26,7 @@ Without `--repo` the finding names the columns only.
 
 ## Threshold
 
-Fires when no valid, non-partial index has the foreign key columns as its leading key columns, in any order. Whether the parent is ever deleted from or the child joined is not known: check before adding the index.
+On a measured write, fires when the check ran and the child table holds at least 100 pages (`FK_CHECK_MIN_PAGES`). In `audit`, fires when no valid, non-partial index has the foreign key columns as its leading key columns, in any order. Whether the parent is ever deleted from or the child joined is not known: check before adding the index.
 
 ## Sources
 

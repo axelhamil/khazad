@@ -20,7 +20,10 @@ export class UsageError extends KhazadError {
 	override readonly kind = "usage";
 }
 
-/** The guard refused the database (not local, or named like prod, staging or a cloud): exit 3, no connection opened. */
+/**
+ * The guard refused the database: exit 3. Its URL is not local or is named like prod, staging or a cloud (no
+ * connection opened), or the server it leads to shows it is live or managed (nothing of the user ran on it).
+ */
 export class UnsafeTargetError extends KhazadError {
 	override readonly name = "UnsafeTargetError";
 	override readonly kind = "unsafe_target";

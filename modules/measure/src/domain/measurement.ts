@@ -1,5 +1,7 @@
 import type { JsonObject } from "@packages/kit/values";
+import type { ForeignKeyCheck } from "./foreign-key-checks.ts";
 import type { Finding } from "./plan-analysis.ts";
+import type { TableChanges } from "./write-effects.ts";
 
 export type PlanMode = "custom" | "generic";
 
@@ -15,11 +17,15 @@ export interface RunMetrics {
 	jitMs: number | undefined;
 	serializeMs: number | undefined;
 	serializeKb: number | undefined;
+	triggerBuffers?: number;
+	walRecords?: number;
+	walBytes?: number;
+	walFpi?: number;
 	rows: number;
 }
 
-export function runBuffers(values: Pick<RunMetrics, "sharedHit" | "sharedRead">): number {
-	return values.sharedHit + values.sharedRead;
+export function runBuffers(values: Pick<RunMetrics, "sharedHit" | "sharedRead" | "triggerBuffers">): number {
+	return values.sharedHit + values.sharedRead + (values.triggerBuffers ?? 0);
 }
 
 export function warmRuns<T>(runs: T[]): T[] {
@@ -48,6 +54,8 @@ export interface Measurement {
 	textPlan: string;
 	hiddenPlanLines: number;
 	rowCount: number;
+	changes?: TableChanges[];
+	unindexedChecks: ForeignKeyCheck[];
 	resultHash: string | undefined;
 	genericShape: string | undefined;
 	indexes: CreatedIndex[];

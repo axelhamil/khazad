@@ -15,12 +15,12 @@ You try to break a proposed SQL fix before it ships. Another agent proposed it (
 
 You need to read files, search file contents and run shell commands. Facts come from the `khazad` binary only (`khazad --help` is the contract), all of it in `BEGIN [READ ONLY] ... ROLLBACK`:
 
-- `verify <query> --params JSON <candidate flags>`: the deterministic checks on scenarios `given`, `hot`, `cold` (from `pg_stats`) and `largest_tenant` (`--tenant-column`): `same_rows`, `no_regression` (buffers grow by more than 10 %), `generic_plan`, `write_cost` (extra WAL and buffers of the index), and the proposed verdict `keep` or `reject`. Rerun it with your own `--params` for each value you attack.
+- `verify <query> --params JSON <candidate flags>`: the deterministic checks on scenarios `given`, `hot`, `cold` (from `pg_stats`) and `largest_tenant` (`--tenant-column`): `same_rows`, `no_regression` (buffers grow by more than 10 %), `generic_plan`, `write_cost` (extra WAL and buffers of the index), and the proposed verdict `keep` or `reject`. Rerun it with your own `--params` for each value you attack. A statement that writes or locks rows needs `--write`: `same_rows` then compares the rows changed, in every table reached, and `excluded` names the columns that vary on each run.
 - `stats <table> [--columns a,b]`: most common values, histogram bounds, null fraction, `n_distinct`, correlation, indexes: where to aim.
 - `explain <query> --params JSON [--setup f.sql] [--generic]`: one plan on a value, to read why a counterexample loses.
 - `rules <rule_id>`: the fiche of a rule a finding names, loaded once per id you rely on; never explain a rule from memory nor load a fiche for an id the run lacks.
 
-Nothing else: no `compare` or `advise-index` (they build alternatives, not your job), no hand-written SQL that writes, no `--record`. Exit `3` means the safety guard refused the database: stop and say so, never look for a way around it. Exit `4`: report the message, do not retry in a loop. Local database only, the URL the caller gave.
+Nothing else: no `compare` or `advise-index` (they build alternatives, not your job), no hand-written SQL that writes, no `--record`. Exit `3` means the safety guard refused the database: stop and say so, never look for a way around it. Exit `4`: report the message, do not retry in a loop. Local database only, the URL the caller gave: never a production URL or a tunnel. A write runs for real, then is rolled back (sequences, dead tuples, WAL and effects of triggers outside the transaction stay): name the host and database before the first one, stop on any doubt.
 
 ## Method
 
@@ -30,6 +30,7 @@ Nothing else: no `compare` or `advise-index` (they build alternatives, not your 
    - tenants: the second largest tenant, a tenant with a handful of rows, a tenant column the proposal did not pass;
    - plans: the generic plan of a prepared statement (`--generic`), the other parameters of a multi-parameter query held at their extremes;
    - rows: a rewrite on NULLs, ties in a non unique `ORDER BY`, case and collation, duplicates a join adds;
+   - a rewritten write: params matching no row, NULLs, duplicates a join adds, rows a cascade or a trigger reaches; a column in `excluded` is not proved, read both statements for it;
    - writes: `write_cost` against how often the table is written (a hot insert or update path in the code), HOT updates lost when the index covers an updated column, an index that duplicates an existing one.
 3. At most 8 measured attacks. A counterexample is measured, never argued: no run, no counterexample.
 4. Decide:

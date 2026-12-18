@@ -13,7 +13,7 @@ const WRITE = "UPDATE orders SET total = 0 WHERE user_id = $1";
 
 const READ_TOOLS = ["audit", "explain", "investigate", "migrations-lint", "probe", "rules", "security", "statements"];
 const BUILD_TOOLS = ["advise-index", "compare", "verify"];
-const DML_TOOLS = ["advise-index", "compare", "explain", "investigate"];
+const DML_TOOLS = ["advise-index", "compare", "explain", "investigate", "verify"];
 
 let project = "";
 
@@ -198,11 +198,23 @@ describe("a directory input stays in the project of the server", () => {
 describe("writes", () => {
 	test.each(DML_TOOLS)("%s refuses a write by default and says who can allow it, nothing runs", async (name) => {
 		const { call, requests } = await connect();
-		const { isError, texts } = await call(name, { sql: WRITE, ...(name === "compare" && { indexes: ["x"] }) });
+		const { isError, texts } = await call(name, {
+			sql: WRITE,
+			...(["compare", "verify"].includes(name) && { indexes: ["x"] }),
+		});
 
 		expect(isError).toBe(true);
 		expect(texts.join()).toContain("--allow-writes");
 		expect(texts.join()).toContain("ask the user");
+		expect(requests).toEqual([]);
+	});
+
+	test("a query that locks rows is refused like a write", async () => {
+		const { call, requests } = await connect();
+		const { isError, texts } = await call("explain", { sql: `${READ} FOR UPDATE` });
+
+		expect(isError).toBe(true);
+		expect(texts.join()).toContain("--allow-writes");
 		expect(requests).toEqual([]);
 	});
 
@@ -224,15 +236,6 @@ describe("writes", () => {
 			["explain", "--params=[1]", "--write"],
 			["explain", "--params=[1]"],
 		]);
-	});
-
-	test.each([false, true])("verify proves reads only, whatever the mode (writes allowed: %p)", async (allowWrites) => {
-		const { call, requests } = await connect({ allowWrites });
-		const { isError, texts } = await call("verify", { sql: WRITE, indexes: ["CREATE INDEX ON orders (user_id)"] });
-
-		expect(isError).toBe(true);
-		expect(texts.join()).toContain("compare");
-		expect(requests).toEqual([]);
 	});
 });
 

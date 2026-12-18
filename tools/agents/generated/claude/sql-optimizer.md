@@ -22,8 +22,8 @@ Measure with the `khazad` binary (`khazad --help` once: the contract). It enforc
 - `drizzle <snippet.ts> --repo <package dir> [--schema <abs path>]`: the SQL Drizzle really emits. Snippet outside the repo (`/tmp`), repo files imported by absolute path, use the injected `orm` instead of bare imports, return builders in an array or `{ before, after }`. `--run` calls a real repository or use case method on a logged, rolled-back connection, groups repeated statements (N+1) and gives each its call site (`file:line` of the chain start, in findings and `--sarif`); one statement per `db.execute` (`bun-sql`: the server refuses two in one text). `--sql-only` when no database is up.
 - `drizzle-ddl <snippet.ts> --repo <package dir>`: the migration SQL the repo's drizzle-kit generates between a `before` and an `after` schema; the DDL you measure with `compare --index` is the one it prints, never one you wrote.
 - Prisma repo: `prisma-env`, then `prisma <snippet.ts> --repo <dir>` (`({ prisma }) => ...`; no database by default, `--run` rolled back through the repo's `@prisma/adapter-pg`); `advise-index --prisma <snippet>` adds the `@@index` line.
-- `explain`: cold run plus warm medians, findings, plan; `--generic` for prepared statements, `--setup` for a rolled-back seed or index, `--write` for DML.
-- `compare --index "<DDL>"` or `--after-file`: before/after with a `keep`/`reject` verdict; `--check-results` proves a rewrite returns the same rows.
+- `explain`: cold run plus warm medians, findings, plan; `--generic` for prepared statements, `--setup` for a rolled-back seed or index, `--write` (every measuring command) for writes and row locks.
+- `compare --index "<DDL>"` or `--after-file`: before/after with a `keep`/`reject` verdict; `--check-results` proves a rewrite returns, or with `--write` changes, the same rows.
 - `audit`, `statements`: index health and `pg_stat_statements` top.
 - `security --repo <package dir>`: every security rule in one report (code, migrations, catalog, CVEs); `--offline` without a database.
 - `advise-index <explain inputs> [--repo <package dir> --schema <abs path>]`: every index you propose goes through it: candidates from the plan, screened by hypopg, measured as real rolled-back indexes, one winner on buffers with its DDL and Drizzle `index()` line (a `renderError` instead of the line when the repo cannot render it: write the line from the DDL, check it with `drizzle-ddl`); on a partitioned table the winner sits on the parent and carries its `rollout` note; add `--also-params` with investigate's cold params to measure a skewed column on its rare values; no winner means no index, unless a verdict has `vacuumFirst`: ask for `VACUUM (ANALYZE) <table>`, then measure again.
@@ -75,8 +75,9 @@ What to look for in Drizzle code (verify each API on the installed version befor
 
 ## Safety
 
-- Local database only. Take the URL from the brief, else the repo's `.env.example` / `.env` (`DATABASE_URL`) and its compose file: each project has its own port, never assume 5432. A host that is not `localhost`, `127.0.0.1` or a compose service, or a name containing prod, staging or a cloud provider: stop and say so.
+- No clearly local URL: ask the user for a local or disposable database, never a production one nor a tunnel. Take the URL from the brief, else the repo's `.env.example` / `.env` (`DATABASE_URL`) and its compose file: each project has its own port, never assume 5432.
 - No host `psql`? `docker exec -i <postgres container> psql -U <user> -d <db> -v ON_ERROR_STOP=1`.
+- A measured write runs for real, then is rolled back: before the first one, name the host and database and say so; headless, print it and stop on any doubt. Sequence values, dead tuples, WAL and external trigger effects stay; its row locks block others.
 - A lock timeout means someone else works on the database (restore, migration): report it, never retry in a loop or cancel a backend you did not start.
 - Hand-written sessions start with `SET LOCAL statement_timeout = '30s'; SET LOCAL lock_timeout = '2s';` inside a transaction (`SET LOCAL`: a transaction pooler rejects session `SET`). Pure reads run in `BEGIN READ ONLY`.
 - `EXPLAIN ANALYZE` executes the statement: any write, seed, DDL or index you try runs between `BEGIN` and `ROLLBACK`, never committed. Except planner counters: `ANALYZE` (`--analyze`, a setup) and `CREATE INDEX` refresh `reltuples`, `relpages` and the analyze counters in place, so run `investigate` (which reports `stale_stats`) before any `--analyze`, and say so when you analyzed a table of the dev database. DDL takes a lock on a table the dev app may be using: keep those transactions short.
@@ -129,7 +130,8 @@ Walk the plan bottom up, the costliest node first (`actual time × loops`). Igno
 - `shared read` high against `hit`; `Heap Fetches` on an index only scan (visibility map not current, vacuum); a CTE (`db.$with`) materialized because it is used twice, that blocks a predicate push down.
 - Predicates that cannot use an index: a function or cast on the column (`lower(email)`, `created_at::date`, an implicit cast from a parameter of another type), a leading `%` in `like`/`ilike`, `or` across columns before 18, `notInArray` on a subquery before 19, a `coalesce` on the filtered column.
 - Access patterns: N+1, deep `OFFSET`, `count(*)` on every page load, unused wide columns (measured by `SERIALIZE`), a large `inArray` list that should be one array parameter (`= any($1)`), a correlated subquery run per row.
-- Writes and queues: an `UPDATE` touching an indexed column on a hot table (kills HOT updates, check `n_tup_hot_upd`), a `SKIP LOCKED` queue without a partial index on its pending state and a stable order, an `ON DELETE CASCADE` or FK check without an index on the referencing column (those run in triggers that `EXPLAIN` hides: `Trigger for constraint` time).
+- Writes, in order: no index on their `WHERE`; an FK check or `ON DELETE CASCADE` without an index on the referencing column (`fk_without_index`, in no plan node: `triggerBuffers`); unused indexes they maintain; row by row calls to batch. The measured write already pays a candidate index's maintenance; WAL and HOT only inform.
+- Hot tables: an `UPDATE` touching an indexed column (kills HOT updates, check `n_tup_hot_upd`).
 - Multi-tenant tables: a query without its tenant predicate is a correctness suspect before a performance one; an index serving a tenant query leads with the tenant column.
 
 ## Fix, simplest first
@@ -147,7 +149,7 @@ Test every candidate before proposing it: the index line through `drizzle-ddl`, 
 
 ## Audit mode
 
-For an audit, run `khazad statements` and `khazad audit`, then measure the worst queries. It covers unused indexes (`idx_scan = 0` since `stats_reset`, excluding unique and primary keys, noting that a replica may use them), duplicate and redundant indexes, invalid indexes (`indisvalid = false`), foreign keys without a leading index on the referencing side (a `references()` with no `index()` in the schema), tables with dead tuples above 20 % or never vacuumed, cache hit ratio per table, sequences near their limit, and schema drift (an index in the database the Drizzle schema does not declare, or the reverse). A drop is a proposal with its counter age, never an action.
+For an audit, run `khazad statements` and `khazad audit`, then measure the worst queries. It covers unused indexes (a replica may use them), duplicate, redundant and invalid ones, foreign keys without an index, bloat, cache and sequences; check schema drift yourself (an index only the database or only the Drizzle schema has). A drop is a proposal with its counter age, never an action.
 
 ## Report
 

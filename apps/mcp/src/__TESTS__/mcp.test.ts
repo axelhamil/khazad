@@ -3,14 +3,23 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { parseEnvelope } from "@packages/contract/envelope";
-import { at, commitSql, containerUrl, FIXTURES, startContainers, stopContainers } from "@packages/test/helpers";
-import { SQL } from "bun";
+import {
+	at,
+	commitSql,
+	containerUrl,
+	databaseContent,
+	FIXTURES,
+	listAt,
+	startContainers,
+	stopContainers,
+} from "@packages/test/helpers";
 
 const TIMEOUT = 120_000;
 const CLI = join(import.meta.dir, "..", "..", "..", "cli", "src", "main.ts");
 const QUERY = "SELECT id FROM events WHERE tenant_id = 7 ORDER BY created_at DESC LIMIT 5";
 const INDEX = "CREATE INDEX ON events (tenant_id, created_at DESC)";
-const WRITE = "DELETE FROM events";
+const WRITE = "DELETE FROM events WHERE tenant_id = 7";
+const WRITE_INDEX = "CREATE INDEX ON events (tenant_id)";
 let url = "";
 
 async function connect(databaseUrl: string, ...options: string[]): Promise<Client> {
@@ -36,18 +45,6 @@ async function call(client: Client, name: string, args: Record<string, unknown>)
 	if (typeof text !== "string") throw new Error(`tool ${name} returned no text`);
 
 	return { isError: result.isError === true, envelope: parseEnvelope(JSON.parse(text)) };
-}
-
-async function countEvents(): Promise<number> {
-	const client = new SQL({ url, max: 1 });
-
-	try {
-		const rows = await client`SELECT count(*)::int AS n FROM events`;
-
-		return Number(at(rows, 0, "n"));
-	} finally {
-		await client.close();
-	}
 }
 
 beforeAll(async () => {
@@ -131,18 +128,49 @@ describe("khazad mcp over stdio", () => {
 	test(
 		"a write runs only with --allow-writes, and the database is unchanged either way",
 		async () => {
-			const before = await countEvents();
+			const before = await databaseContent(url);
 			const readOnly = await connect(url);
 			const writable = await connect(url, "--allow-writes");
-			const refused = await call(readOnly, "explain", { sql: WRITE });
+			const fix = { sql: WRITE, indexes: [WRITE_INDEX], runs: 2 };
+			const refused = [await call(readOnly, "explain", { sql: WRITE }), await call(readOnly, "verify", fix)];
 			const measured = await call(writable, "explain", { sql: WRITE, runs: 2 });
+			const verified = await call(writable, "verify", fix);
+			const wrong = await call(writable, "verify", { sql: WRITE, candidateSql: WRITE.replace("7", "8"), runs: 2 });
 
 			await Promise.all([readOnly.close(), writable.close()]);
 
-			expect(refused.isError).toBe(true);
-			expect(refused.envelope.error?.message).toContain("read only");
-			expect(measured.envelope.ok).toBe(true);
-			expect(await countEvents()).toBe(before);
+			expect(refused.map(({ isError }) => isError)).toEqual([true, true]);
+			expect(refused.every(({ envelope }) => envelope.error?.message.includes("read only"))).toBe(true);
+			expect(Number(at(measured.envelope.result, "custom", "changes", 0, "deleted"))).toBeGreaterThan(0);
+			expect(at(verified.envelope.result, "verdict", "decision")).toBe("keep");
+			expect(listAt(verified.envelope.result, "checks").map((check) => at(check, "check"))).toContain("same_rows");
+			expect(at(wrong.envelope.result, "verdict", "decision")).toBe("reject");
+			expect(at(wrong.envelope.result, "verdict", "reason")).toContain("same_rows");
+			expect(await databaseContent(url)).toEqual(before);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a managed server behind a local URL is refused by every tool that connects, writes allowed or not",
+		async () => {
+			const managed = new URL(url);
+
+			managed.pathname = "/managed";
+			await commitSql(url, "CREATE DATABASE managed");
+			await commitSql(managed.href, "ALTER DATABASE managed SET neon.project_id = 'quiet-river-123'");
+
+			const client = await connect(managed.href, "--allow-writes");
+			const runs = [
+				await call(client, "probe", {}),
+				await call(client, "explain", { sql: "SELECT 1" }),
+				await call(client, "verify", { sql: WRITE, indexes: [WRITE_INDEX] }),
+			];
+
+			await client.close();
+
+			expect(runs.map(({ envelope }) => envelope.error?.code)).toEqual(Array(3).fill("unsafe_target"));
+			expect(runs.every(({ envelope }) => envelope.error?.message.includes("Neon"))).toBe(true);
 		},
 		TIMEOUT,
 	);

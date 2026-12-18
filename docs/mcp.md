@@ -8,7 +8,7 @@ It works on a local database only, rolls every run back and refuses statements t
 
 The server finds the database like every khazad command, in the project it runs in: `database.url` of `khazad.config.ts`, then the `DATABASE_URL` variable, then `.env`. If one of them already names your local database, there is nothing to pass.
 
-Otherwise set `DATABASE_URL` in the client, as in the examples below. The agent never chooses the database: no tool input names one. A host that is not local is refused before connecting, and the agent is told to ask you for a local one.
+Otherwise set `DATABASE_URL` in the client, as in the examples below. The agent never chooses the database: no tool input names one. A host that is not local is refused before connecting, and a managed server or a replica behind a local address before anything runs. The agent is told to ask you for a local one.
 
 The project is the folder the client starts the server in. A client with no project folder, such as Claude Desktop, needs `--project /path/to/project`.
 
@@ -120,7 +120,7 @@ A desktop app does not read your shell profile, hence the absolute path: `which 
 | `explain` | One query measured: cold run, warm medians, buffers, plan |
 | `advise-index` | The best index for a query, built for real and rolled back |
 | `compare` | Your own index or rewrite, before and after, with a keep or reject verdict |
-| `verify` | The last check of a fix: same rows, no regression on other parameters, write cost |
+| `verify` | The last check of a fix: same rows read or changed, no regression on other parameters, write cost |
 | `audit` | Unused, duplicate and invalid indexes, missing foreign key indexes, bloat |
 | `security` | Every security rule: Drizzle code, migrations, catalog, CVEs |
 | `migrations-lint` | The lock and rewrite of each migration, and the safer SQL |
@@ -130,13 +130,13 @@ Each tool runs the CLI command of the same name and returns its `--json` result,
 
 ## Writes
 
-A statement that writes is refused by default, and no tool input can allow it. To measure an `INSERT`, `UPDATE` or `DELETE`, add `--allow-writes` to the command that starts the server:
+A statement that writes or locks rows is refused by default, and no tool input can allow it. To measure an `INSERT`, `UPDATE`, `DELETE`, `MERGE` or `SELECT ... FOR UPDATE`, add `--allow-writes` to the command that starts the server:
 
 ```sh
 claude mcp add khazad -- bunx khazad mcp --allow-writes
 ```
 
-`explain`, `investigate`, `compare` and `advise-index` then run the statement for real and roll it back. `verify` proves fixes of read queries only. The tools are marked destructive in that mode, so a client that asks before such calls will ask.
+`explain`, `investigate`, `compare`, `verify` and `advise-index` then run the statement for real and roll it back. `verify` keeps a rewritten write only when it changes the same rows to the same content. The tools are marked destructive in that mode, so a client that asks before such calls will ask.
 
 ## What the server does not do
 

@@ -13,6 +13,7 @@ import { type MeasureInput, measure, type SetupScript, withPreparedCatalog } fro
 import { givenScenario, type VerifyScenario, verifyScenarios } from "../infrastructure/param-mapping.ts";
 import { measureWriteCosts } from "../infrastructure/write-cost.ts";
 import { measureCandidate } from "./comparison.ts";
+import { type RefusedScenario, runnableScenarios } from "./derived-scenarios.ts";
 import type { MeasureSettings } from "./query-input.ts";
 
 export interface Proposal {
@@ -33,7 +34,8 @@ export async function verifyProposal(
 	settings: MeasureSettings,
 	proposal: Proposal,
 ): Promise<Verification> {
-	const scenarios = await withPreparedCatalog(session, settings, (tx) => scenariosOf(tx, proposal));
+	const derived = await withPreparedCatalog(session, settings, (tx) => scenariosOf(tx, proposal));
+	const { scenarios, refused } = await runnableScenarios(session, settings, proposal.query, derived);
 	const comparisons: ScenarioComparison[] = [];
 
 	for (const [index, scenario] of scenarios.entries()) {
@@ -49,9 +51,19 @@ export async function verifyProposal(
 		[...settings.setups, ...proposal.candidate.setups],
 		proposal.candidate.indexes,
 	);
-	const checks = [...comparisons.flatMap(scenarioChecks), ...writeCostChecks(writeCosts)];
+	const checks = [...comparisons.flatMap(scenarioChecks), ...refused.map(refusedCheck), ...writeCostChecks(writeCosts)];
 
 	return { scenarios, checks, verdict: verifyVerdict(checks, comparisons) };
+}
+
+function refusedCheck({ name, reason }: RefusedScenario): VerifyCheck {
+	return {
+		check: "same_rows",
+		scenario: name,
+		status: "inconclusive",
+		reason: `not run: the write fails on the values derived for this scenario (${reason})`,
+		numbers: {},
+	};
 }
 
 async function scenariosOf(tx: Tx, { query, params, tenantColumns }: Proposal): Promise<VerifyScenario[]> {

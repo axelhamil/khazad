@@ -89,6 +89,17 @@ export const REDUNDANT_SQL = redundantSql("");
 /** `REDUNDANT_SQL` restricted to the tables whose oids `$1` lists (an `oid[]` literal such as `{16384,16390}`). */
 export const REDUNDANT_FOR_TABLES_SQL = redundantSql("AND i.indrelid = ANY($1::oid[])");
 
+/**
+ * Condition on a `pg_constraint` row `k`: a foreign key whose referencing columns lead no valid, non-partial
+ * index, in any order. A delete or key update of the referenced table then scans the whole referencing one.
+ */
+export const FK_WITHOUT_INDEX = `k.contype = 'f'
+	  AND NOT EXISTS (
+	    SELECT 1 FROM pg_index i
+	    WHERE i.indrelid = k.conrelid AND i.indpred IS NULL AND i.indisvalid
+	      AND (string_to_array(i.indkey::text, ' ')::int2[])[1:cardinality(k.conkey)] @> k.conkey
+	      AND (string_to_array(i.indkey::text, ' ')::int2[])[1:cardinality(k.conkey)] <@ k.conkey)`;
+
 /** Values and sources of planner settings, in the given order. */
 export async function readSettings(tx: Tx, settings: string[] = KEY_SETTINGS): Promise<JsonObject[]> {
 	const names = settings.map((name) => `'${name}'`).join(", ");

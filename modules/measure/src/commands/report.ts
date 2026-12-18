@@ -1,10 +1,11 @@
 import { SARIF_LEVEL } from "@packages/contract/sarif";
-import { bytes, int, ms, truncate } from "@packages/kit/format";
+import { bytes, int, ms, pct, truncate } from "@packages/kit/format";
 import type { MeasuredQuery } from "@packages/pg/guard";
 import type { FindingItem, Ui } from "@packages/tui/ui";
 import type { Measurement, RunMetrics } from "../domain/measurement.ts";
 import type { Finding } from "../domain/plan-analysis.ts";
 import { buffersOf } from "../domain/verdict.ts";
+import type { TableChanges } from "../domain/write-effects.ts";
 
 interface MetricRow {
 	label: string;
@@ -27,13 +28,22 @@ const METRIC_ROWS: MetricRow[] = [
 	},
 	{ label: "rows", value: (m) => int(m.rows) },
 ];
+const WRITE_ROWS: MetricRow[] = [
+	{ label: "trigger buffers", value: (m) => int(m.triggerBuffers) },
+	{ label: "WAL", value: (m) => `${int(m.walRecords)} records / ${bytes(m.walBytes ?? 0)}` },
+	{ label: "WAL page images", value: (m) => int(m.walFpi) },
+];
 
 function metricsTable(measurement: Measurement, ui: Ui): string {
 	const warmRuns = measurement.runs.length > 1 ? `median runs 2..${measurement.runs.length}` : "run 1";
 
 	return ui.table(
 		["metric", "cold (run 1)", warmRuns],
-		METRIC_ROWS.map((row) => [row.label, row.value(measurement.cold), row.value(measurement.median)]),
+		[...METRIC_ROWS, ...(measurement.changes ? WRITE_ROWS : [])].map((row) => [
+			row.label,
+			row.value(measurement.cold),
+			row.value(measurement.median),
+		]),
 	);
 }
 
@@ -96,6 +106,8 @@ export function measurementText(measurement: Measurement, title: string, ui: Ui)
 		ui.section(`Findings (${measurement.findings.length})`, findingsText(measurement.findings, ui)),
 	];
 
+	if (measurement.changes) parts.push(ui.section("Rows changed by one run", changesTable(measurement.changes, ui)));
+
 	if (measurement.indexes.length > 0) parts.push(ui.section("Candidate indexes", indexesText(measurement, ui)));
 
 	if (measurement.resultHash) parts.push(ui.section("Result check", measurement.resultHash));
@@ -107,6 +119,21 @@ export function measurementText(measurement: Measurement, title: string, ui: Ui)
 	if (measurement.genericShape) parts.push(ui.section("EXPLAIN (GENERIC_PLAN) shape", measurement.genericShape));
 
 	return parts.join("\n");
+}
+
+function changesTable(changes: TableChanges[], ui: Ui): string {
+	if (changes.length === 0) return "none";
+
+	return ui.table(
+		["table", "inserted", "updated", "HOT", "deleted"],
+		changes.map(({ table, inserted, updated, deleted, hotUpdated }) => [
+			table,
+			int(inserted),
+			int(updated),
+			updated === 0 ? "-" : pct(hotUpdated / updated),
+			int(deleted),
+		]),
+	);
 }
 
 function indexesText(measurement: Measurement, ui: Ui): string {
@@ -122,7 +149,7 @@ function indexesText(measurement: Measurement, ui: Ui): string {
 }
 
 export function measurementJson(measurement: Measurement, full: boolean) {
-	const { plan, ...rest } = measurement;
+	const { plan, unindexedChecks, ...rest } = measurement;
 
-	return full ? measurement : rest;
+	return full ? { ...rest, plan } : rest;
 }

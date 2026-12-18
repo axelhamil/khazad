@@ -175,6 +175,38 @@ KEEP: buffers -99.7 %, time -99.8 %
 
 `verify` runs the same check on hot, cold and largest tenant parameters; `investigate` builds one deterministic dossier on a query before you change anything.
 
+## Writes
+
+**Problem.** `DELETE FROM users WHERE id = 200001` goes through the primary key: its plan reads 6 buffers. Nothing in it says why it takes 5 ms.
+
+**khazad.** `--write` runs the statement for real, rolls it back, and counts what the plan leaves out: the blocks read by foreign key checks and triggers.
+
+```text
+$ khazad explain --write --file fixtures/eval/defects/write-delete-parent.sql \
+    --setup fixtures/eval/defects/write-parent.setup.sql
+trigger buffers  1,679
+- fk_without_index: orders_user_id_fkey at ... calls=1 scanned_pages=1667
+  each changed row of users scans public.orders, which has no index on (user_id) ...
+```
+
+**Fix.** `advise-index --write` finds the index the child table lacks and measures it. The measured write already pays to maintain the new index:
+
+```text
+CREATE INDEX "khazad_adv_orders_user_id" ON "public"."orders" ("user_id")
+KEEP: buffers -98.8 %, time -98.8 %
+```
+
+A rewritten write is kept only when it changes the same rows to the same content, in every table a cascade or a trigger reaches. This one updates 2 rows like the original, but not the same 2:
+
+```text
+$ khazad verify --write --file fixtures/eval/defects/write-update-slow.sql \
+    --after-file fixtures/eval/defects/write-update-other-rows.sql
+same_rows given: the candidate changes other rows, or to other content, in public.users
+REJECT: failed: same_rows (given)
+```
+
+`INSERT`, `UPDATE`, `DELETE`, `MERGE`, `ON CONFLICT`, a CTE that writes and `FOR UPDATE` work on every measuring command, on Drizzle and Prisma `--run` and in the autopilot. Read [Safety](#safety) first: a measured write leaves a few things behind.
+
 ## ORM code
 
 **Problem.** This repository method reads well, and runs one query per user:
@@ -376,7 +408,7 @@ Without them, the [MCP server](#any-mcp-client) gives the same measures to any c
 
 **khazad.** `khazad autopilot` runs a fixed pipeline on the top statements and hands each judgment to an agent:
 
-1. **statements**: the top reads of `pg_stat_statements`
+1. **statements**: the top of `pg_stat_statements`, reads and writes (`--reads-only` leaves the writes out)
 2. **investigate**: one dossier per statement, hot and cold parameters from `pg_stats`
 3. **advise-index**: the measured index candidates, on the hot and the cold parameters
 4. **propose**: `sql-optimizer` answers `analysis.json`: indexes, a rewrite or `no_fix`
@@ -430,7 +462,8 @@ On Codex the same loop is the `$khazad-autopilot` skill; on OpenCode, the `/khaz
 ## Safety
 
 - **Rollback only.** Every unit of work is `BEGIN ... ROLLBACK` on one reserved connection: seeds, candidate indexes and `--write` queries all vanish.
-- **Local only.** Production, staging and cloud hosts are refused, with no override flag.
+- **Local only.** Production, staging and cloud hosts are refused, with no override flag. A local URL can hide a tunnel, so the server is checked too: a standby, a server with a replica attached, Amazon RDS, Google Cloud SQL, Azure and Neon are refused. A tunnel to a self-hosted server cannot be recognized: never give khazad one.
+- **Writes run for real.** Then they are rolled back: no row changes, but sequence values, dead tuples, WAL and what a trigger does outside the database stay, and row locks are held meanwhile. Use a disposable copy.
 - **Honest limits.** khazad guards against accidents in good faith SQL and ORM code, not adversarial input. Some effects survive a rollback by PostgreSQL design (`ANALYZE` statistics, sequences, `dblink_exec`). [SECURITY.md](SECURITY.md) lists what is and is not guaranteed.
 
 ## Commands
@@ -469,7 +502,7 @@ On Codex the same loop is the `$khazad-autopilot` skill; on OpenCode, the `/khaz
 | `0` | Success, no finding matches `--fail-on` |
 | `1` | A finding matches `--fail-on` |
 | `2` | Usage error: unknown command, bad option, SQL khazad cannot run |
-| `3` | Unsafe target: the URL guard refused the database, no connection opened |
+| `3` | Unsafe target: the guard refused the URL (no connection opened), or the server looks live or managed |
 | `4` | Database or runtime error, even with `--fail-on` |
 
 `khazad --help` is the full contract: every option, finding threshold, verdict rule and exit code.
@@ -507,7 +540,7 @@ The one false alarm left is `tenant_predicate_missing` on the sign up invitation
 | [MCP server](docs/mcp.md) | setup for each MCP client, the tools, how the database is chosen, writes |
 | [GitHub Action](docs/github-action.md) | inputs, SARIF, the PR comment, fork limits |
 | [real app eval](docs/eval/real-app.md) | misses, false alarms and agent precision on a real open source Drizzle app |
-| [roadmap](docs/roadmap/ROADMAP.md) | every ticket is done, the last one KZD-41 (the MCP server from npm); the gaps the real app eval found are in the known limitations or closed by KZD-34 |
+| [roadmap](docs/roadmap/ROADMAP.md) | every ticket is done, the last one KZD-38 (writes); the gaps the real app eval found are in the known limitations or closed by KZD-34 |
 | [research](docs/research/report.md) | why khazad exists and how it compares with other tools |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | setup, the checks, adding a rule or a planted defect |
 

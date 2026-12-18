@@ -4,7 +4,7 @@ import type { Session } from "@packages/pg/connection";
 import type { MeasuredQuery } from "@packages/pg/guard";
 import type { Verdict } from "./domain/verdict.ts";
 import { hypotheticalPlans } from "./infrastructure/hypothetical.ts";
-import { type MeasureInput, verbosePlan, withPreparedCatalog } from "./infrastructure/measure.ts";
+import { type MeasureInput, measure, verbosePlan, withPreparedCatalog } from "./infrastructure/measure.ts";
 import { measureCandidate } from "./services/comparison.ts";
 import {
 	MEASURE_OPTIONS,
@@ -23,8 +23,8 @@ interface IndexMeasureRequest {
 
 /**
  * What the index advisor needs from measure, bound by the app to its `IndexMeasurer` port: the query
- * inputs and the other param sets of `--also-params`, the VERBOSE plan of the query (column uses; planned after the setups, never executed), a candidate index measured
- * against the baseline with the compare verdict, and hypothetical indexes planned one by one.
+ * inputs and the other param sets of `--also-params`, the VERBOSE plan of the query (column uses; planned after the setups, never executed), the unindexed foreign keys
+ * a write checks (it runs once, rolled back: no plan shows them), a candidate index measured against the baseline with the compare verdict, and hypothetical indexes planned one by one.
  * Contract: every call runs in rolled-back transactions; nothing persists.
  */
 export interface IndexMeasurerService {
@@ -32,6 +32,7 @@ export interface IndexMeasurerService {
 	readQuery(context: CommandContext<Session>): Promise<{ query: MeasuredQuery; params: unknown[] }>;
 	readAlsoParams(context: CommandContext<Session>): unknown[][];
 	verbosePlan(session: Session, input: IndexMeasureRequest): Promise<JsonObject>;
+	unindexedForeignKeys(session: Session, input: IndexMeasureRequest): Promise<{ table: string; columns: string[] }[]>;
 	withIndexes(
 		session: Session,
 		input: IndexMeasureRequest,
@@ -54,6 +55,13 @@ export const indexMeasurer: IndexMeasurerService = {
 	readAlsoParams: (context) => readParamSets(context.values, "also-params"),
 	verbosePlan: async (session, input) =>
 		withPreparedCatalog(session, inputOf(input), (tx) => verbosePlan(tx, input.query, input.params)),
+	unindexedForeignKeys: async (session, input) => {
+		if (input.query.effect !== "write") return [];
+
+		const { unindexedChecks } = await measure(session, { ...inputOf(input), checkResults: false, runs: 1 });
+
+		return unindexedChecks.map(({ table, columns }) => ({ table, columns }));
+	},
 	withIndexes: async (session, input, ddls) => {
 		const baseline = inputOf(input);
 		const { after, verdict } = await measureCandidate(session, baseline, { ...baseline, indexes: ddls });

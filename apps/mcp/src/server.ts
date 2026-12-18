@@ -15,7 +15,7 @@ const INSTRUCTIONS = [
 ].join("\n");
 
 const WRITE_REFUSED =
-	"this statement writes and the khazad MCP server was started read only, so nothing ran. No tool input changes that.";
+	"this statement writes or locks rows and the khazad MCP server was started read only, so nothing ran. No tool input changes that.";
 
 const WRITE_ADVICE =
 	"To measure a write (run for real, then rolled back), ask the user to add --allow-writes to the command that starts the khazad MCP server and to restart it.";
@@ -80,8 +80,6 @@ async function call(
 		const { args, files, queries, stdin } = invocationOf(spec, values, project);
 		const writes = queries.some(isWrite);
 
-		if (writes && typeof spec.write === "object") return failure(command, "usage", spec.write.refused, undefined);
-
 		if (writes && !allowWrites) return failure(command, "usage", WRITE_REFUSED, WRITE_ADVICE);
 
 		return toToolResult(command, await run({ args: writes ? [...args, "--write"] : args, files, stdin, signal }));
@@ -93,7 +91,7 @@ async function call(
 /** The CLI guard's own answer; SQL it refuses for another reason is left to the CLI, which explains it. */
 function isWrite(sql: string): boolean {
 	try {
-		return assertMeasurableQuery(sql, "sql", true).writes;
+		return assertMeasurableQuery(sql, "sql", true).effect !== "read";
 	} catch {
 		return false;
 	}

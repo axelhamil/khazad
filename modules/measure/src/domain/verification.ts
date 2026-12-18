@@ -1,5 +1,6 @@
 import { genericWorse } from "./dossier-rules.ts";
 import { type Measurement, runBuffers } from "./measurement.ts";
+import { type RowProof, unprovedReason } from "./row-changes.ts";
 import type { Verdict } from "./verdict.ts";
 
 const REGRESSION_TOLERANCE = 0.1;
@@ -12,6 +13,7 @@ export interface VerifyCheck {
 	index?: string;
 	status: CheckStatus;
 	reason: string;
+	excluded?: string[];
 	numbers: Record<string, number>;
 }
 
@@ -21,6 +23,7 @@ export interface ScenarioComparison {
 	after: Measurement;
 	afterGeneric: Measurement | undefined;
 	verdict: Verdict;
+	proof?: RowProof;
 }
 
 export interface WriteSample {
@@ -47,7 +50,9 @@ export function scenarioChecks(comparison: ScenarioComparison): VerifyCheck[] {
 	return [sameRows(comparison), noRegression(comparison), genericPlan(comparison)];
 }
 
-function sameRows({ scenario, before, after }: ScenarioComparison): VerifyCheck {
+function sameRows({ scenario, before, after, proof }: ScenarioComparison): VerifyCheck {
+	if (proof) return sameChanges(scenario, proof);
+
 	const numbers = { rows_before: before.rowCount, rows_after: after.rowCount };
 	const same = before.rowCount === after.rowCount && before.resultHash === after.resultHash;
 
@@ -58,6 +63,12 @@ function sameRows({ scenario, before, after }: ScenarioComparison): VerifyCheck 
 		reason: same ? "same row count and md5 of the ordered rows" : "the candidate returns other rows",
 		numbers,
 	};
+}
+
+function sameChanges(scenario: string, { changes }: RowProof): VerifyCheck {
+	const { status, reason, excluded, numbers } = changes;
+
+	return { check: "same_rows", scenario, status, reason, ...(excluded.length > 0 ? { excluded } : {}), numbers };
 }
 
 function noRegression({ scenario, before, after }: ScenarioComparison): VerifyCheck {
@@ -133,7 +144,7 @@ function writeCostCheck(cost: WriteCost): VerifyCheck {
 		check: "write_cost",
 		index: cost.index,
 		status: "pass",
-		reason: `index maintenance measured on ${cost.table}: ${cost.rows} rows deleted and reinserted, then updated in place; informs, never rejects`,
+		reason: `index maintenance measured on ${cost.table}: ${cost.rows} rows deleted and reinserted, then their key updated to another value; informs, never rejects`,
 		numbers: {
 			sample_rows: cost.rows,
 			...sampleNumbers("insert", cost.without.insert, cost.with.insert),
@@ -165,6 +176,19 @@ function noWinReason(comparisons: ScenarioComparison[]): string {
 		: reason;
 }
 
+function unprovedRewrite(comparisons: ScenarioComparison[]): string | undefined {
+	const unproved = comparisons.flatMap(({ scenario, proof }) => {
+		const reason = proof && unprovedReason(proof);
+
+		return reason ? [{ scenario, reason, blocks: proof.changes.status === "inconclusive" }] : [];
+	});
+	const decisive = unproved.find(({ blocks }) => blocks);
+
+	if (decisive) return `${decisive.reason} (same_rows on ${decisive.scenario})`;
+
+	return unproved.length === comparisons.length ? unproved[0]?.reason : undefined;
+}
+
 export function verifyVerdict(checks: VerifyCheck[], comparisons: ScenarioComparison[]): VerifyVerdict {
 	const failed = checks.filter((check) => check.status === "fail");
 
@@ -173,6 +197,10 @@ export function verifyVerdict(checks: VerifyCheck[], comparisons: ScenarioCompar
 			decision: "reject",
 			reason: `failed: ${failed.map((check) => `${check.check} (${check.scenario ?? check.index ?? "all"})`).join(", ")}`,
 		};
+
+	const unproved = unprovedRewrite(comparisons);
+
+	if (unproved) return { decision: "reject", reason: unproved };
 
 	const wins = comparisons.filter((comparison) => comparison.verdict.decision === "keep");
 

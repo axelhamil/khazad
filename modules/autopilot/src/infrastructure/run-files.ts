@@ -26,9 +26,9 @@ export interface RunDir {
 	manifest: RunManifest;
 }
 
-export function createRun(stateDir: string, top: number, now: Date): RunDir {
+export function createRun(stateDir: string, pick: Pick<RunManifest, "top" | "readsOnly">, now: Date): RunDir {
 	const startedAt = now.toISOString();
-	const manifest: RunManifest = { id: startedAt.replace(/[:.]/g, "-"), startedAt, top };
+	const manifest: RunManifest = { id: startedAt.replace(/[:.]/g, "-"), startedAt, ...pick };
 	const dir = join(stateDir, AUTOPILOT_DIR, manifest.id);
 
 	writeJson(join(dir, AUTOPILOT_FILES.manifest), manifest);

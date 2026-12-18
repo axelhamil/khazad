@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { splitStatements, tokenize, upperWords } from "../sql-text.ts";
+import { rowLocks, splitStatements, statementEffect, tokenize, upperWords } from "../sql-text.ts";
 
 function statementWords(sql: string): string[][] {
 	return splitStatements(tokenize(sql)).map(upperWords);
@@ -112,4 +112,47 @@ describe("splitStatements", () => {
 			sql.endsWith("SELECT 1") ? ["CREATE", "COMMIT", "SELECT"] : ["CREATE", "COMMIT"],
 		);
 	});
+});
+
+describe("statementEffect", () => {
+	const effectOf = (sql: string) => statementEffect(splitStatements(tokenize(sql))[0] ?? []);
+
+	test.each([
+		"SELECT 1 AS delete",
+		"SELECT update, insert FROM history",
+		"SELECT 'DELETE FROM a' -- FOR UPDATE",
+		"WITH recent AS (SELECT * FROM a) SELECT * FROM recent",
+		"(SELECT 1) UNION (SELECT 2)",
+	])("%s reads", (sql) => {
+		expect(effectOf(sql)).toBe("read");
+	});
+
+	test.each([
+		"SELECT * FROM a FOR UPDATE",
+		"SELECT * FROM a FOR NO KEY UPDATE SKIP LOCKED",
+		"SELECT * FROM a FOR SHARE",
+		"SELECT * FROM a FOR KEY SHARE OF a",
+		"WITH picked AS (SELECT id FROM a LIMIT 1 FOR UPDATE) SELECT * FROM picked",
+	])("%s locks rows", (sql) => {
+		expect(effectOf(sql)).toBe("lock");
+	});
+
+	test.each([
+		"INSERT INTO a VALUES (1)",
+		"update a set b = 1",
+		"DELETE FROM a",
+		"MERGE INTO a USING b ON a.id = b.id WHEN MATCHED THEN DELETE",
+		"WITH gone AS (DELETE FROM a RETURNING *) SELECT * FROM gone",
+		"WITH gone AS MATERIALIZED (DELETE FROM a RETURNING *) SELECT * FROM gone",
+		"WITH picked AS (SELECT id FROM a FOR UPDATE) UPDATE a SET b = 1 FROM picked WHERE a.id = picked.id",
+	])("%s writes", (sql) => {
+		expect(effectOf(sql)).toBe("write");
+	});
+});
+
+test("rowLocks lists each lock clause up to the end of its query, LIMIT left out", () => {
+	const sql =
+		"WITH a AS (SELECT 1 FROM t FOR UPDATE OF t SKIP LOCKED) SELECT 1 FROM u FOR NO KEY UPDATE FOR SHARE LIMIT 1";
+
+	expect(rowLocks(tokenize(sql))).toEqual(["FOR UPDATE OF T SKIP LOCKED", "FOR NO KEY UPDATE", "FOR SHARE"]);
 });
