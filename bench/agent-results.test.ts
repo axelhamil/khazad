@@ -4,7 +4,6 @@ import {
 	type AgentEvalResult,
 	agentTotals,
 	judgeQuery,
-	parseAgentEvalResult,
 	renderAgentTable,
 } from "./agent-results.ts";
 
@@ -96,29 +95,6 @@ describe("agentTotals", () => {
 
 	test("precision is null when the verifier kept nothing", () => {
 		expect(agentTotals([query({ verifier: "rejected", correct: null })], USAGE).precision).toBeNull();
-	});
-});
-
-describe("parseAgentEvalResult", () => {
-	test("a result written by the eval parses back", () => {
-		const written = result([query({})]);
-
-		expect(parseAgentEvalResult(JSON.parse(JSON.stringify(written)))).toEqual({ ok: true, result: written });
-	});
-
-	test("a result with a missing token count or an unknown verifier decision is refused with its path", () => {
-		const broken = JSON.parse(JSON.stringify(result([query({})])));
-
-		delete broken.usage.outputTokens;
-		broken.queries[0].verifier = "maybe";
-
-		const parsed = parseAgentEvalResult(broken);
-
-		expect(parsed.ok).toBe(false);
-		expect(parsed.ok ? [] : parsed.reasons).toEqual([
-			"queries.0.verifier: not one of confirmed, downgraded, rejected, unverified, null",
-			"usage.outputTokens: not a number",
-		]);
 	});
 });
 

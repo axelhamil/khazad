@@ -1,18 +1,17 @@
 #!/usr/bin/env bun
 import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { type Envelope, parseEnvelope } from "@packages/contract/envelope";
+import type { Envelope } from "@packages/contract/envelope";
 import { EXIT, type ExitCode } from "@packages/contract/exit-codes";
 import { outputSchemas } from "@packages/contract/outputs";
 import type { RuleId } from "@packages/contract/rule-ids";
 import { describeError, errorKind, UsageError } from "@packages/kit/errors";
 import { isObject } from "@packages/kit/values";
-import { assertLocalDatabase } from "@packages/pg/guard";
-import { startHypopgContainer } from "@packages/test/hypopg-server";
 import { DEFECTS, type Defect, NOISY_RULES, objectKey } from "./defects.ts";
 import { dropEvalDatabase, loadEvalDatabase, withoutHypopgUrl } from "./eval-database.ts";
+import { evalServer } from "./eval-server.ts";
 import { type Finding, findingsIn } from "./findings.ts";
-import { spawnKhazad } from "./khazad-process.ts";
+import { readEnvelope, spawnKhazad } from "./khazad-process.ts";
 import { type AdvisorWinner, type DefectResult, score } from "./score.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -44,37 +43,14 @@ export function judge(defect: Defect, exitCode: number, stdout: string): DefectR
 	const envelope = readEnvelope(stdout);
 	const result = envelope?.ok === true ? envelope.result : undefined;
 	const findings = findingsIn(result);
-	const found = [...new Set(findings.map((finding) => finding.rule))].sort();
-	const nodes = [...new Set(findings.map((finding) => finding.node))].sort();
-	const objects = [...new Set(findings.map(({ rule, node }) => objectKey({ rule, object: node })))].sort();
-	const verdict = verdictIn(result);
-	const failedChecks = failedChecksIn(result);
-	const winner = winnerIn(result);
+	const observed = observe(result, findings);
 	const reasons = [
 		...(exitCode === EXIT.ok ? [] : [`exit code ${exitCode}`]),
 		...envelopeReasons(envelope),
-		...(result === undefined ? [] : expectationReasons(defect, result, found, verdict)),
-		...(result === undefined ? [] : checkReasons(defect, failedChecks)),
-		...(result === undefined ? [] : advisorReasons(defect, result, winner)),
-		...(result === undefined ? [] : locationReasons(defect, findings)),
-		...(result === undefined ? [] : nodeReasons(defect, nodes)),
-		...(result === undefined ? [] : fixReasons(defect, result)),
-		...(result === undefined ? [] : objectReasons(defect, objects)),
+		...(result === undefined ? [] : unmetExpectations(defect, result, findings, observed)),
 	];
 
-	return {
-		id: defect.id,
-		found,
-		nodes,
-		fingerprints: fingerprintsIn(findings),
-		failedChecks,
-		objects,
-		verdict,
-		winner,
-		exitCode,
-		pass: reasons.length === 0,
-		reasons,
-	};
+	return { id: defect.id, ...observed, exitCode, pass: reasons.length === 0, reasons };
 }
 
 /** The lines the runner prints, `PASS id` or `FAIL id: reasons` then the score, and its exit code. */
@@ -95,12 +71,27 @@ export function summarize(
 	return { lines, exitCode: failed ? EXIT.findings : EXIT.ok };
 }
 
-function readEnvelope(stdout: string): Envelope | undefined {
-	try {
-		return parseEnvelope(JSON.parse(stdout));
-	} catch {
-		return undefined;
-	}
+interface Observed extends Pick<DefectResult, "verdict" | "failedChecks" | "winner"> {
+	found: RuleId[];
+	nodes: string[];
+	fingerprints: string[];
+	objects: string[];
+}
+
+function observe(result: unknown, findings: Finding[]): Observed {
+	return {
+		found: distinct(findings.map((finding) => finding.rule)),
+		nodes: distinct(findings.map((finding) => finding.node)),
+		fingerprints: fingerprintsIn(findings),
+		objects: distinct(findings.map(({ rule, node }) => objectKey({ rule, object: node }))),
+		verdict: verdictIn(result),
+		failedChecks: failedChecksIn(result),
+		winner: winnerIn(result),
+	};
+}
+
+function distinct<T extends string>(values: T[]): T[] {
+	return [...new Set(values)].sort();
 }
 
 function envelopeReasons(envelope: Envelope | undefined): string[] {
@@ -111,7 +102,19 @@ function envelopeReasons(envelope: Envelope | undefined): string[] {
 	return [];
 }
 
-function expectationReasons(defect: Defect, result: unknown, found: RuleId[], verdict: string | undefined): string[] {
+function unmetExpectations(defect: Defect, result: unknown, findings: Finding[], observed: Observed): string[] {
+	return [
+		...expectationReasons(defect, result, observed),
+		...checkReasons(defect, observed.failedChecks),
+		...advisorReasons(defect, result, observed.winner),
+		...locationReasons(defect, findings),
+		...nodeReasons(defect, observed.nodes),
+		...fixReasons(defect, result),
+		...objectReasons(defect, observed.objects),
+	];
+}
+
+function expectationReasons(defect: Defect, result: unknown, { found, verdict }: Observed): string[] {
 	const { rules = [], absentRules = [], auditSection, verdict: expected } = defect.expect;
 	const section = auditSection && isObject(result) ? result[auditSection] : undefined;
 
@@ -209,11 +212,11 @@ function fixReasons(defect: Defect, result: unknown): string[] {
 }
 
 function fingerprintsIn(findings: Finding[]): string[] {
-	const fingerprints = findings
-		.filter((finding) => !NOISY_RULES.includes(finding.rule))
-		.flatMap((finding) => (finding.fingerprint ? [finding.fingerprint] : []));
-
-	return [...new Set(fingerprints)].sort();
+	return distinct(
+		findings
+			.filter((finding) => !NOISY_RULES.includes(finding.rule))
+			.flatMap((finding) => (finding.fingerprint ? [finding.fingerprint] : [])),
+	);
 }
 
 function winnerIn(result: unknown): AdvisorWinner | undefined {
@@ -240,7 +243,7 @@ function failedChecksIn(result: unknown): string[] | undefined {
 
 	if (!verify.success) return undefined;
 
-	return [...new Set(verify.data.checks.filter((check) => check.status === "fail").map((check) => check.check))].sort();
+	return distinct(verify.data.checks.filter((check) => check.status === "fail").map((check) => check.check));
 }
 
 async function main(argv: string[]): Promise<ExitCode> {
@@ -250,9 +253,7 @@ async function main(argv: string[]): Promise<ExitCode> {
 	if (defects.length === 0)
 		throw new UsageError(`--only "${only}" names no defect: ${DEFECTS.map((defect) => defect.id).join(", ")}`);
 
-	if (url) assertLocalDatabase(url);
-
-	const server = url ? { url, stop: () => {} } : startHypopgContainer(CONTAINER);
+	const server = evalServer(url, CONTAINER);
 
 	try {
 		const evalUrl = await loadEvalDatabase(server.url);

@@ -37,13 +37,6 @@ function adviceOutput(columns: string[] | undefined, decision = "keep"): string 
 	return JSON.stringify(successEnvelope("advise-index", result, undefined));
 }
 
-const PLANTED = (defect: Defect): boolean =>
-	(defect.expect.rules?.length ?? 0) > 0 ||
-	(defect.expect.failedChecks?.length ?? 0) > 0 ||
-	(defect.expect.flagged?.length ?? 0) > 0 ||
-	defect.expect.auditSection !== undefined ||
-	defect.expect.winnerColumns !== undefined;
-
 const REDUNDANT_ROW = {
 	index_name: "invoices_user_id_idx",
 	covered_by: "invoices_user_id_created_at_idx",
@@ -112,9 +105,7 @@ describe("runner without a database", () => {
 		expect(exitCode).toBe(1);
 		expect(lines).toContain("PASS fk-no-index");
 		expect(lines).toContain("FAIL deep-offset: missing rule deep_offset");
-		expect(lines.at(-1)).toBe(
-			`score: detected 1/${DEFECTS.filter((defect) => PLANTED(defect)).length}, falseAlarms 0, falseKeeps 0`,
-		);
+		expect(lines.at(-1)).toBe(`score: detected 1/${score([]).total}, falseAlarms 0, falseKeeps 0`);
 	});
 
 	test("a defect passes on its audit section only when the section is filled and the run succeeded", () => {

@@ -1,5 +1,4 @@
 import { describeError, UsageError } from "@packages/kit/errors";
-import { isObject } from "@packages/kit/values";
 import type { Row } from "@packages/pg/connection";
 import { assertDisposableServer } from "@packages/pg/server-guard";
 import { commitSql } from "@packages/test/helpers";
@@ -56,12 +55,8 @@ async function copyWithoutHypopg(serverUrl: string): Promise<void> {
  */
 export async function dropEvalDatabase(serverUrl: string): Promise<void> {
 	const databases = [EVAL_DATABASE, PLAIN_DATABASE];
-	const foreign = await queryRows(
-		serverUrl,
-		`SELECT 1 FROM pg_database WHERE datname IN ('${databases.join("', '")}') AND shobj_description(oid, 'pg_database') IS DISTINCT FROM '${EVAL_MARK}'`,
-	);
 
-	if (foreign.length > 0) return;
+	if (await hasForeignDatabase(serverUrl, databases, EVAL_MARK)) return;
 
 	for (const name of databases) await commitSql(serverUrl, `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
 
@@ -95,16 +90,20 @@ export async function recreateOwnDatabase(serverUrl: string, name: string, mark:
 }
 
 async function assertOwnDatabase(serverUrl: string, name: string, mark: string): Promise<void> {
-	const [existing] = await queryRows(
-		serverUrl,
-		`SELECT shobj_description(oid, 'pg_database') AS mark FROM pg_database WHERE datname = '${name}'`,
-	);
-
-	if (!isObject(existing) || existing.mark === mark) return;
+	if (!(await hasForeignDatabase(serverUrl, [name], mark))) return;
 
 	throw new UsageError(
 		`database ${name} exists and was not created by the bench: drop it yourself or pass another --url`,
 	);
+}
+
+async function hasForeignDatabase(serverUrl: string, names: string[], mark: string): Promise<boolean> {
+	const foreign = await queryRows(
+		serverUrl,
+		`SELECT 1 FROM pg_database WHERE datname IN ('${names.join("', '")}') AND shobj_description(oid, 'pg_database') IS DISTINCT FROM '${mark}'`,
+	);
+
+	return foreign.length > 0;
 }
 
 async function hasHypopg(url: string): Promise<boolean> {
