@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { RULE_IDS, type RuleId } from "@packages/contract/rule-ids";
+import { isSecurityRule, RULE_IDS, type RuleId } from "@packages/contract/rule-ids";
 import type { JsonObject } from "@packages/kit/values";
 import { analyzePlan, type PlanSummary, tableFindings } from "../domain/plan-analysis.ts";
 
@@ -111,9 +111,10 @@ function emittedRules(): RuleId[] {
 }
 
 describe("rule ids", () => {
-	test("every rule id emitted by plan analysis, one fixture plan per rule, is in RULE_IDS", () => {
+	test("every plan rule id of RULE_IDS is emitted by plan analysis, one fixture plan per rule", () => {
 		const emitted = new Set(emittedRules());
+		const planRules = RULE_IDS.filter((rule) => !isSecurityRule(rule));
 
-		expect([...emitted, ...DOSSIER_ONLY].sort()).toEqual([...RULE_IDS].sort());
+		expect([...emitted, ...DOSSIER_ONLY].sort()).toEqual([...planRules].sort());
 	});
 });

@@ -271,6 +271,10 @@ export async function readPartitionRoots(tx: Tx, tables: string[]): Promise<{ ta
 	return rows.map((row) => ({ table: str(row, "table_name"), root: str(row, "root_name") }));
 }
 
-function textArray(values: string[]): string {
+/**
+ * A `text[]` literal of the values, each double quoted with quotes and backslashes escaped, bound as
+ * one parameter and cast with `$n::text[]`: how khazad passes a list of names to its catalog SQL.
+ */
+export function textArray(values: string[]): string {
 	return `{${values.map((value) => `"${value.replace(/["\\]/g, "\\$&")}"`).join(",")}}`;
 }

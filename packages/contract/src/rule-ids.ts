@@ -1,4 +1,25 @@
 /**
+ * The security rule ids of `audit --security`, read from the catalog: plain data, a subset of
+ * `RULE_IDS` appended after the plan rules. Their fiches use `SECURITY_FICHE_HEADINGS`.
+ */
+export const SECURITY_RULE_IDS = [
+	"app_role_superuser",
+	"app_role_bypass_rls",
+	"app_role_create_privileges",
+	"app_role_owns_rls_table",
+	"schema_create_to_public",
+	"public_table_grant",
+	"public_default_privileges",
+	"security_definer_search_path",
+	"function_in_writable_schema",
+	"external_access_extension",
+	"sensitive_column_plain_text",
+] as const;
+
+/** One security rule id from `SECURITY_RULE_IDS`. */
+export type SecurityRuleId = (typeof SECURITY_RULE_IDS)[number];
+
+/**
  * Every finding rule id khazad can emit, in lowercase snake_case as printed. Plain data with no
  * import, so a module's pure `domain/` can type its findings with it.
  * Contract: an id is never renamed or removed within a `schemaVersion`; a new rule appends an id.
@@ -32,7 +53,13 @@ export const RULE_IDS = [
 	"bloat",
 	"join_filter_removes_most_rows",
 	"hash_aggregate_spills",
+	...SECURITY_RULE_IDS,
 ] as const;
 
 /** One finding rule id from `RULE_IDS`. */
 export type RuleId = (typeof RULE_IDS)[number];
+
+/** Whether a rule id is one of `SECURITY_RULE_IDS`. */
+export function isSecurityRule(id: string): id is SecurityRuleId {
+	return SECURITY_RULE_IDS.some((rule) => rule === id);
+}

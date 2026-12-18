@@ -1,4 +1,6 @@
-/** The `##` headings every rule fiche carries, in this order. */
+import { isSecurityRule } from "./rule-ids.ts";
+
+/** The `##` headings every plan rule fiche carries, in this order. */
 export const FICHE_HEADINGS = [
 	"Why it is slow",
 	"Reading it in the plan",
@@ -7,6 +9,21 @@ export const FICHE_HEADINGS = [
 	"Threshold",
 	"Sources",
 ] as const;
+
+/** The `##` headings of a security rule fiche (`SECURITY_RULE_IDS`), in this order: a risk, not a cost. */
+export const SECURITY_FICHE_HEADINGS = [
+	"Why it is a risk",
+	"Reading it in the audit",
+	"How to fix",
+	"PostgreSQL versions",
+	"Threshold",
+	"Sources",
+] as const;
+
+/** The headings the fiche of a rule id must carry: `SECURITY_FICHE_HEADINGS` for a security rule, else `FICHE_HEADINGS`. */
+export function ficheHeadingsOf(id: string): readonly string[] {
+	return isSecurityRule(id) ? SECURITY_FICHE_HEADINGS : FICHE_HEADINGS;
+}
 
 /** What a fiche says of itself: its `# id`, its one line summary and its `##` headings in order. */
 export interface ParsedFiche {
@@ -38,7 +55,7 @@ export function parseFiche(text: string): ParsedFiche {
 /**
  * The problems of a rule catalog, one message each, empty when it is sound: every rule id has a
  * fiche, no fiche lacks a rule id, each fiche is titled with its id, has a one line summary, the
- * `FICHE_HEADINGS` in order and an https URL under Sources. `files` maps a file name without its
+ * headings of `ficheHeadingsOf` in order and an https URL under Sources. `files` maps a file name without its
  * extension to its text. Contract: pure, messages in rule id order then fiche name order.
  */
 export function ficheProblems(ruleIds: readonly string[], files: Record<string, string>): string[] {
@@ -62,10 +79,10 @@ function ficheProblemsOf(id: string, text: string | undefined): string[] {
 
 	if (!parsed.summary) problems.push(`${id}: a one line summary must follow the title`);
 
-	if (parsed.headings.join("\n") !== FICHE_HEADINGS.join("\n"))
-		problems.push(
-			`${id}: headings must be ${FICHE_HEADINGS.map((heading) => `"${heading}"`).join(", ")} in this order`,
-		);
+	const headings = ficheHeadingsOf(id);
+
+	if (parsed.headings.join("\n") !== headings.join("\n"))
+		problems.push(`${id}: headings must be ${headings.map((heading) => `"${heading}"`).join(", ")} in this order`);
 
 	if (!SOURCE_URL.test(sectionText(text, "Sources")))
 		problems.push(`${id}: the Sources section must hold at least one https URL`);

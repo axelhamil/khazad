@@ -186,6 +186,17 @@ describe("precedence flag > config > default", () => {
 		expect(valued({}, undefined, "schema")).toBeUndefined();
 	});
 
+	test("app-role and sensitive-columns", () => {
+		const config = configOf({ security: { appRole: "app", sensitiveColumns: ["ssn"] } });
+		const filled = (values: OptionValues, from: KhazadConfig | undefined) =>
+			applyConfig(values, from, ["app-role", "sensitive-columns"]);
+
+		expect(filled({ "app-role": "web" }, config)["app-role"]).toBe("web");
+		expect(filled({}, config)).toMatchObject({ "app-role": "app", "sensitive-columns": ["ssn"] });
+		expect(filled({}, undefined)["app-role"]).toBeUndefined();
+		expect(applyConfig({}, config, [])["app-role"]).toBeUndefined();
+	});
+
 	test("repo and schema fill only the commands that declare them", () => {
 		const config = configOf({ drizzle: { repo: "apps/api", schema: ["a.ts"] } });
 

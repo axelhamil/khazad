@@ -9,7 +9,7 @@ import { describeError, errorKind, UsageError } from "@packages/kit/errors";
 import { isObject } from "@packages/kit/values";
 import { assertLocalDatabase } from "@packages/pg/guard";
 import { startHypopgContainer } from "@packages/test/hypopg-server";
-import { DEFECTS, type Defect, NOISY_RULES } from "./defects.ts";
+import { DEFECTS, type Defect, NOISY_RULES, objectKey } from "./defects.ts";
 import { loadEvalDatabase } from "./eval-database.ts";
 import { type AdvisorWinner, type DefectResult, score } from "./score.ts";
 
@@ -43,7 +43,7 @@ export async function runDefect(defect: Defect, url: string): Promise<DefectResu
 }
 
 /**
- * Judges one run on rule ids, finding locations and nodes, audit fixes, audit sections and verdicts only, never timings or
+ * Judges one run on rule ids, finding locations, nodes and objects, audit fixes, audit sections and verdicts only, never timings or
  * buffer counts: it passes when khazad exited `0` with a valid success envelope that meets every
  * expectation. A location is resolved from the repo root, the working directory of `runDefect`.
  */
@@ -53,6 +53,7 @@ export function judge(defect: Defect, exitCode: number, stdout: string): DefectR
 	const findings = findingsIn(result);
 	const found = [...new Set(findings.map((finding) => finding.rule))].sort();
 	const nodes = [...new Set(findings.map((finding) => finding.node))].sort();
+	const objects = [...new Set(findings.map(({ rule, node }) => objectKey({ rule, object: node })))].sort();
 	const verdict = verdictIn(result);
 	const failedChecks = failedChecksIn(result);
 	const winner = winnerIn(result);
@@ -65,6 +66,7 @@ export function judge(defect: Defect, exitCode: number, stdout: string): DefectR
 		...(result === undefined ? [] : locationReasons(defect, findings)),
 		...(result === undefined ? [] : nodeReasons(defect, nodes)),
 		...(result === undefined ? [] : fixReasons(defect, result)),
+		...(result === undefined ? [] : objectReasons(defect, objects)),
 	];
 
 	return {
@@ -73,6 +75,7 @@ export function judge(defect: Defect, exitCode: number, stdout: string): DefectR
 		nodes,
 		fingerprints: fingerprintsIn(findings),
 		failedChecks,
+		objects,
 		verdict,
 		winner,
 		exitCode,
@@ -135,6 +138,15 @@ function checkReasons(defect: Defect, failedChecks: string[] | undefined): strin
 	return expected
 		.filter((check) => !(failedChecks ?? []).includes(check))
 		.map((check) => `verify check ${check} did not fail`);
+}
+
+function objectReasons(defect: Defect, objects: string[]): string[] {
+	const { flagged = [], notFlagged = [] } = defect.expect;
+
+	return [
+		...flagged.filter((item) => !objects.includes(objectKey(item))).map((item) => `missing ${objectKey(item)}`),
+		...notFlagged.filter((item) => objects.includes(objectKey(item))).map((item) => `unexpected ${objectKey(item)}`),
+	];
 }
 
 function advisorReasons(defect: Defect, result: unknown, winner: AdvisorWinner | undefined): string[] {

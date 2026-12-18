@@ -32,6 +32,15 @@ export const ConfigSchema = z.strictObject({
 		})
 		.optional(),
 	tenantColumns: z.array(z.string().min(1)).optional(),
+	security: z
+		.strictObject({
+			appRole: z.string().min(1).optional().describe("role the application connects as, for audit --security"),
+			sensitiveColumns: z
+				.array(z.string().min(1))
+				.optional()
+				.describe("column name fragments flagged on plain text columns by audit --security"),
+		})
+		.optional(),
 	thresholds: z
 		.strictObject({
 			statementTimeout: z.string().min(1).optional(),

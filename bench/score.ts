@@ -1,5 +1,5 @@
 import type { RuleId } from "@packages/contract/rule-ids";
-import { DEFECTS, type Defect } from "./defects.ts";
+import { DEFECTS, type Defect, objectKey } from "./defects.ts";
 
 /** The advisor's winning index: its key column names in order and its verdict. */
 export interface AdvisorWinner {
@@ -8,14 +8,15 @@ export interface AdvisorWinner {
 }
 
 /**
- * What one defect run showed: the rule ids found, the compare or verify verdict, the failed verify checks,
- * the advisor winner, the exit code and why it failed.
+ * What one defect run showed: the rule ids found, the `rule on object` keys of its findings, the compare or verify verdict,
+ * the failed verify checks, the advisor winner, the exit code and why it failed.
  */
 export interface DefectResult {
 	id: string;
 	found: RuleId[];
 	nodes?: string[];
 	fingerprints?: string[];
+	objects?: string[];
 	verdict?: string;
 	failedChecks?: string[];
 	winner?: AdvisorWinner;
@@ -33,9 +34,9 @@ export interface Score {
 }
 
 /**
- * Scores a run of the manifest: a planted defect (one expecting rules, failed verify checks, an audit
- * section or an advisor winner) counts as detected when it passed; every rule found that its defect lists
- * in `absentRules`, and every node it lists in `absentNodes`, is a
+ * Scores a run of the manifest: a planted defect (one expecting rules, failed verify checks, flagged objects, an
+ * audit section or an advisor winner) counts as detected when it passed; every rule found that its defect lists
+ * in `absentRules`, every node it lists in `absentNodes` and every finding on a `notFlagged` object is a
  * false alarm; a `keep` verdict where a `reject` was expected, or an advisor winner where none should win,
  * is a false keep (the reverse is a plain failure).
  */
@@ -55,6 +56,7 @@ function isPlanted(defect: Defect): boolean {
 	return (
 		(defect.expect.rules?.length ?? 0) > 0 ||
 		(defect.expect.failedChecks?.length ?? 0) > 0 ||
+		(defect.expect.flagged?.length ?? 0) > 0 ||
 		defect.expect.auditSection !== undefined ||
 		defect.expect.winnerColumns !== undefined
 	);
@@ -71,10 +73,13 @@ function defectOf(result: DefectResult, defects: readonly Defect[]): Defect {
 function falseAlarmsOf(result: DefectResult, defect: Defect): number {
 	const absent = defect.expect.absentRules ?? [];
 	const absentNodes = defect.expect.absentNodes ?? [];
+	const controls = (defect.expect.notFlagged ?? []).map(objectKey);
+	const objects = result.objects ?? [];
 
 	return (
 		result.found.filter((rule) => absent.includes(rule)).length +
-		(result.nodes ?? []).filter((node) => absentNodes.includes(node)).length
+		(result.nodes ?? []).filter((node) => absentNodes.includes(node)).length +
+		objects.filter((object) => controls.includes(object)).length
 	);
 }
 

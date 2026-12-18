@@ -24,11 +24,11 @@ The owner asked that khazad also checks SQL and Drizzle security, not only speed
 
 ## Acceptance criteria
 
-- [ ] One planted defect and one control per rule in the eval database (for example a SECURITY DEFINER function with and without `SET search_path`); `pnpm bench:run` 0 false alarm, 0 false keep.
-- [ ] Test on PG 13 and PG 18: the `public` schema rule follows the version default (fires on 13 with defaults, silent on 18 with defaults).
-- [ ] Test: a catalog the app role cannot read yields an explicit "not checked" entry, never a silent pass.
-- [ ] `pnpm check:rules` passes; SARIF carries `security-severity` and a CWE tag per rule.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] One planted defect and one control per rule in the eval database (for example a SECURITY DEFINER function with and without `SET search_path`); `pnpm bench:run` 0 false alarm, 0 false keep.
+- [x] Test on PG 13 and PG 18: the `public` schema rule follows the version default (fires on 13 with defaults, silent on 18 with defaults).
+- [x] Test: a catalog the app role cannot read yields an explicit "not checked" entry, never a silent pass.
+- [x] `pnpm check:rules` passes; SARIF carries `security-severity` and a CWE tag per rule.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

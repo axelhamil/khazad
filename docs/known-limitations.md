@@ -20,6 +20,8 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 
 ## Health commands
 
+- `audit --security` findings name catalog objects, not source lines: `--sarif` lists the security rules with their `security-severity` and CWE tag but no result for them (a result needs a file and a line); `--json` and `--fail-on` carry them. Locating them in the migrations is KZD-29 and KZD-30.
+- `audit --security` checks only the database it connects to and its local roles: the prod roles and settings (`environment` findings) are checked by hand, and column-level grants to `PUBLIC` are not read.
 - `probe` and `audit` read catalogs under `--lock-timeout` (2 s by default). Concurrent DDL holding a lock on a table they read makes them fail with SQLSTATE 55P03 (exit 4) instead of waiting; rerun once the DDL ends.
 - `audit` findings (`unused_index`, `duplicate_index`, `redundant_index`, `invalid_index`, `fk_without_index`, `bloat`) name no file: they reach `--json` and `--fail-on`, not `--sarif`. An index to drop gets a removal instruction, not the line number of its `index()` call. An index name is matched without its schema, so two schemas with the same index name share a finding text. A foreign key column name holding a comma and a space is split wrongly in its Drizzle line.
 

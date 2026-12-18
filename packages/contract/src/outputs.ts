@@ -275,6 +275,25 @@ const StatsOutputSchema = z.strictObject({
 	extended: z.array(ExtendedStatsRowSchema),
 });
 
+/**
+ * One finding of `audit --security`: a `Finding` whose `node` names the catalog object (role, table,
+ * function, schema, extension, column), with `scope` saying whether it follows the migrations to prod
+ * (`schema`) or is a fact of this server to check on prod by hand (`environment`).
+ */
+export const SecurityFindingSchema = FindingSchema.extend({ scope: z.enum(["schema", "environment"]) }).meta({
+	id: "SecurityFinding",
+});
+
+const SecurityAuditSchema = z
+	.strictObject({
+		appRole: z.string().nullable().describe("role the role rules were checked for, null when none was given"),
+		findings: z.array(SecurityFindingSchema),
+		notChecked: z
+			.array(z.strictObject({ rules: z.array(z.enum(RULE_IDS)), reason: z.string() }))
+			.describe("rules left unchecked, never a silent pass: missing app role or unreadable catalog"),
+	})
+	.meta({ id: "SecurityAudit" });
+
 const AuditOutputSchema = z.strictObject({
 	countersSince: CounterAgeRowSchema,
 	unused: z.array(UnusedIndexRowSchema),
@@ -287,6 +306,7 @@ const AuditOutputSchema = z.strictObject({
 	sequences: z.array(SequenceRowSchema),
 	lowHot: z.array(HotTableRowSchema),
 	findings: z.array(AuditFindingSchema).optional(),
+	security: SecurityAuditSchema.optional().describe("only with --security"),
 });
 
 const StatementsOutputSchema = z.strictObject({

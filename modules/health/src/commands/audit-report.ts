@@ -9,6 +9,7 @@ import {
 	SEQUENCE_MAX_USED_RATIO,
 } from "../domain/audit-thresholds.ts";
 import type { AuditFindings } from "../infrastructure/audit-findings.ts";
+import type { SecurityAudit } from "../infrastructure/security-findings.ts";
 
 interface AuditSection {
 	title: string;
@@ -17,12 +18,23 @@ interface AuditSection {
 	proposal: string;
 }
 
-export function auditText(findings: AuditFindings): string {
+export function auditText(findings: AuditFindings & { security?: SecurityAudit }): string {
 	const since = optNum(findings.countersSince, "age");
 	const origin = findings.countersSince.since_start === true ? "server start (never reset)" : "last stats reset";
 	const header = `usage counters cover ${age(since)} (since ${origin}); a replica may use indexes unused here. Proposals only.`;
 
-	return [header, ...sections(findings).map(renderSection)].join("\n");
+	const security = findings.security ? [securityText(findings.security)] : [];
+
+	return [header, ...sections(findings).map(renderSection), ...security].join("\n");
+}
+
+function securityText(audit: SecurityAudit): string {
+	const role = audit.appRole ? `app role ${audit.appRole}` : "no app role";
+	const rows = audit.findings.map((finding) => [finding.rule, finding.scope, finding.hint]);
+	const found = rows.length === 0 ? "none" : table(["rule", "scope", "finding"], rows);
+	const skipped = audit.notChecked.map(({ rules, reason }) => `not checked: ${rules.join(", ")}: ${reason}`);
+
+	return section(`Security (${rows.length}, ${role})`, [found, ...skipped].join("\n"));
 }
 
 function renderSection(audit: AuditSection): string {

@@ -10,6 +10,15 @@ const DEFECTS: Defect[] = [
 	{ id: "should-reject", command: "compare", args: [], expect: { verdict: "reject" } },
 	{ id: "advisor-win", command: "advise-index", args: [], expect: { winnerColumns: ["user_id"] } },
 	{ id: "advisor-none", command: "advise-index", args: [], expect: { noWinner: true } },
+	{
+		id: "security",
+		command: "audit",
+		args: ["--security"],
+		expect: {
+			flagged: [{ rule: "security_definer_search_path", object: "sec.definer_open()" }],
+			notFlagged: [{ rule: "security_definer_search_path", object: "sec.definer_pinned()" }],
+		},
+	},
 ];
 
 function result(id: string, overrides: Partial<DefectResult> = {}): DefectResult {
@@ -24,7 +33,18 @@ describe("score", () => {
 			result("control"),
 		];
 
-		expect(score(results, DEFECTS)).toEqual({ detected: 1, total: 3, falseAlarms: 0, falseKeeps: 0 });
+		expect(score(results, DEFECTS)).toEqual({ detected: 1, total: 4, falseAlarms: 0, falseKeeps: 0 });
+	});
+
+	test("a finding on a notFlagged control is a false alarm, a flagged object a detection", () => {
+		const objects = [
+			"security_definer_search_path on sec.definer_open()",
+			"security_definer_search_path on sec.definer_pinned()",
+		];
+		const results = [result("security", { objects, pass: false })];
+
+		expect(score(results, DEFECTS)).toEqual({ detected: 0, total: 4, falseAlarms: 1, falseKeeps: 0 });
+		expect(score([result("security", { objects: objects.slice(0, 1) })], DEFECTS).detected).toBe(1);
 	});
 
 	test("score counts a rule present in absentRules as a false alarm", () => {
@@ -46,6 +66,6 @@ describe("score", () => {
 		const winner = { columns: ["user_id"], decision: "keep" };
 		const results = [result("advisor-none", { winner, pass: false }), result("advisor-win", { winner })];
 
-		expect(score(results, DEFECTS)).toEqual({ detected: 1, total: 3, falseAlarms: 0, falseKeeps: 1 });
+		expect(score(results, DEFECTS)).toEqual({ detected: 1, total: 4, falseAlarms: 0, falseKeeps: 1 });
 	});
 });

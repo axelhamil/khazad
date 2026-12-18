@@ -8,20 +8,35 @@ const DEFECTS_DIR = join(EVAL, "defects");
 /** The tables, indexes and planted audit defects, committed once on the eval database. */
 export const EVAL_SCHEMA = join(EVAL, "schema.sql");
 
+/** The planted defects of `audit --security` (a role, extensions, grants), committed after `EVAL_SCHEMA` by the bench only. */
+export const EVAL_SECURITY = join(EVAL, "security.sql");
+
 /** Deterministic data for `EVAL_SCHEMA`: `setseed(0.42)`, `random()` and `generate_series`; the runner runs `ANALYZE` after it, from a new connection. */
 export const EVAL_SEED = join(EVAL, "seed.sql");
 
 const EVAL_DRIZZLE_APP = join(EVAL, "drizzle-app");
 const EVAL_DRIZZLE_SCHEMA = ["--repo", EVAL_DRIZZLE_APP, "--schema", join(EVAL_DRIZZLE_APP, "src", "schema.ts")];
 
+/** A finding of `rule` whose `node` is `object`: a catalog object of `audit --security` such as `sec.accounts.password`. */
+export interface FlaggedObject {
+	rule: RuleId;
+	object: string;
+}
+
+/** How a run lists a flagged object: `rule on object`, the key `flagged` and `notFlagged` are matched by. */
+export function objectKey({ rule, object }: FlaggedObject): string {
+	return `${rule} on ${object}`;
+}
+
 /**
  * One planted defect or control: the khazad command and its arguments, without `--url` and `--json`
  * that the runner adds (paths are absolute, the working directory does not matter), and what the run
- * must show: rule ids present or absent, a non-empty audit section, a compare or verify verdict, the verify
- * checks that must fail (`failedChecks`), an advisor winner whose key columns are exactly `winnerColumns` and
- * whose verdict is `keep`, or no advisor winner (`noWinner`),  or a finding of `location.rule` at
+ * must show: rule ids present or absent, findings of a rule on a named object present (`flagged`) or
+ * absent (`notFlagged`, the control next to the defect), a non-empty audit section, a compare or verify verdict,
+ * the verify checks that must fail (`failedChecks`), an advisor winner whose key columns are exactly
+ * `winnerColumns` and whose verdict is `keep`, no advisor winner (`noWinner`), a finding of `location.rule` at
  * `location.file` (absolute) and `location.line`, findings on each of `nodes` (an index, constraint or table name)
- * and none on `absentNodes`, an audit finding on `fix.node` whose Drizzle fix is `fix.line`.
+ * and none on `absentNodes`, or an audit finding on `fix.node` whose Drizzle fix is `fix.line`.
  */
 export interface Defect {
 	id: string;
@@ -30,6 +45,8 @@ export interface Defect {
 	expect: {
 		rules?: RuleId[];
 		absentRules?: RuleId[];
+		flagged?: FlaggedObject[];
+		notFlagged?: FlaggedObject[];
 		auditSection?: Exclude<keyof CommandResult<"audit">, "countersSince">;
 		verdict?: CommandResult<"compare">["verdict"]["decision"];
 		failedChecks?: CommandResult<"verify">["checks"][number]["check"][];
@@ -41,6 +58,14 @@ export interface Defect {
 		fix?: { node: string; line: string };
 	};
 }
+
+const APP_ROLE_RULES: RuleId[] = [
+	"app_role_superuser",
+	"app_role_bypass_rls",
+	"app_role_create_privileges",
+	"app_role_owns_rls_table",
+	"function_in_writable_schema",
+];
 
 const PLANTED_RULES: RuleId[] = [
 	"seq_scan_selective_filter",
@@ -164,6 +189,47 @@ export const DEFECTS: readonly Defect[] = [
 		},
 	},
 	{
+		id: "security-app-role",
+		command: "audit",
+		args: ["--security", "--app-role", "postgres"],
+		expect: {
+			flagged: [
+				{ rule: "app_role_superuser", object: "postgres" },
+				{ rule: "app_role_bypass_rls", object: "postgres" },
+				{ rule: "app_role_create_privileges", object: "postgres" },
+				{ rule: "app_role_owns_rls_table", object: "sec.tenant_notes" },
+				{ rule: "function_in_writable_schema", object: "sec" },
+			],
+			notFlagged: [{ rule: "app_role_owns_rls_table", object: "sec.tenant_secrets" }],
+		},
+	},
+	{
+		id: "security-schema",
+		command: "audit",
+		args: ["--security", "--app-role", "khazad_eval_app"],
+		expect: {
+			flagged: [
+				{ rule: "schema_create_to_public", object: "sec_open" },
+				{ rule: "public_table_grant", object: "sec.price_list" },
+				{ rule: "public_default_privileges", object: "default privileges of postgres on tables in schema sec_open" },
+				{ rule: "security_definer_search_path", object: "sec.definer_open()" },
+				{ rule: "external_access_extension", object: "extension dblink" },
+				{ rule: "sensitive_column_plain_text", object: "sec.accounts.password" },
+			],
+			notFlagged: [
+				{ rule: "schema_create_to_public", object: "sec" },
+				{ rule: "schema_create_to_public", object: "public" },
+				{ rule: "public_table_grant", object: "sec.audit_log" },
+				{ rule: "public_default_privileges", object: "default privileges of postgres on tables in schema sec" },
+				{ rule: "security_definer_search_path", object: "sec.definer_pinned()" },
+				{ rule: "security_definer_search_path", object: "sec.definer_revoked()" },
+				{ rule: "external_access_extension", object: "extension pgcrypto" },
+				{ rule: "sensitive_column_plain_text", object: "sec.accounts.password_hash" },
+				{ rule: "sensitive_column_plain_text", object: "sec.accounts.reset_token" },
+			],
+		},
+	},
+	{
 		id: "good-index",
 		command: "explain",
 		args: ["--file", defectFile("good-index.sql"), "--params", '["User123456@Example.com"]'],
@@ -180,6 +246,12 @@ export const DEFECTS: readonly Defect[] = [
 		command: "explain",
 		args: ["--file", defectFile("hash-aggregate-small.sql")],
 		expect: { absentRules: PLANTED_RULES },
+	},
+	{
+		id: "security-app-role-control",
+		command: "audit",
+		args: ["--security", "--app-role", "khazad_eval_app"],
+		expect: { absentRules: APP_ROLE_RULES },
 	},
 	{
 		id: "non-sargable-fix",
