@@ -51,13 +51,20 @@ const MAP = QUOTED("@map");
 const TABLE_MAP = QUOTED("@@map");
 const SCHEMA = QUOTED("@@schema");
 
-export function parsePrismaSchema(files: SchemaFile[]): PrismaSchema {
+export type UrlEnvironment = Record<string, string | undefined>;
+
+/**
+ * Parses the models, generators and datasource provider of Prisma schema files. A model with no `@@schema`
+ * sits in the `?schema=` of the datasource url, a literal or the `env("NAME")` read from `env`, else `public`.
+ */
+export function parsePrismaSchema(files: SchemaFile[], env: UrlEnvironment = {}): PrismaSchema {
 	const blocks = files.flatMap(blocksOf);
 	const modelNames = new Set(blocks.filter((block) => block.kind === "model").map((block) => block.name));
 	const datasource = blocks.find((block) => block.kind === "datasource");
+	const defaultSchema = datasource ? urlSchema(datasource.body, env) : "public";
 
 	return {
-		models: blocks.filter((block) => block.kind === "model").map((block) => modelOf(block, modelNames)),
+		models: blocks.filter((block) => block.kind === "model").map((block) => modelOf(block, modelNames, defaultSchema)),
 		generators: blocks.filter((block) => block.kind === "generator").map(generatorOf),
 		provider: datasource ? setting(datasource.body, "provider") : undefined,
 	};
@@ -111,16 +118,26 @@ function blocksOf(file: SchemaFile): Block[] {
 }
 
 function withoutComments(text: string): string {
-	return text.replace(/\/\/[^\n]*/g, (comment) => " ".repeat(comment.length));
+	return text.replace(/"(?:[^"\\\n]|\\.)*"|\/\/[^\n]*/g, (token) =>
+		token.startsWith("//") ? " ".repeat(token.length) : token,
+	);
 }
 
-function modelOf(block: Block, modelNames: Set<string>): PrismaModel {
+function urlSchema(datasourceBody: string, env: UrlEnvironment): string {
+	const named = /^\s*url\s*=\s*env\(\s*"([^"]*)"\s*\)/m.exec(datasourceBody)?.[1];
+	const url = named ? env[named] : setting(datasourceBody, "url");
+	const query = url?.split("?")[1] ?? "";
+
+	return new URLSearchParams(query).get("schema") || "public";
+}
+
+function modelOf(block: Block, modelNames: Set<string>, defaultSchema: string): PrismaModel {
 	const lines = block.body.split("\n").map((line) => line.trim());
 
 	return {
 		name: block.name,
 		table: TABLE_MAP.exec(block.body)?.[1] ?? block.name,
-		schema: SCHEMA.exec(block.body)?.[1] ?? "public",
+		schema: SCHEMA.exec(block.body)?.[1] ?? defaultSchema,
 		fields: lines.flatMap((line) => scalarField(line, modelNames)),
 		file: block.file,
 		closeOffset: block.closeOffset,
