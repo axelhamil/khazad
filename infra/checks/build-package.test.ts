@@ -55,6 +55,15 @@ describe("buildPackage", () => {
 		expect(readme).not.toMatch(/^https:\/\/github\.com\/user-attachments/m);
 	});
 
+	test("is an OpenCode plugin whose bin/khazad runs the bundle next to it", async () => {
+		const manifest = JSON.parse(readFileSync(join(out, "package.json"), "utf8"));
+		const { default: plugin } = await import(join(out, manifest.exports["."]));
+		const shim = spawnSync([join(out, "bin", "khazad"), "rules"], { cwd: outside });
+
+		expect(plugin).toMatchObject({ id: "khazad", setup: expect.any(Function) });
+		expect(shim.stdout.toString()).toContain("seq_scan");
+	});
+
 	test("ships the bundle with its bun shebang plus the agent adapters and the rule fiches", () => {
 		expect(readFileSync(join(out, "khazad.js"), "utf8").startsWith("#!/usr/bin/env bun\n")).toBe(true);
 		expect(statSync(join(out, "khazad.js")).mode & 0o111).not.toBe(0);

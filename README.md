@@ -55,12 +55,12 @@ npx khazad probe    # Bun 1.4.4 or later, DATABASE_URL on a local PostgreSQL 13 
 
 <!-- Demo slot: the first video of this file is also the demo of the docs site home. -->
 
-https://github.com/user-attachments/assets/662e2d4b-1e82-49b8-908e-ea80b3f82f71
+https://github.com/user-attachments/assets/606a3230-e66a-4bbe-9a64-ef39df23c8bd
 
-<sub>55 seconds, every number from a real khazad run: a Drizzle N+1, a lost <code>where</code> filter, a guessed index rejected, the measured winner kept. Video not playing? The <a href="docs/assets/khazad-intro.png">poster</a> or the <a href="https://axelhamil.github.io/khazad/demos.html">demos page</a>.</sub>
+<sub>65 seconds, every number from a real run: <code>/khazad-autopilot</code> in a Claude Code session, the <code>sql-verifier</code> downgrading a claim, a fix kept on a real app. Reads fully muted. Video not playing? The <a href="docs/assets/khazad-intro.png">poster</a> or the <a href="https://axelhamil.github.io/khazad/demos.html">demos page</a>.</sub>
 
 > [!TIP]
-> Using Claude Code, Codex or OpenCode? `khazad install --harness claude` (or `codex`, `opencode`) adds the `sql-optimizer` and `sql-verifier` agents and the `/khazad-*` commands. Then ask about a slow query, or type `/khazad-slow`.
+> Using Claude Code, Codex or OpenCode? [Install in your agent](#install-in-your-agent): a plugin, or `khazad install --harness claude` (or `codex`, `opencode`), adds the `sql-optimizer` and `sql-verifier` agents and the `/khazad-*` commands. Then ask about a slow query, or type `/khazad-slow`.
 
 > [!WARNING]
 > **Work in progress.** khazad is in `0.x`: commands, options and the JSON contract may still change.
@@ -108,7 +108,7 @@ npx khazad explain -e "SELECT * FROM pg_class WHERE relname = \$1" --params '["p
 <details>
 <summary>The install script: package and agent files in one go</summary>
 
-22 lines, read it first; the sha256 pins it:
+Without a plugin, the script does it in 22 lines, read it first; the sha256 pins it:
 
 ```sh
 curl -fsSL -o install.sh \
@@ -120,6 +120,30 @@ echo "b13baf9e19b7b89281061565ed44a3b7cec0ba1cdc87d6688fcff9bb4ea1cf53  install.
 </details>
 
 Each section below starts from a real defect planted in `fixtures/eval` (the ones the bench checks, each next to its control), runs khazad on it from a clone of this repo and ends on the measured fix. Numbers come from a throwaway database with `fixtures/eval/schema.sql` and `seed.sql` applied; yours will vary, the verdicts should not.
+
+## Install in your agent
+
+OpenCode, in `opencode.json` (updates itself, from the first release after 0.1.1):
+
+```json
+{ "plugins": ["khazad@latest"] }
+```
+
+Claude Code (then turn on auto-update in `/plugin`, **Marketplaces**):
+
+```sh
+claude plugin marketplace add axelhamil/khazad && claude plugin install khazad@khazad
+```
+
+On OpenCode the agents run on the model of the session that calls them. To give them another one, use the object form (`khazad install --harness opencode` takes the same value as `--model`):
+
+```json
+{ "plugins": [{ "package": "khazad@latest", "options": { "model": "anthropic/claude-opus-5-5#high" } }] }
+```
+
+Then ask the `sql-optimizer` agent about a slow query or type `/khazad-slow`. The plugin brings the agents, the commands and the matching `khazad` CLI; only [Bun](https://bun.sh) 1.4.4 or later is needed. From a checkout, OpenCode takes `"plugins": ["/path/to/khazad/apps/opencode-plugin"]`. Codex and manual setups use `khazad install --harness codex` (or `claude`, `opencode`).
+
+Already ran `khazad install` there? Its files win over the OpenCode plugin, remove them first: `khazad install --harness opencode --uninstall`. Details: [docs/plugins.md](docs/plugins.md).
 
 ## Measure
 
@@ -321,9 +345,9 @@ CREATE INDEX CONCURRENTLY "users_email_idx" ON "users" USING btree ("email");
 
 ## AI agents
 
-`khazad install --harness claude` (or `codex`, `opencode`) installs the loop of [Why khazad](#why-khazad) for your agent: `sql-optimizer` measures and proposes, `sql-verifier` is read only and tries to break the proposal, and the stored verdict is the verifier's. Five commands come with them: `/khazad-audit`, `/khazad-pr`, `/khazad-security`, `/khazad-slow` and `/khazad-autopilot` (skills named `$khazad-audit` and so on in Codex).
+The [plugin](#install-in-your-agent), or `khazad install --harness codex` (or `claude`, `opencode`), installs the loop of [Why khazad](#why-khazad) for your agent: `sql-optimizer` measures and proposes, `sql-verifier` is read only and tries to break the proposal, and the stored verdict is the verifier's. Five commands come with them: `/khazad-audit`, `/khazad-pr`, `/khazad-security`, `/khazad-slow` and `/khazad-autopilot` (skills named `$khazad-audit` and so on in Codex).
 
-On Claude Code the plugin works too: `claude plugin marketplace add axelhamil/khazad`, then `claude plugin install khazad@khazad`. `apps/mcp` also exposes `probe`, `investigate`, `advise-index`, `audit` and `rules` to any MCP client over stdio, read only:
+`apps/mcp` also exposes `probe`, `investigate`, `advise-index`, `audit` and `rules` to any MCP client over stdio, read only:
 
 ```sh
 claude mcp add khazad -- bun /path/to/khazad/apps/mcp/src/main.ts    # or: codex mcp add
@@ -364,7 +388,7 @@ https://github.com/user-attachments/assets/cb7cfa1d-13e9-4574-94bb-3405a478447c
 
 <sub>Video not playing? The <a href="docs/assets/autopilot-cli.png">final frame</a> or the <a href="https://axelhamil.github.io/khazad/demos.html#autopilot-in-the-terminal">demos page</a>.</sub>
 
-**In your agent.** `/khazad-autopilot 5` runs `khazad autopilot --agent none`, hands each dossier to `sql-optimizer`, writes its proposal, resumes, hands each `verify.json` to `sql-verifier`, writes its verdict unchanged and resumes to the report. The agent eval runs exactly that on saas-starter (`pnpm eval:agent --model claude-sonnet-5-5 --top 5`); last run, Claude Code with Sonnet:
+**In your agent.** With the plugin or `khazad install --harness claude`, `/khazad-autopilot 5` runs `khazad autopilot --agent none`, hands each dossier to `sql-optimizer`, writes its proposal, resumes, hands each `verify.json` to `sql-verifier`, writes its verdict unchanged and resumes to the report. The agent eval runs exactly that on saas-starter (`pnpm eval:agent --model claude-sonnet-5-5 --top 5`); last run, Claude Code with Sonnet:
 
 | Query | Proposal | `verify` | `sql-verifier` | Label |
 | --- | --- | --- | --- | --- |
@@ -384,7 +408,7 @@ https://github.com/user-attachments/assets/f5d78c2e-cdbb-43c5-acae-58ffdb69cf2b
 
 <sub>Video not playing? The <a href="docs/assets/autopilot-agent.png">final frame</a> or the <a href="https://axelhamil.github.io/khazad/demos.html#autopilot-in-claude-code">demos page</a>.</sub>
 
-On Codex the same loop is the `$khazad-autopilot` skill; on OpenCode, the `/khazad-autopilot` command. Both come from `khazad install --harness codex` or `opencode`.
+On Codex the same loop is the `$khazad-autopilot` skill; on OpenCode, the `/khazad-autopilot` command. The first comes from `khazad install --harness codex`, the second from the OpenCode plugin.
 
 ## Safety
 
@@ -418,7 +442,7 @@ On Codex the same loop is the `$khazad-autopilot` skill; on OpenCode, the `/khaz
 | `rules` | Every rule id, or the fiche of one: why, how to read it, the fix |
 | `diff` | New, fixed and worsened findings between two recorded runs |
 | `baseline` | Accept, list and prune the findings in `.khazad/baseline.json` |
-| `install` | The agents and slash commands for Claude Code, Codex or OpenCode |
+| `install` | The agents and slash commands for Claude Code, Codex or OpenCode; `--uninstall` removes them |
 | `init` | Write `khazad.config.ts` from the repo |
 
 | Exit code | Meaning |
@@ -460,9 +484,10 @@ The one false alarm left is `tenant_predicate_missing` on the sign up invitation
 | `khazad --help` | every command, option, threshold and exit code |
 | [SECURITY.md](SECURITY.md) | the threat model and how to report a vulnerability |
 | [known limitations](docs/known-limitations.md) | the gaps khazad knows about, with their reason |
+| [plugins](docs/plugins.md) | OpenCode and Claude Code plugins: updates, checkout form, switching from `khazad install` |
 | [GitHub Action](docs/github-action.md) | inputs, SARIF, the PR comment, fork limits |
 | [real app eval](docs/eval/real-app.md) | misses, false alarms and agent precision on a real open source Drizzle app |
-| [roadmap](docs/roadmap/ROADMAP.md) | every ticket is done, the last one KZD-36 (autopilot drives the agent CLI); the gaps the real app eval found are in the known limitations or closed by KZD-34 |
+| [roadmap](docs/roadmap/ROADMAP.md) | every ticket is done, the last one KZD-37 (OpenCode and Claude Code plugins); the gaps the real app eval found are in the known limitations or closed by KZD-34 |
 | [research](docs/research/report.md) | why khazad exists and how it compares with other tools |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | setup, the checks, adding a rule or a planted defect |
 

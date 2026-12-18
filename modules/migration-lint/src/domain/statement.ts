@@ -1,5 +1,15 @@
-import { splitStatements, type Token, tokenize, unquoteIdentifier } from "@packages/kit/sql-text";
-import { indexAtDepthZero, parenGroup, readName, skipWords, splitTopLevel, textOf, word } from "./sql-cursor.ts";
+import { splitStatements, type Token, tokenize } from "@packages/kit/sql-text";
+import {
+	identifierName,
+	indexAtDepthZero,
+	keywordAt,
+	parenGroup,
+	readName,
+	skipWords,
+	splitTopLevel,
+	textOf,
+	word,
+} from "./sql-cursor.ts";
 
 export interface ColumnDef {
 	name: string;
@@ -135,7 +145,7 @@ function parseCreateTable(sql: string, tokens: Token[], tableAt: number) {
 
 function parseCreateIndex(sql: string, tokens: Token[], indexAt: number) {
 	const concurrently = word(tokens, indexAt + 1) === "CONCURRENTLY";
-	const onAt = indexAtDepthZero(tokens, indexAt, (token) => token.kind === "word" && token.text.toUpperCase() === "ON");
+	const onAt = keywordAt(tokens, indexAt, "ON");
 	const table = onAt === -1 ? undefined : readName(sql, tokens, skipWords(tokens, onAt + 1, ["ONLY"]));
 	const indexWord = tokens[indexAt];
 
@@ -248,11 +258,7 @@ function parseAlterColumn(sql: string, tokens: Token[]): Action {
 
 	if (typeAt === rest) return { type: "other" };
 
-	const usingAt = indexAtDepthZero(
-		tokens,
-		typeAt,
-		(token) => token.kind === "word" && token.text.toUpperCase() === "USING",
-	);
+	const usingAt = keywordAt(tokens, typeAt, "USING");
 	const typeTokens = tokens.slice(typeAt, usingAt === -1 ? undefined : usingAt);
 
 	return { type: "alter_type", column, typeSql: textOf(sql, typeTokens), using: usingAt !== -1 };
@@ -286,7 +292,7 @@ function nextStopWord(tokens: Token[], from: number): number {
 }
 
 function clauseAfter(tokens: Token[], keyword: string): Token[] {
-	const at = indexAtDepthZero(tokens, 1, (token) => token.kind === "word" && token.text.toUpperCase() === keyword);
+	const at = keywordAt(tokens, 1, keyword);
 
 	if (at === -1) return [];
 
@@ -313,8 +319,4 @@ function isVolatile(tokens: Token[]): boolean {
 
 		return called && !NON_VOLATILE_FUNCTIONS.has(identifierName(token).toLowerCase());
 	});
-}
-
-function identifierName(token: Token): string {
-	return token.kind === "identifier" ? unquoteIdentifier(token.text) : token.text.toLowerCase();
 }

@@ -11,10 +11,6 @@ import type {
 } from "../services/investigation.ts";
 import { findingItem } from "./report.ts";
 
-/**
- * Text of an investigation dossier: fixed sections in a fixed order, fixed number formats, so the same
- * repo and data give the same text except the timing fields. `grouped` adds the statements summary (--run).
- */
 export function investigationText(dossier: Dossier, grouped: boolean, ui: Ui): string {
 	const many = dossier.statements.length > 1;
 	const parts = [ui.section("1. Environment", environmentText(dossier.environment, ui))];
@@ -100,16 +96,22 @@ function tablesText(tables: TableRow[], ui: Ui): string {
 			bytes(row.totalBytes),
 			ago(row.analyzeAge),
 			ago(row.autoanalyzeAge),
-			row.stale
-				? row.hasStats
-					? `yes (${int(row.modifiedSinceAnalyze)} mod, ${int(row.pages)} -> ${int(row.currentPages)} pages, ${int(row.liveRows)} live${row.vacuumedSinceAnalyze ? ", vacuumed" : ""})`
-					: "yes (no stats)"
-				: "no",
+			staleText(row),
 			row.writesPerHour === undefined ? "-" : int(row.writesPerHour),
 			pct(row.hotRatio),
 			row.small ? "yes (seed needed)" : "no",
 		]),
 	);
+}
+
+function staleText(row: TableRow): string {
+	if (!row.stale) return "no";
+
+	if (!row.hasStats) return "yes (no stats)";
+
+	const vacuumed = row.vacuumedSinceAnalyze ? ", vacuumed" : "";
+
+	return `yes (${int(row.modifiedSinceAnalyze)} mod, ${int(row.pages)} -> ${int(row.currentPages)} pages, ${int(row.liveRows)} live${vacuumed})`;
 }
 
 function ago(seconds: number | undefined): string {

@@ -1,0 +1,34 @@
+db: postgres://postgres:***@127.0.0.1:PORT/goldens (from --url) · PostgreSQL V
+usage counters cover T (since server start (never reset)); a replica may use indexes unused here. Proposals only.
+
+## Unused indexes (idx_scan = 0, not unique/PK/constraint) (2)
+index  table  size
+events_tenant_copy_idx  events  216.0 kB
+events_tenant_idx  events  216.0 kB
+-> drop candidates if the counters cover a full business cycle (DROP INDEX CONCURRENTLY in a migration)
+
+## Duplicate indexes (same columns, opclasses, predicate, expressions) (1)
+index  duplicate of  table  size
+events_tenant_copy_idx  events_tenant_idx  events  216.0 kB
+-> drop the first one, keep the unique/PK or older one
+
+## Redundant indexes (key columns a strict prefix of another index) (0)
+none
+
+## Invalid indexes (0)
+none
+
+## Foreign keys without a leading index on the referencing columns (0)
+none
+
+## Tables with dead tuples > D or never analyzed (0)
+none
+
+## Cache hit ratio < D on tables > 10.0 MB (0)
+none
+
+## Sequences above D of their max (0)
+none
+
+## Low HOT update ratio (< D on > 1000 updates) (0)
+none

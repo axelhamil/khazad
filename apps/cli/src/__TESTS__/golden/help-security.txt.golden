@@ -1,0 +1,49 @@
+khazad security [--repo DIR] [--path P]... [--tenant-column C]... [--migrations DIR] [--app-role NAME] [--sensitive-columns a,b] [--offline]
+  every security rule in one report: Drizzle code, drizzle-kit migrations, catalog (roles, grants, RLS), drizzle-orm CVEs
+  --repo DIR      package that depends on drizzle-orm (config drizzle.repo, default .): its own typescript
+                  parses the code, its installed drizzle-orm is checked against the committed CVE table
+  --path P        file or directory to scan, repeatable (default: --repo); node_modules, dist, build and
+                  dot directories are skipped
+  --tenant-column C  tenant column, `col`, `table.col` or `schema.table.col`, repeatable (config tenantColumns):
+                  a select, update, delete or db.query read of a pgTable of --repo carrying it, whose where
+                  and join conditions name no tenant column, is reported; a predicate it cannot read (a
+                  variable, a helper, $dynamic) is skipped; mark an admin query with a comment
+                  `// khazad-ignore tenant_predicate_missing` on its line or above its statement; the catalog
+                  side lists its tables without RLS and RLS with a policy that opens every tenant
+  --migrations D  drizzle-kit out folder (config drizzle.migrations, default <repo>/drizzle when it exists):
+                  the security rules of `migrations lint`, no lock rule
+  --app-role N    role the app connects as (config security.appRole), --sensitive-columns as in audit
+  --offline       skip the catalog (no database); otherwise it reads the catalog like `audit --security`
+  checked         code: sql_raw_dynamic, sql_identifier_dynamic, execute_dynamic_string,
+                  sql_string_concatenation, drizzle_orm_vulnerable_version, tenant_predicate_missing; footguns:
+                  where_may_be_undefined (and()/or() of optional filters, the where vanishes),
+                  write_without_where, mass_assignment (request body to values()/set() with no schema parse),
+                  like_unescaped_input, limit_from_input; migrations: rls_disabled,
+                  policy_dropped and the grants, roles, SECURITY DEFINER and extensions they plant; catalog: the
+                  rules of `audit --security`; each finding has a CWE and a security-severity (--sarif)
+  not checked     anything else: dependencies other than drizzle-orm, app code outside Drizzle calls, the
+                  prod server's roles and settings (environment findings are facts of this server); a rule
+                  that cannot run is listed under Not checked, never a silent pass
+  --fail-on high  exit 1 on a finding of that security severity or above (critical, high, medium, low)
+
+Global options:
+  --config FILE        project config (default khazad.config.ts at the git root); every setting below, --repo,
+                       --schema and --tenant-column: a flag wins over the config, the config over the default
+  --url URL            database URL (else config database, else env DATABASE_URL, else .env / .env.example up to the git root)
+  --json               machine output
+  --sarif              SARIF 2.1.0 log of the findings that have a file and line (--file, drizzle --run call site),
+                       uris relative to %SRCROOT% (the git root, else the working directory); a finding without
+                       one (-e, stdin, drizzle build mode) or outside that root is left out; not with --json
+  --timeout 30s        SET LOCAL statement_timeout (config thresholds.statementTimeout)
+  --lock-timeout 2s    SET LOCAL lock_timeout (config thresholds.lockTimeout)
+  --fail-on none       exit 1 when a finding matches: none (default), any, new, a security severity critical, high,
+                       medium or low (a security finding of that band or above, GitHub's security-severity bands 9.0,
+                       7.0, 4.0, 0.1), or rule ids rule_a,rule_b (config failOn; a config ignore entry with only a rule
+                       drops that rule's findings from --fail-on and --sarif)
+                       new: only a finding absent from .khazad/baseline.json (or with no fingerprint), or accepted but
+                       up by more than 25 % and 100 buffers since; no baseline file means every finding is new; the
+                       findings that fail are named on stderr; commands that report none (statements) never fail
+  --record             append one line to .khazad/runs.jsonl (config state.record, state.dir): command, rule ids,
+                       finding and statement fingerprints, verdicts; never a query or a value; only for commands that
+                       report findings, statements or verdicts (e.g. explain, audit, security, verify, drizzle)
+  -h, --help           help

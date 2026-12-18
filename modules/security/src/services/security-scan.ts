@@ -1,13 +1,14 @@
 import { join, relative } from "node:path";
 import type { CommandResult } from "@packages/contract/outputs";
+import { DRIZZLE_FOOTGUN_RULE_IDS } from "@packages/contract/rule-ids";
 import type { RepoPackage, RepoPackages } from "../application/ports/repo-packages.port.ts";
-import { CODE_RULES, codeHint } from "../domain/code-findings.ts";
+import { CODE_HINTS, CODE_RULES } from "../domain/code-findings.ts";
 import { type Advisory, DRIZZLE_ORM_ADVISORIES } from "../domain/drizzle-orm-advisories.ts";
-import { FOOTGUN_RULES } from "../domain/footgun-findings.ts";
 import { TENANT_RULE, type TenantTable, tenantHint } from "../domain/tenant-findings.ts";
 import { dependencyLine, readSource, sourceFiles } from "../infrastructure/source-files.ts";
 import { matchingAdvisories } from "./advisories.ts";
-import { isTypeScriptApi, scanSource, type TypeScriptApi } from "./code-scan.ts";
+import { isTypeScriptApi, scanSource } from "./code-scan.ts";
+import type { TypeScriptApi } from "./source-scope.ts";
 import { scanTenantPredicates, tenantTablesOf } from "./tenant-scan.ts";
 
 export type SecurityReport = CommandResult<"security">;
@@ -58,7 +59,7 @@ function codeFindingsOf(ts: TypeScriptApi, file: string, cwd: string, tenantTabl
 	const location = relative(cwd, file);
 	const text = readSource(file);
 	const injections = scanSource(ts, file, text).map((hit) =>
-		finding(hit.rule, hit.excerpt, codeHint(hit.rule), { file: location, line: hit.line }),
+		finding(hit.rule, hit.excerpt, CODE_HINTS[hit.rule], { file: location, line: hit.line }),
 	);
 	const tenants = scanTenantPredicates(ts, file, text, tenantTables).map((hit) =>
 		finding(TENANT_RULE, hit.excerpt, tenantHint(hit.table), { file: location, line: hit.line }),
@@ -108,7 +109,7 @@ function notChecked(
 
 	if (!ts)
 		entries.push({
-			rules: [...CODE_RULES, TENANT_RULE, ...FOOTGUN_RULES],
+			rules: [...CODE_RULES, TENANT_RULE, ...DRIZZLE_FOOTGUN_RULE_IDS],
 			reason: `no typescript resolves from ${repo}: the code rules parse with the repo's own typescript, install it`,
 		});
 

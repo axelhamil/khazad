@@ -4,7 +4,7 @@ import type { Session } from "@packages/pg/connection";
 import type { MeasuredQuery } from "@packages/pg/guard";
 import type { Verdict } from "./domain/verdict.ts";
 import { hypotheticalPlans } from "./infrastructure/hypothetical.ts";
-import { analyzeTables, type MeasureInput, runSetups, verbosePlan } from "./infrastructure/measure.ts";
+import { type MeasureInput, verbosePlan, withPreparedCatalog } from "./infrastructure/measure.ts";
 import { measureCandidate } from "./services/comparison.ts";
 import {
 	MEASURE_OPTIONS,
@@ -15,8 +15,7 @@ import {
 	readQuery,
 } from "./services/query-input.ts";
 
-/** A query to measure with the options of its command context. */
-export interface IndexMeasureRequest {
+interface IndexMeasureRequest {
 	context: CommandContext<Session>;
 	query: MeasuredQuery;
 	params: unknown[];
@@ -53,16 +52,8 @@ export const indexMeasurer: IndexMeasurerService = {
 		params: readParams(context.values),
 	}),
 	readAlsoParams: (context) => readParamSets(context.values, "also-params"),
-	verbosePlan: async (session, input) => {
-		const measureRequest = inputOf(input);
-
-		return session.transaction("write", async (tx) => {
-			await runSetups(tx, measureRequest.setups);
-			await analyzeTables(tx, measureRequest.analyzeTables);
-
-			return verbosePlan(tx, input.query, input.params);
-		});
-	},
+	verbosePlan: async (session, input) =>
+		withPreparedCatalog(session, inputOf(input), (tx) => verbosePlan(tx, input.query, input.params)),
 	withIndexes: async (session, input, ddls) => {
 		const baseline = inputOf(input);
 		const { after, verdict } = await measureCandidate(session, baseline, { ...baseline, indexes: ddls });

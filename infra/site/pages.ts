@@ -22,7 +22,7 @@ export const GROUPS: readonly Page["group"][] = ["Start", "Proof", "Reference", 
 
 /** The pages of each sidebar group but Rules, in order (Rules lists every rule id). */
 export const NAV_ORDER: Record<Exclude<Page["group"], "Rules">, readonly string[]> = {
-	Start: ["guide.html", "demos.html", "cli.html", "security.html"],
+	Start: ["guide.html", "demos.html", "plugins.html", "cli.html", "security.html"],
 	Proof: ["eval/real-app.html", "eval/agent-eval.html", "known-limitations.html"],
 	Reference: ["thresholds.html", "seed.html", "state.html", "github-action.html"],
 	Project: ["roadmap/index.html", "contributing.html", "releasing.html"],
@@ -35,6 +35,7 @@ const GUIDE_INTRO =
 const FILES: readonly { path: string; group: Page["group"]; title?: string }[] = [
 	{ path: "SECURITY.md", group: "Start" },
 	{ path: "docs/demos.md", group: "Start", title: "Demos" },
+	{ path: "docs/plugins.md", group: "Start", title: "Plugins" },
 	{ path: "docs/eval/real-app.md", group: "Proof", title: "Real app eval" },
 	{ path: "docs/eval/agent-eval.md", group: "Proof", title: "Agent eval" },
 	{ path: "docs/known-limitations.md", group: "Proof" },

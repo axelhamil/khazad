@@ -6,7 +6,6 @@ import { decide, type Verdict } from "../domain/verdict.ts";
 import { hypotheticalPlans } from "../infrastructure/hypothetical.ts";
 import { type MeasureInput, measure } from "../infrastructure/measure.ts";
 
-/** What compare measures against the baseline: a rewrite, indexes, extra setups, or several of them. */
 export interface CandidateChange {
 	query: MeasuredQuery;
 	params?: unknown[];
@@ -15,7 +14,6 @@ export interface CandidateChange {
 	location?: SourceLocation;
 }
 
-/** The hypopg pass of compare: estimated costs before and after, or why it was skipped. */
 export interface HypotheticalResult {
 	available: boolean;
 	costBefore?: number;
@@ -24,18 +22,13 @@ export interface HypotheticalResult {
 	note: string;
 }
 
-/** A baseline and a candidate measured, the verdict, and the hypopg pass when the candidate adds indexes. */
-export interface Comparison {
+interface Comparison {
 	before: Measurement;
 	after: Measurement;
 	verdict: Verdict;
 	hypothetical: HypotheticalResult | undefined;
 }
 
-/**
- * Measures the baseline then the candidate in two separate rolled-back transactions and decides keep or
- * reject on buffers (`decide`, the rule it prints): the one comparison compare, drizzle and advise-index share.
- */
 export async function measureCandidate(
 	session: Session,
 	baselineInput: MeasureInput,
@@ -47,9 +40,6 @@ export async function measureCandidate(
 	return { before, after, verdict: decide(before, after, candidateInput.indexes.length > 0) };
 }
 
-/**
- * `measureCandidate` preceded by the hypopg pass of the candidate's indexes, when it has some.
- */
 export async function compareCandidate(
 	session: Session,
 	baselineInput: MeasureInput,

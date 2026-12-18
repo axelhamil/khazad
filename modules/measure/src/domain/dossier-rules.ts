@@ -1,20 +1,14 @@
-import { type Measurement, runBuffers } from "./measurement.ts";
+import { type Measurement, type PlanMode, runBuffers } from "./measurement.ts";
 import { type Finding, GENERIC_WORSE_FACTOR } from "./plan-analysis.ts";
 
-/** A finding of an investigation dossier, with the scenario it was measured on (`hot custom`, `all`). */
 export type DossierFinding = Finding & { scenario: string };
 
-/** One measured scenario of an investigation: its name, the plan mode and the measurement. */
 export interface ScenarioRun {
 	scenario: string;
-	mode: "custom" | "generic";
+	mode: PlanMode;
 	measurement: Measurement;
 }
 
-/**
- * `generic_plan_worse`: per scenario, the generic plan has another shape than the custom one and its
- * median buffers exceed `GENERIC_WORSE_FACTOR` times the custom ones.
- */
 export function genericWorse(measured: ScenarioRun[]): DossierFinding[] {
 	return measured.flatMap((generic) => {
 		const custom = measured.find((item) => item.scenario === generic.scenario && item.mode === "custom");
@@ -43,7 +37,6 @@ export function genericWorse(measured: ScenarioRun[]): DossierFinding[] {
 	});
 }
 
-/** `n_plus_one`: the statement at `position` ran `calls` times with different params (Drizzle --run). */
 export function nPlusOne(calls: number, position: number): DossierFinding[] {
 	if (calls <= 1) return [];
 

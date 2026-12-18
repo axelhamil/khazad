@@ -1,7 +1,7 @@
 import { DatabaseError, describeError, KhazadError, UsageError } from "@packages/kit/errors";
 import { isObject, type JsonObject, median, num, optNum, str } from "@packages/kit/values";
 import { type Capabilities, supports } from "@packages/pg/capabilities";
-import type { Session, Tx } from "@packages/pg/connection";
+import type { Row, Session, Tx } from "@packages/pg/connection";
 import { assertSafeSql, type MeasuredQuery } from "@packages/pg/guard";
 import type { Progress } from "@packages/tui/progress";
 import {
@@ -45,15 +45,7 @@ const CHECK_STATEMENT = "khazad_check";
 const TEXT_PLAN_MAX_LINES = 80;
 const TABLE_NAME = /^("[^"]+"|[A-Za-z_][\w$]*)(\.("[^"]+"|[A-Za-z_][\w$]*))?$/;
 
-/**
- * Runs the full measurement of one query in one transaction that is always rolled back:
- * setup scripts, candidate indexes, ANALYZE, then N EXPLAIN ANALYZE runs of a prepared statement
- * (custom or generic plan), one TEXT run for display, findings on the median run.
- * Contract: nothing persists; each run is isolated by a savepoint so DML runs see the same state.
- */
 export async function measure(session: Session, input: MeasureInput): Promise<Measurement> {
-	if (input.runs < 1) throw new UsageError("--runs must be at least 1.");
-
 	if (input.checkResults && input.query.writes)
 		throw new UsageError("--check-results compares rows of a read query: it cannot wrap a writing statement.");
 
@@ -63,64 +55,85 @@ export async function measure(session: Session, input: MeasureInput): Promise<Me
 }
 
 function needsWrites(input: MeasureInput): boolean {
-	return input.write || input.setups.length > 0 || input.indexes.length > 0 || input.analyzeTables.length > 0;
+	return input.write || input.indexes.length > 0 || changesCatalog(input);
+}
+
+type CatalogChanges = Pick<MeasureInput, "setups" | "analyzeTables">;
+
+export function changesCatalog({ setups, analyzeTables: tables }: CatalogChanges): boolean {
+	return setups.length > 0 || tables.length > 0;
+}
+
+export async function withPreparedCatalog<T>(
+	session: Session,
+	changes: CatalogChanges,
+	work: (tx: Tx) => Promise<T>,
+): Promise<T> {
+	return session.transaction(changesCatalog(changes) ? "write" : "read", async (tx) => {
+		await runSetups(tx, changes.setups);
+		await analyzeTables(tx, changes.analyzeTables);
+
+		return work(tx);
+	});
 }
 
 async function measureInTransaction(tx: Tx, capabilities: Capabilities, input: MeasureInput): Promise<Measurement> {
+	const created = await prepareCatalog(tx, input);
+	const execute = await prepareQuery(tx, input.query, input.params);
+	const options = explainOptions(capabilities, input.write);
+	const { representative, ...summary } = summarize(await explainRuns(tx, options, execute, input));
+	const shownPlan = trimPlan(await explainText(tx, options, execute), input.full);
+	const plan = planOf(representative);
+	const used = indexesUsed(plan);
+	const indexOnly = created.length > 0 ? await indexOnlyCapable(tx, execute) : [];
+
+	return {
+		mode: input.mode,
+		explainOptions: options,
+		...summary,
+		plan: representative,
+		planShape: planShape(plan),
+		textPlan: shownPlan.text,
+		hiddenPlanLines: shownPlan.hidden,
+		rowCount: summary.median.rows,
+		resultHash: input.checkResults ? await resultHash(tx, input.query, execute) : undefined,
+		genericShape: input.mode === "generic" ? await genericShape(tx, capabilities, input.query) : undefined,
+		indexes: created.map((index) => createdIndex(index, used, indexOnly)),
+		indexesUsed: used,
+	};
+}
+
+async function prepareCatalog(tx: Tx, input: MeasureInput): Promise<NewIndex[]> {
 	if (input.setups.length > 0) input.progress.step("setup");
 
 	await runSetups(tx, input.setups);
 
 	if (input.indexes.length > 0) input.progress.step("building the index");
 
-	const indexes = await createIndexes(tx, input.indexes);
+	const created = await createIndexes(tx, input.indexes);
 
 	await analyzeTables(tx, input.analyzeTables);
 	await tx.rows(`SET LOCAL plan_cache_mode = ${input.mode === "generic" ? "force_generic_plan" : "force_custom_plan"}`);
 
-	const execute = await prepareQuery(tx, input.query, input.params);
-	const options = explainOptions(capabilities, input.write);
-	const results = await explainRuns(tx, options, execute, input);
-	const textPlan = await explainText(tx, options, execute);
-	const summary = summarize(results);
-	const shownPlan = trimPlan(textPlan, input.full);
-	const used = indexesUsed(planOf(summary.representative));
-	const indexOnly = indexes.length > 0 ? await indexOnlyCapable(tx, execute) : [];
+	return created;
+}
+
+function createdIndex(index: NewIndex, used: string[], indexOnly: string[]): CreatedIndex {
+	const { name, ddl, sizeBytes, table, visibleShare } = index;
 
 	return {
-		mode: input.mode,
-		explainOptions: options,
-		cold: summary.cold,
-		median: summary.median,
-		runs: summary.runs,
-		findings: summary.findings,
-		plan: summary.representative,
-		planShape: planShape(planOf(summary.representative)),
-		textPlan: shownPlan.text,
-		hiddenPlanLines: shownPlan.hidden,
-		rowCount: summary.median.rows,
-		resultHash: input.checkResults ? await resultHash(tx, input.query, execute) : undefined,
-		genericShape: input.mode === "generic" ? await genericShape(tx, capabilities, input.query) : undefined,
-		indexes: indexes.map(({ name, ddl, sizeBytes, table, visibleShare }) => ({
-			name,
-			ddl,
-			sizeBytes,
-			used: used.includes(name),
-			table,
-			visibleShare,
-			indexOnly: indexOnly.includes(name),
-		})),
-		indexesUsed: used,
+		name,
+		ddl,
+		sizeBytes,
+		used: used.includes(name),
+		table,
+		visibleShare,
+		indexOnly: indexOnly.includes(name),
 	};
 }
 
-/** Seed of `random()` set before any setup script, so seeds built with random() are reproducible. */
 export const SETUP_SEED = 0.42;
 
-/**
- * Runs setup scripts (several statements allowed) after the safety check, inside the open transaction,
- * after `setseed(SETUP_SEED)` so the same scripts always write the same data.
- */
 export async function runSetups(tx: Tx, setups: SetupScript[]): Promise<void> {
 	if (setups.length > 0) await tx.rows(`SELECT setseed(${SETUP_SEED})`);
 
@@ -140,48 +153,48 @@ async function withContext<T>(label: string, work: () => Promise<T>): Promise<T>
 	}
 }
 
-/** A candidate index created in the open transaction, with its oid for catalog reads. */
-export type NewIndex = Omit<CreatedIndex, "used" | "indexOnly"> & { oid: number };
+type NewIndex = Omit<CreatedIndex, "used" | "indexOnly"> & { oid: number };
 
-/**
- * Creates each `--index` DDL in the open transaction (one CREATE [UNIQUE] INDEX each, checked) and
- * returns the indexes it added. Contract: a DDL of another shape is a UsageError.
- */
 export async function createIndexes(tx: Tx, ddls: string[]): Promise<NewIndex[]> {
 	const created: NewIndex[] = [];
 
-	for (const ddl of ddls) {
-		assertIndexDdl(ddl);
-
-		const before = await indexOids(tx);
-
-		await withContext(`--index "${ddl}"`, () => tx.script(ddl));
-
-		const added = (await indexOids(tx)).filter((oid) => !before.includes(oid));
-		const rows = await tx.rows(
-			`SELECT c.oid::int8::float8 AS oid, c.relname AS name, pg_relation_size(c.oid)::float8 AS size,
-			        i.indrelid::regclass::text AS table_name,
-			        CASE WHEN t.relpages = 0 THEN 1 ELSE t.relallvisible::float8 / t.relpages END AS visible_share
-			 FROM pg_class c
-			 JOIN pg_index i ON i.indexrelid = c.oid
-			 JOIN pg_class t ON t.oid = i.indrelid
-			 WHERE c.oid = ANY('{${added.join(",")}}'::oid[])
-			 ORDER BY c.relname`,
-		);
-
-		created.push(
-			...rows.map((row) => ({
-				oid: num(row, "oid"),
-				name: str(row, "name"),
-				ddl,
-				sizeBytes: num(row, "size"),
-				table: str(row, "table_name"),
-				visibleShare: num(row, "visible_share"),
-			})),
-		);
-	}
+	for (const ddl of ddls) created.push(...(await createIndex(tx, ddl)));
 
 	return created;
+}
+
+async function createIndex(tx: Tx, ddl: string): Promise<NewIndex[]> {
+	assertIndexDdl(ddl);
+
+	const before = await indexOids(tx);
+
+	await withContext(`--index "${ddl}"`, () => tx.script(ddl));
+
+	const added = (await indexOids(tx)).filter((oid) => !before.includes(oid));
+
+	return readNewIndexes(tx, added, ddl);
+}
+
+async function readNewIndexes(tx: Tx, oids: number[], ddl: string): Promise<NewIndex[]> {
+	const rows = await tx.rows(
+		`SELECT c.oid::int8::float8 AS oid, c.relname AS name, pg_relation_size(c.oid)::float8 AS size,
+		        i.indrelid::regclass::text AS table_name,
+		        CASE WHEN t.relpages = 0 THEN 1 ELSE t.relallvisible::float8 / t.relpages END AS visible_share
+		 FROM pg_class c
+		 JOIN pg_index i ON i.indexrelid = c.oid
+		 JOIN pg_class t ON t.oid = i.indrelid
+		 WHERE c.oid = ANY('{${oids.join(",")}}'::oid[])
+		 ORDER BY c.relname`,
+	);
+
+	return rows.map((row) => ({
+		oid: num(row, "oid"),
+		name: str(row, "name"),
+		ddl,
+		sizeBytes: num(row, "size"),
+		table: str(row, "table_name"),
+		visibleShare: num(row, "visible_share"),
+	}));
 }
 
 function assertIndexDdl(ddl: string): void {
@@ -200,7 +213,6 @@ async function indexOids(tx: Tx): Promise<number[]> {
 	return rows.map((row) => num(row, "oid"));
 }
 
-/** ANALYZE each table (names validated) inside the open transaction. */
 export async function analyzeTables(tx: Tx, tables: string[]): Promise<void> {
 	for (const table of tables) {
 		if (!TABLE_NAME.test(table))
@@ -210,12 +222,7 @@ export async function analyzeTables(tx: Tx, tables: string[]): Promise<void> {
 	}
 }
 
-/**
- * Prepares the query as `khazad_q` and returns the EXECUTE call with the parameters as literals
- * quoted by the server (`quote_nullable`), so the planner sees the real values on a custom plan.
- * Contract: throws when `--params` does not match the `$n` placeholders.
- */
-export async function prepareQuery(tx: Tx, query: MeasuredQuery, params: unknown[]): Promise<string> {
+async function prepareQuery(tx: Tx, query: MeasuredQuery, params: unknown[]): Promise<string> {
 	if (params.length !== query.paramCount)
 		throw new UsageError(
 			`the query uses ${query.paramCount} parameter(s) ($1..$${query.paramCount}) but --params has ${params.length} value(s).`,
@@ -228,27 +235,27 @@ export async function prepareQuery(tx: Tx, query: MeasuredQuery, params: unknown
 	return literals.length === 0 ? `EXECUTE ${STATEMENT}` : `EXECUTE ${STATEMENT}(${literals.join(", ")})`;
 }
 
-/**
- * Plain `EXPLAIN (VERBOSE, FORMAT JSON)` of the query with these params as a custom plan, nothing executed:
- * schema-qualified relations and alias-qualified columns for catalog reads. Deallocates its statement.
- */
 export async function verbosePlan(tx: Tx, query: MeasuredQuery, params: unknown[]): Promise<JsonObject> {
 	await tx.rows("SET LOCAL plan_cache_mode = force_custom_plan");
 
+	return plannedJson(tx, query, params, (execute) =>
+		withContext("EXPLAIN (VERBOSE)", () => tx.rows(`EXPLAIN (VERBOSE, FORMAT JSON) ${execute}`)),
+	);
+}
+
+export async function plannedJson(
+	tx: Tx,
+	query: MeasuredQuery,
+	params: unknown[],
+	explain: (execute: string) => Promise<Row[]>,
+): Promise<JsonObject> {
 	const execute = await prepareQuery(tx, query, params);
 
 	try {
-		const rows = await withContext("EXPLAIN (VERBOSE)", () => tx.rows(`EXPLAIN (VERBOSE, FORMAT JSON) ${execute}`));
-
-		return parseJsonPlan(rows[0]?.["QUERY PLAN"]);
+		return jsonPlanOf(await explain(execute));
 	} finally {
-		await deallocateQuery(tx);
+		await tx.rows(`DEALLOCATE ${STATEMENT}`);
 	}
-}
-
-/** Drops the statement `prepareQuery` made, so the next PREPARE plans against the current catalog. */
-export async function deallocateQuery(tx: Tx): Promise<void> {
-	await tx.rows(`DEALLOCATE ${STATEMENT}`);
 }
 
 async function quoteParams(tx: Tx, params: unknown[]): Promise<string[]> {
@@ -317,55 +324,49 @@ async function explainRuns(tx: Tx, options: string[], execute: string, input: Me
 
 		const rows = await isolatedRun(tx, `EXPLAIN (${options.join(", ")}, FORMAT JSON) ${execute}`);
 
-		results.push(parseJsonPlan(rows[0]?.["QUERY PLAN"]));
+		results.push(jsonPlanOf(rows));
 	}
 
 	return results;
 }
 
-/**
- * Runs one statement in a savepoint rolled back right after, so the next run sees the same state.
- * Contract: a failed statement is rolled back to the savepoint too, the transaction stays usable, and
- * its error is rethrown as a DatabaseError labelled `label`.
- */
-export async function isolatedRun(tx: Tx, text: string, label = "EXPLAIN") {
-	await tx.rows("SAVEPOINT khazad_run");
+export async function isolatedRun(tx: Tx, text: string, label = "EXPLAIN"): Promise<Row[]> {
+	return inSavepoint(tx, "khazad_run", () => withContext(label, () => tx.rows(text)));
+}
+
+export async function inSavepoint<T>(tx: Tx, name: string, work: () => Promise<T>): Promise<T> {
+	await tx.rows(`SAVEPOINT ${name}`);
 
 	try {
-		const rows = await withContext(label, () => tx.rows(text));
+		const result = await work();
 
-		await releaseRun(tx);
+		await releaseSavepoint(tx, name);
 
-		return rows;
+		return result;
 	} catch (error) {
-		await releaseRun(tx).catch(() => undefined);
+		await releaseSavepoint(tx, name).catch(() => undefined);
 
 		throw error;
 	}
 }
 
-async function releaseRun(tx: Tx): Promise<void> {
-	await tx.rows("ROLLBACK TO SAVEPOINT khazad_run");
-	await tx.rows("RELEASE SAVEPOINT khazad_run");
+async function releaseSavepoint(tx: Tx, name: string): Promise<void> {
+	await tx.rows(`ROLLBACK TO SAVEPOINT ${name}`);
+	await tx.rows(`RELEASE SAVEPOINT ${name}`);
 }
 
 async function indexOnlyCapable(tx: Tx, execute: string): Promise<string[]> {
-	await tx.rows("SAVEPOINT khazad_index_only");
-
-	try {
+	return inSavepoint(tx, "khazad_index_only", async () => {
 		for (const scan of ["seqscan", "bitmapscan"]) await tx.rows(`SET LOCAL enable_${scan} = off`);
 
 		const rows = await withContext("EXPLAIN (index only)", () => tx.rows(`EXPLAIN (FORMAT JSON) ${execute}`));
 
-		return indexOnlyScans(planOf(parseJsonPlan(rows[0]?.["QUERY PLAN"])));
-	} finally {
-		await tx.rows("ROLLBACK TO SAVEPOINT khazad_index_only");
-		await tx.rows("RELEASE SAVEPOINT khazad_index_only");
-	}
+		return indexOnlyScans(planOf(jsonPlanOf(rows)));
+	});
 }
 
-/** The JSON plan of an EXPLAIN (FORMAT JSON) row value. Contract: throws a KhazadError on any other output. */
-export function parseJsonPlan(value: unknown): JsonObject {
+export function jsonPlanOf(rows: Row[]): JsonObject {
+	const value = rows[0]?.["QUERY PLAN"];
 	const parsed: unknown = typeof value === "string" ? JSON.parse(value) : value;
 	const first: unknown = Array.isArray(parsed) ? parsed[0] : parsed;
 
@@ -374,10 +375,14 @@ export function parseJsonPlan(value: unknown): JsonObject {
 	return first;
 }
 
+function textPlanOf(rows: Row[]): string {
+	return rows.map((row) => str(row, "QUERY PLAN")).join("\n");
+}
+
 async function explainText(tx: Tx, options: string[], execute: string): Promise<string> {
 	const rows = await isolatedRun(tx, `EXPLAIN (${options.join(", ")}) ${execute}`);
 
-	return rows.map((row) => str(row, "QUERY PLAN")).join("\n");
+	return textPlanOf(rows);
 }
 
 interface Summary {
@@ -417,7 +422,6 @@ function closestTo(results: JsonObject[], executionMs: number): JsonObject | und
 	)[0];
 }
 
-/** Root plan node of an EXPLAIN JSON result. */
 export function planOf(result: JsonObject): JsonObject {
 	return isObject(result.Plan) ? result.Plan : {};
 }
@@ -493,7 +497,5 @@ async function resultHash(tx: Tx, query: MeasuredQuery, execute: string): Promis
 async function genericShape(tx: Tx, capabilities: Capabilities, query: MeasuredQuery): Promise<string | undefined> {
 	if (!supports(capabilities, "GENERIC_PLAN") || query.paramCount === 0) return undefined;
 
-	const rows = await tx.rows(`EXPLAIN (GENERIC_PLAN) ${query.text}`);
-
-	return rows.map((row) => str(row, "QUERY PLAN")).join("\n");
+	return textPlanOf(await tx.rows(`EXPLAIN (GENERIC_PLAN) ${query.text}`));
 }

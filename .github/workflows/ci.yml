@@ -83,7 +83,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: shellcheck scripts/install.sh scripts/install-smoke.sh scripts/action/*.sh
+      - run: shellcheck scripts/install.sh scripts/install-smoke.sh scripts/action/*.sh bin/khazad
 
       - run: pnpm build:package
 

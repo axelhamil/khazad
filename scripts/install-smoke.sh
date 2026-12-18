@@ -20,4 +20,6 @@ for harness in claude opencode codex; do
 done
 
 test -f "$work/claude/sql-optimizer.md"
+node_modules/khazad/bin/khazad --help | grep -q "install"
+bun -e 'const { default: plugin } = await import("khazad"); if (plugin.id !== "khazad") process.exit(1)'
 echo "install smoke passed"

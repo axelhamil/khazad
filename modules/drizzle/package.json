@@ -10,7 +10,8 @@
 		"./installed-packages": "./src/installed-packages.ts"
 	},
 	"scripts": {
-		"type-check": "tsc --noEmit"
+		"type-check": "tsc --noEmit",
+		"test": "bun test --isolate"
 	},
 	"dependencies": {
 		"@packages/contract": "workspace:*",

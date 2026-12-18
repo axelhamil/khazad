@@ -7,16 +7,14 @@ import {
 	type VerifyCheck,
 	type VerifyVerdict,
 	verifyVerdict,
-	type WriteCost,
 	writeCostChecks,
 } from "../domain/verification.ts";
-import { analyzeTables, type MeasureInput, measure, runSetups, type SetupScript } from "../infrastructure/measure.ts";
-import { type VerifyScenario, verifyScenarios } from "../infrastructure/param-mapping.ts";
+import { type MeasureInput, measure, type SetupScript, withPreparedCatalog } from "../infrastructure/measure.ts";
+import { givenScenario, type VerifyScenario, verifyScenarios } from "../infrastructure/param-mapping.ts";
 import { measureWriteCosts } from "../infrastructure/write-cost.ts";
 import { measureCandidate } from "./comparison.ts";
 import type { MeasureSettings } from "./query-input.ts";
 
-/** A proposed fix: the query, its given params (undefined: from pg_stats only), the candidate, the tenant columns. */
 export interface Proposal {
 	query: MeasuredQuery;
 	params: unknown[] | undefined;
@@ -24,26 +22,18 @@ export interface Proposal {
 	tenantColumns: string[];
 }
 
-/** What verify found: the scenarios it measured, each comparison, the write costs, the checks and the verdict. */
 export interface Verification {
 	scenarios: VerifyScenario[];
-	comparisons: ScenarioComparison[];
-	writeCosts: WriteCost[];
 	checks: VerifyCheck[];
 	verdict: VerifyVerdict;
 }
 
-/**
- * Verifies a proposal: picks the scenarios (given, hot, cold, largest tenant) after the setups and
- * --analyze, compares baseline and candidate on each (custom plans with rows checked, then the
- * candidate's generic plan), measures each candidate index's write cost, then runs the checks.
- */
 export async function verifyProposal(
 	session: Session,
 	settings: MeasureSettings,
 	proposal: Proposal,
 ): Promise<Verification> {
-	const scenarios = await proposalScenarios(session, settings, proposal);
+	const scenarios = await withPreparedCatalog(session, settings, (tx) => scenariosOf(tx, proposal));
 	const comparisons: ScenarioComparison[] = [];
 
 	for (const [index, scenario] of scenarios.entries()) {
@@ -61,31 +51,15 @@ export async function verifyProposal(
 	);
 	const checks = [...comparisons.flatMap(scenarioChecks), ...writeCostChecks(writeCosts)];
 
-	return { scenarios, comparisons, writeCosts, checks, verdict: verifyVerdict(checks, comparisons) };
-}
-
-async function proposalScenarios(
-	session: Session,
-	settings: MeasureSettings,
-	proposal: Proposal,
-): Promise<VerifyScenario[]> {
-	const { setups, analyzeTables: analyze } = settings;
-	const changesCatalog = setups.length > 0 || analyze.length > 0;
-
-	return session.transaction(changesCatalog ? "write" : "read", async (tx) => {
-		await runSetups(tx, setups);
-		await analyzeTables(tx, analyze);
-
-		return scenariosOf(tx, proposal);
-	});
+	return { scenarios, checks, verdict: verifyVerdict(checks, comparisons) };
 }
 
 async function scenariosOf(tx: Tx, { query, params, tenantColumns }: Proposal): Promise<VerifyScenario[]> {
-	if (query.paramCount === 0) return [{ name: "given", params: params ?? [], values: [] }];
+	if (query.paramCount === 0) return [givenScenario(params ?? [])];
 
 	if (!params) return verifyScenarios(tx, query.text, query.paramCount, tenantColumns);
 
-	const given: VerifyScenario = { name: "given", params, values: [] };
+	const given = givenScenario(params);
 
 	try {
 		return [given, ...(await verifyScenarios(tx, query.text, query.paramCount, tenantColumns))];

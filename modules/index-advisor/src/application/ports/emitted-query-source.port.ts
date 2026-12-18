@@ -6,10 +6,6 @@ interface EmittedQuery {
 	params: unknown[];
 }
 
-/**
- * Distinct statements an ORM snippet emits (first SQL and params of each), from the Drizzle or the Prisma
- * module; `schema` is the Prisma schema path when given.
- */
 export interface EmittedQuerySource {
 	capture(input: {
 		context: CommandContext<Session>;

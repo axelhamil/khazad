@@ -4,12 +4,12 @@ CLI that measures and optimizes PostgreSQL queries on a local database, used by 
 
 ## Layout
 
-- `apps/cli`: the `khazad` binary, composition root. `apps/mcp`: the read-only MCP server (stdio), see its `AGENTS.md`.
+- `apps/cli`: the `khazad` binary, composition root. `apps/mcp`: the read-only MCP server (stdio), see its `AGENTS.md`. `apps/opencode-plugin`: the OpenCode plugin the npm package exports, see its `AGENTS.md`. `bin/khazad`: the shim both harness plugins put on the agent's `PATH` (package bundle, else checkout source, else `bunx` at the pinned release); `.claude-plugin/` makes the repo root the Claude Code plugin.
 - `modules/<name>` (`@modules/<name>`): one feature each (`measure`, `drizzle`, `prisma`, `autopilot`, `health`, `index-advisor`, `migration-lint`, `report`, `security`, `seed`, `state`); common rules in `modules/AGENTS.md`.
 - `packages/<name>` (`@packages/<name>`): technical kit (`kit`, `pg`, `contract`, `agents`, `tui`, `test`, `typescript-config`); no command and no module import, but `pg` holds the catalog readers several modules share (see `packages/pg/AGENTS.md`).
 - `fixtures/`: SQL seeds, ORM snippets, the Drizzle and Prisma fixture apps, the planted defects of `eval/` and the seed and query snippets of the real app eval (`real-app/`) (not workspaces: `bun install` in `fixtures/drizzle-app`, `fixtures/eval/drizzle-app`, `fixtures/eval/vulnerable-drizzle-app` and `fixtures/prisma-app`).
 - `bench/`: planted defects harness. `docs/`: `research/` (source report and notes), `plans/`, `known-limitations.md` (gaps not closed, each with its reason), `rules/<rule_id>.md` (one fiche per `RULE_IDS` entry, served by `khazad rules`, checked by `check:rules`).
-- `infra/`: `checks/` (repo check scripts and their tests, workspace `@infra/checks`), `docker/postgres-hypopg/` (the `pg18` compose image: PostgreSQL 18 + HypoPG). `scripts/`: `install.sh` (the one line installer, its sha256 pinned in `README.md`), `install-smoke.sh` and `action/` (the shell of the composite GitHub Action `action.yml` at the root: `install.sh`, `run.sh`, `comment.sh`, tested with fake `khazad`, `npm` and `gh` in `infra/checks/action-scripts.test.ts`; its default `version` is bumped by release-please, `docs/github-action.md`, proved by `.github/workflows/action.yml`). `tools/agents/`: harness neutral agent sources and their committed generated adapters (see its `AGENTS.md`), installed by `khazad install` (`agents install` kept as alias).
+- `infra/`: `checks/` (repo check scripts and their tests, workspace `@infra/checks`), `docker/postgres-hypopg/` (the `pg18` compose image: PostgreSQL 18 + HypoPG). `scripts/`: `install.sh` (the one line installer, its sha256 pinned in `README.md`), `install-smoke.sh` and `action/` (the shell of the composite GitHub Action `action.yml` at the root: `install.sh`, `run.sh`, `comment.sh`, tested with fake `khazad`, `npm` and `gh` in `infra/checks/action-scripts.test.ts`; its default `version` is bumped by release-please, as are `bin/khazad` and `.claude-plugin/plugin.json`, `docs/github-action.md`, proved by `.github/workflows/action.yml`). `tools/agents/`: harness neutral agent sources and their committed generated adapters (see its `AGENTS.md`), installed by `khazad install` (`agents install` kept as alias).
 
 Packages and modules ship TS source (`exports` point at `src/`), nothing builds; a module reaches another module only through a port bound in `apps/cli`.
 
@@ -31,6 +31,6 @@ Hooks (husky): `pre-commit` lint-staged (Biome), `commit-msg` commitlint, `pre-p
 
 ## Dependencies
 
-No runtime dependency (Bun.SQL is the driver), except Zod, allowed in `@packages/agents` and `@packages/contract` only, and the MCP SDK (`@modelcontextprotocol/server`) with Zod, allowed in `apps/mcp` only (the SDK needs a Zod schema per tool).
+No runtime dependency (Bun.SQL is the driver), except Zod, allowed in `@packages/agents` and `@packages/contract` only, and the MCP SDK (`@modelcontextprotocol/server`) with Zod, allowed in `apps/mcp` only (the SDK needs a Zod schema per tool). `@opencode/plugin` is not a dependency: its `Plugin.define` is the identity, the API used is typed in `apps/opencode-plugin/src/opencode.ts`.
 
-The CLI is published to npm by `release.yml` (trusted publishing OIDC, no token; see `RELEASING.md`), as one bundled `khazad.js` staged by `infra/checks/build-package.ts`: never publish by hand, no release number or tag by hand.
+The CLI is published to npm by `release.yml` (trusted publishing OIDC, no token; see `RELEASING.md`), as one bundled `khazad.js` plus the bundled `opencode-plugin.js` staged by `infra/checks/build-package.ts`: never publish by hand, no release number or tag by hand.

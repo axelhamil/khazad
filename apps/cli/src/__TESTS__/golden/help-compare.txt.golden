@@ -1,0 +1,33 @@
+khazad compare <explain inputs> [--after-file q2.sql] [--index "CREATE INDEX ..."]... [--after-setup f.sql]... [--check-results]
+  baseline vs candidate (rewrite, index, setup) with a keep/reject verdict
+  --after-file q2.sql  candidate rewrite of the query (same params)
+  --index "DDL"        repeatable: candidate index, hypothetical pass with hypopg when installed, then a real one
+  --after-setup f.sql  repeatable: extra setup for the candidate only (statistics, SET LOCAL work_mem...)
+  --check-results      also compare the rows (md5 of an ordered aggregate), not only the row count
+  verdict (buffers decide, they are reproducible): keep when results match, the plan uses the index
+           (when given) and shared hit + read drop >= 10 %; keep (time only) when buffers do not grow and
+           the slowest warm run after beats the fastest warm run before by >= 30 %; else reject (noise)
+           or, when the index could serve an index only scan on a table whose visibility map covers under
+           50 % of its pages, reject "visibility map set" with vacuumFirst: VACUUM (ANALYZE) it, then rerun
+
+Global options:
+  --config FILE        project config (default khazad.config.ts at the git root); every setting below, --repo,
+                       --schema and --tenant-column: a flag wins over the config, the config over the default
+  --url URL            database URL (else config database, else env DATABASE_URL, else .env / .env.example up to the git root)
+  --json               machine output
+  --sarif              SARIF 2.1.0 log of the findings that have a file and line (--file, drizzle --run call site),
+                       uris relative to %SRCROOT% (the git root, else the working directory); a finding without
+                       one (-e, stdin, drizzle build mode) or outside that root is left out; not with --json
+  --timeout 30s        SET LOCAL statement_timeout (config thresholds.statementTimeout)
+  --lock-timeout 2s    SET LOCAL lock_timeout (config thresholds.lockTimeout)
+  --fail-on none       exit 1 when a finding matches: none (default), any, new, a security severity critical, high,
+                       medium or low (a security finding of that band or above, GitHub's security-severity bands 9.0,
+                       7.0, 4.0, 0.1), or rule ids rule_a,rule_b (config failOn; a config ignore entry with only a rule
+                       drops that rule's findings from --fail-on and --sarif)
+                       new: only a finding absent from .khazad/baseline.json (or with no fingerprint), or accepted but
+                       up by more than 25 % and 100 buffers since; no baseline file means every finding is new; the
+                       findings that fail are named on stderr; commands that report none (statements) never fail
+  --record             append one line to .khazad/runs.jsonl (config state.record, state.dir): command, rule ids,
+                       finding and statement fingerprints, verdicts; never a query or a value; only for commands that
+                       report findings, statements or verdicts (e.g. explain, audit, security, verify, drizzle)
+  -h, --help           help

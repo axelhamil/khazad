@@ -1,0 +1,36 @@
+khazad prisma <snippet.ts> --repo <package dir> [--schema schema.prisma] [--run] [--index DDL]... <explain options>
+  get the SQL the repo's Prisma client really sends (through a driver adapter), then explain or compare it
+  snippet: export default async ({ prisma, Prisma }) => ...; prisma is the repo's own generated PrismaClient
+           (from the generator output of its schema), import repo files by absolute path
+  --repo DIR      package with the Prisma schema and the generated client (Prisma 6.16+, driver adapters)
+  --schema FILE   the schema.prisma (or folder) when it is not found from prisma.config.ts or prisma/
+  record mode     (default) no database: a khazad adapter records each statement and answers it with no
+                  rows, so a query that needs a previous result stops the snippet (what ran is kept)
+  --run           the repo's @prisma/adapter-pg on one pg connection khazad holds, inside its transaction,
+                  all rolled back; $transaction becomes a savepoint, COMMIT never leaves; without the adapter
+                  (or a client refusing it) --run is refused; groups repeats (N+1), then explains each distinct
+                  statement with its first params, with its call site (file:line, relative to the working dir)
+  --index DDL     compare each statement with this candidate index instead of a plain explain
+  --sql-only      print the emitted SQL and params, no measurement (record mode needs no database)
+
+Global options:
+  --config FILE        project config (default khazad.config.ts at the git root); every setting below, --repo,
+                       --schema and --tenant-column: a flag wins over the config, the config over the default
+  --url URL            database URL (else config database, else env DATABASE_URL, else .env / .env.example up to the git root)
+  --json               machine output
+  --sarif              SARIF 2.1.0 log of the findings that have a file and line (--file, drizzle --run call site),
+                       uris relative to %SRCROOT% (the git root, else the working directory); a finding without
+                       one (-e, stdin, drizzle build mode) or outside that root is left out; not with --json
+  --timeout 30s        SET LOCAL statement_timeout (config thresholds.statementTimeout)
+  --lock-timeout 2s    SET LOCAL lock_timeout (config thresholds.lockTimeout)
+  --fail-on none       exit 1 when a finding matches: none (default), any, new, a security severity critical, high,
+                       medium or low (a security finding of that band or above, GitHub's security-severity bands 9.0,
+                       7.0, 4.0, 0.1), or rule ids rule_a,rule_b (config failOn; a config ignore entry with only a rule
+                       drops that rule's findings from --fail-on and --sarif)
+                       new: only a finding absent from .khazad/baseline.json (or with no fingerprint), or accepted but
+                       up by more than 25 % and 100 buffers since; no baseline file means every finding is new; the
+                       findings that fail are named on stderr; commands that report none (statements) never fail
+  --record             append one line to .khazad/runs.jsonl (config state.record, state.dir): command, rule ids,
+                       finding and statement fingerprints, verdicts; never a query or a value; only for commands that
+                       report findings, statements or verdicts (e.g. explain, audit, security, verify, drizzle)
+  -h, --help           help

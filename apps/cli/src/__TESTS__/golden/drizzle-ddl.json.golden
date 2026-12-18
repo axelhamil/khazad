@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "command": "drizzle-ddl",
+  "ok": true,
+  "result": {
+    "drizzleKit": {
+      "version": "0.31.11",
+      "path": "REPO/fixtures/drizzle-app/node_modules/drizzle-kit"
+    },
+    "casing": "snake_case",
+    "statements": [
+      "CREATE INDEX \"users_lyon_score_idx\" ON \"users\" USING btree (\"score\") WHERE \"users\".\"city\" = 'lyon';"
+    ],
+    "warnings": []
+  }
+}

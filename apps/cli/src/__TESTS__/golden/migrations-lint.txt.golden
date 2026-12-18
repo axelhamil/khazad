@@ -1,0 +1,55 @@
+migrations in eval/drizzle-app/drizzle, PostgreSQL 18: 9 finding(s)
+
+## eval/drizzle-app/drizzle/0000_base.sql
+line  lock  rewrite  scan  change
+1     -     -        -     CREATE TABLE "documents" ( "id" serial PRIMARY KEY NOT NULL, "owner_id" integer NOT NULL,…
+7     -     -        -     CREATE TABLE "notes" ( "id" serial PRIMARY KEY NOT NULL, "owner_id" integer NOT NULL, "bo…
+13    -     -        -     (new table) ALTER TABLE "documents" ENABLE ROW LEVEL SECURITY
+14    -     -        -     (new table) ALTER TABLE "notes" ENABLE ROW LEVEL SECURITY
+15    -     -        -     CREATE POLICY "own_documents" ON "documents" AS PERMISSIVE FOR SELECT TO public USING ("d…
+16    -     -        -     CREATE POLICY "own_notes" ON "notes" AS PERMISSIVE FOR SELECT TO public USING ("notes"."o…
+
+## eval/drizzle-app/drizzle/0001_security_controls.sql
+line  lock  rewrite  scan  change
+1     -     -        -     ALTER TABLE "documents" FORCE ROW LEVEL SECURITY
+2     -     -        -     DROP POLICY "own_notes" ON "notes" CASCADE
+3     -     -        -     CREATE POLICY "own_notes" ON "notes" AS PERMISSIVE FOR ALL TO public USING ("notes"."owne…
+4     -     -        -     GRANT SELECT, INSERT ON TABLE "documents" TO "app"
+5     -     -        -     GRANT USAGE ON SCHEMA "public" TO PUBLIC
+6     -     -        -     ALTER DEFAULT PRIVILEGES IN SCHEMA "public" GRANT SELECT ON TABLES TO "app"
+7     -     -        -     CREATE OR REPLACE FUNCTION "document_count"() RETURNS bigint LANGUAGE sql SECURITY DEFINE…
+12    -     -        -     CREATE EXTENSION IF NOT EXISTS "pgcrypto"
+13    -     -        -     ALTER ROLE "app" NOBYPASSRLS
+14    -     -        -     ALTER ROLE "app" WITH NOSUPERUSER
+
+## eval/drizzle-app/drizzle/0002_security_defects.sql
+line  lock  rewrite  scan  change
+1     -     -        -     ALTER TABLE "notes" DISABLE ROW LEVEL SECURITY
+2     -     -        -     DROP POLICY "own_documents" ON "documents" CASCADE
+3     -     -        -     GRANT SELECT, INSERT ON TABLE "notes" TO PUBLIC
+4     -     -        -     GRANT USAGE, CREATE ON SCHEMA "public" TO PUBLIC
+5     -     -        -     ALTER DEFAULT PRIVILEGES IN SCHEMA "public" GRANT SELECT ON TABLES TO PUBLIC
+6     -     -        -     CREATE OR REPLACE FUNCTION "note_count"() RETURNS bigint LANGUAGE sql SECURITY DEFINER AS…
+10    -     -        -     CREATE EXTENSION IF NOT EXISTS "dblink"
+11    -     -        -     ALTER ROLE "app" BYPASSRLS
+12    -     -        -     ALTER ROLE "app" WITH SUPERUSER
+
+## findings
+rls_disabled  eval/drizzle-app/drizzle/0002_security_defects.sql:1
+  notes: its policies stop applying, every role that can read it sees every row: keep RLS enabled
+policy_dropped  eval/drizzle-app/drizzle/0002_security_defects.sql:2
+  own_documents on documents: the rows it guarded follow the remaining policies, or none at all: create the replacement
+public_table_grant  eval/drizzle-app/drizzle/0002_security_defects.sql:3
+  TABLE "notes": every role, present and future, gets these privileges: grant them to the app role instead
+schema_create_to_public  eval/drizzle-app/drizzle/0002_security_defects.sql:4
+  SCHEMA "public": any role can create objects that shadow yours: grant CREATE to the owner role only
+public_default_privileges  eval/drizzle-app/drizzle/0002_security_defects.sql:5
+  default privileges IN SCHEMA "public": every table created later is granted to every role: name the app role instead
+security_definer_search_path  eval/drizzle-app/drizzle/0002_security_defects.sql:6
+  note_count: it runs with its owner's rights and resolves names with the caller's path: add SET search_path = pg_catalog, pg_temp
+external_access_extension  eval/drizzle-app/drizzle/0002_security_defects.sql:10
+  dblink: the database can reach the network or the server's files: drop it unless the app needs it
+app_role_bypass_rls  eval/drizzle-app/drizzle/0002_security_defects.sql:11
+  app: BYPASSRLS makes every policy moot for the role: keep roles NOBYPASSRLS
+app_role_superuser  eval/drizzle-app/drizzle/0002_security_defects.sql:12
+  app: superuser skips every privilege and RLS policy: keep roles NOSUPERUSER

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "command": "drizzle-env",
+  "ok": true,
+  "result": {
+    "drizzleOrm": {
+      "version": "0.45.4",
+      "path": "REPO/fixtures/drizzle-app/node_modules/drizzle-orm",
+      "line": "0.x"
+    },
+    "drizzleKit": {
+      "version": "0.31.11",
+      "path": "REPO/fixtures/drizzle-app/node_modules/drizzle-kit"
+    },
+    "driver": {
+      "name": "bun-sql",
+      "package": "bun",
+      "version": "1.4.4"
+    },
+    "configs": [
+      {
+        "path": "REPO/fixtures/drizzle-app/drizzle.config.ts",
+        "dialect": "postgresql",
+        "schema": "./src/schema.ts",
+        "out": "./drizzle",
+        "casing": "snake_case",
+        "migrationsTable": "__fixture_migrations",
+        "migrationsSchema": "drizzle"
+      }
+    ],
+    "migrations": {
+      "dir": "REPO/fixtures/drizzle-app/drizzle",
+      "format": "journal",
+      "count": 2,
+      "latest": "0001_users_score"
+    },
+    "relations": {
+      "defineRelations": 0,
+      "relations": 0,
+      "api": "none"
+    },
+    "capabilities": {
+      "indexMethods": {
+        "concurrently": true,
+        "using": true,
+        "where": true,
+        "with": true,
+        "include": false,
+        "nullsFirst": true,
+        "op": true
+      },
+      "migratorTransaction": "one transaction for all pending migrations",
+      "kitApi": {
+        "generateDrizzleJson": true,
+        "generateMigration": true
+      }
+    },
+    "docs": [
+      "context7 /drizzle-team/drizzle-orm-docs",
+      "https://raw.githubusercontent.com/drizzle-team/drizzle-orm/main/changelogs/drizzle-orm/0.45.4.md",
+      "https://raw.githubusercontent.com/drizzle-team/drizzle-orm/main/changelogs/drizzle-kit/0.31.11.md"
+    ]
+  }
+}

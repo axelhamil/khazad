@@ -43,6 +43,8 @@ const OPENCODE_PERMISSION_BY_DENIED: Record<AgentSpec["denied"][number], string>
 	"spawn-subagents": "subagent",
 };
 
+const FRONTMATTER_END = "\n---\n";
+
 const OPENCODE_NOTE = [
 	"## OpenCode",
 	"",
@@ -72,6 +74,14 @@ export function generateAdapter(spec: AgentSpec, prompt: string, harness: Harnes
 	return ADAPTERS[harness](spec, prompt);
 }
 
+/**
+ * A generated OpenCode agent with `model` (`provider/model#variant`) in its frontmatter. The generated file
+ * names none, so OpenCode runs the agent on the parent session's model: providers differ per user.
+ */
+export function withOpencodeModel(content: string, model: string): string {
+	return content.replace(FRONTMATTER_END, () => `\nmodel: ${JSON.stringify(model)}${FRONTMATTER_END}`);
+}
+
 function claudeAdapter(spec: AgentSpec, prompt: string): GeneratedFile {
 	const disallowed = spec.denied.flatMap((capability) => CLAUDE_TOOLS_BY_DENIED[capability]);
 	const header = [
@@ -93,9 +103,8 @@ function opencodeAdapter(spec: AgentSpec, prompt: string): GeneratedFile {
 		"    effect: deny",
 	]);
 	const header = [
-		`description: ${JSON.stringify(describeWithTier(spec))}`,
+		`description: ${JSON.stringify(spec.description)}`,
 		"mode: subagent",
-		`model: claude-agent/${spec.model.tier}#${spec.model.effort}`,
 		...(permissions.length > 0 ? ["permissions:", ...permissions] : []),
 	];
 

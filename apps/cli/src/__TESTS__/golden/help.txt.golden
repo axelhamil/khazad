@@ -1,0 +1,387 @@
+khazad: measure and optimize PostgreSQL queries on a local database (13 to 19)
+
+khazad probe [--repo <dir>]
+  server version, EXPLAIN capabilities, key settings, extensions, repo image, top tables
+  --repo <dir>  where to look for compose files and Dockerfiles (default: git root of cwd)
+
+khazad stats <table> [--columns a,b] | stats --snapshot [table...] [--with-mcv] [--out FILE]
+  indexes and planner statistics of a table, to pick realistic parameters and spot skew; or a snapshot of them
+  --columns a,b  limit column statistics to these columns
+  --snapshot     planner numbers of the listed tables (default: every user table) as JSON for `khazad seed --from-stats`:
+                 row estimate, null fraction, n_distinct, correlation, most common value frequencies, foreign keys; never a row
+  --with-mcv     snapshot only: also include the most common values themselves, which are row content and may be personal
+                 data (the file says so with withMcv: true); off by default
+  --out FILE     snapshot only: write the snapshot there (text output then reports it) instead of printing it
+
+khazad explain (--file q.sql | -e "SQL" | stdin) [--params JSON] [--runs N] [--setup f.sql]... [--write] [--generic] [--analyze t1,t2] [--full]
+  measure one query: cold run, warm medians, findings, plan
+  --params '[1,"a"]'  JSON array bound to $1..$n (planned with the real values: custom plan)
+  --runs N            EXPLAIN ANALYZE runs (default 5): run 1 = cold, median of runs 2..N
+  --setup f.sql       repeatable, runs first in the same rolled-back transaction (seed, CREATE INDEX, SET LOCAL),
+                      after SELECT setseed(0.42): seed with random() + generate_series for reproducible data,
+                      never gen_random_uuid() for anything that drives the distribution
+  --write             allow DML or row locks (still rolled back, each run isolated, WAL added)
+  --generic           also measure the generic plan (prepared statements after 5 executions)
+  --analyze t1,t2     ANALYZE these tables inside the transaction first (reltuples, relpages and the analyze
+                      counters stay refreshed after the rollback: they are updated in place)
+  --full              keep the whole text plan (and raw JSON plan with --json)
+
+khazad compare <explain inputs> [--after-file q2.sql] [--index "CREATE INDEX ..."]... [--after-setup f.sql]... [--check-results]
+  baseline vs candidate (rewrite, index, setup) with a keep/reject verdict
+  --after-file q2.sql  candidate rewrite of the query (same params)
+  --index "DDL"        repeatable: candidate index, hypothetical pass with hypopg when installed, then a real one
+  --after-setup f.sql  repeatable: extra setup for the candidate only (statistics, SET LOCAL work_mem...)
+  --check-results      also compare the rows (md5 of an ordered aggregate), not only the row count
+  verdict (buffers decide, they are reproducible): keep when results match, the plan uses the index
+           (when given) and shared hit + read drop >= 10 %; keep (time only) when buffers do not grow and
+           the slowest warm run after beats the fastest warm run before by >= 30 %; else reject (noise)
+           or, when the index could serve an index only scan on a table whose visibility map covers under
+           50 % of its pages, reject "visibility map set" with vacuumFirst: VACUUM (ANALYZE) it, then rerun
+
+khazad audit [--repo DIR [--schema m.ts]...] [--security [--app-role NAME] [--sensitive-columns a,b] [--tenant-column c]...]
+  index and table health: unused, duplicate, redundant, invalid, unindexed FKs, bloat, cache, sequences, HOT
+  proposals only: nothing is dropped or created; counters are relative to the stats reset shown
+  findings        unused_index, duplicate_index, redundant_index, invalid_index, fk_without_index, bloat (rule ids,
+                  --fail-on and --json `findings`); an index that is unique, a primary key or backs a constraint is
+                  never reported to drop
+  --repo DIR      Drizzle fix of each finding: an index to drop gets a removal instruction, a foreign key the
+                  `index(...).on(...)` line rendered by the repo's drizzle-kit; --schema gives the modules defining the
+                  tables (default: the schema file of the closest drizzle config)
+  --security               adds the security posture read from the catalog: app role attributes and
+                           table ownership, PUBLIC grants, SECURITY DEFINER functions, extensions that
+                           reach outside, secrets in plain text; each says schema or environment fact
+  --app-role NAME          role the app connects as (config security.appRole); without it the role
+                           rules are listed as not checked
+  --sensitive-columns a,b  column name fragments (config security.sensitiveColumns, default
+                           password,token,secret,api_key), reported as hints
+  --tenant-column C        tenant column, `col`, `table.col` or `schema.table.col`, repeatable (config
+                           tenantColumns): its tables without RLS, and RLS with a permissive policy that
+                           opens every tenant, are reported; without it those rules are listed as not
+                           checked. RLS on without any policy is reported on every table
+
+khazad statements [--limit 10] [--order total|mean|read|calls]
+  top of pg_stat_statements for the current database, with the counters age
+  --limit N        rows to show (default 10)
+  --order KEY      total (default), mean, read or calls
+  khazad's own     left out: every statement khazad sends ends with /* khazad */ (its reads, setups, PREPARE)
+  tags             opt-in: a query ending with a sqlcommenter comment (Drizzle .comment({ caller: 'repo.method' }),
+                   static values only, else entries split) gets its decoded tags, to map the row back to the code
+
+khazad drizzle <snippet.ts> --repo <package dir> [--schema mod.ts]... [--run] [--driver D] [--index DDL]... [--scale-setup SQL]... <explain options>
+  get the SQL Drizzle really emits (toSQL or a logger), then explain or compare it
+  snippet: export default async ({ db, orm, pgCore, schema }) => ...; import repo files by absolute path,
+           use orm (the repo's own drizzle-orm: eq, and, sql, inArray...) instead of bare imports
+  --repo DIR      package that depends on drizzle-orm (its drizzle-orm, pg-core and driver are used)
+  --schema FILE   repeatable: schema module(s) passed to drizzle for db.query.* relational queries
+  build mode      (default) db = drizzle.mock: return a builder, an array of them, or { before, after } to compare;
+                  return them in an array or object (a bare builder returned by an async function gets awaited)
+  --run           db = real connection, every query captured by a logger, all rolled back; groups repeats (N+1),
+                  then explains each distinct statement with its first params; each gets its call site (file:line
+                  where the db chain starts, relative to the working directory), stamped on its findings
+  --driver D      force node-postgres, postgres-js or bun-sql (default: from the package.json)
+  --scale-setup F repeatable, with --run, at least two, smallest data first (`khazad seed --scale N --out`): runs the snippet once per
+                  script (each rolled back, after --setup), no explain, and flags n_plus_one_scaling on every statement
+                  whose call count grows with the data, at the call site of its loop; a constant count is a bounded loop
+  --index DDL     compare the query with this candidate index instead of a plain explain
+  --sql-only      print the emitted SQL and params, no measurement (build mode needs no database)
+
+khazad drizzle-env --repo <package dir>
+  Drizzle facts of a package read from its installed files (no database): versions, config, capabilities
+  --repo DIR      package that depends on drizzle-orm
+  prints          drizzle-orm and drizzle-kit (else from the git root) versions and paths, driver, every
+                  drizzle.config.* up to the git root (regex, never imported), migrations format and latest,
+                  relations API (rqb v1/v2), pg index builder methods, whether the migrator wraps all pending
+                  migrations in one transaction, drizzle-kit/api exports, docs and changelog pointers
+
+khazad drizzle-ddl <snippet.ts> --repo <package dir> [--casing snake_case|camelCase]
+  the migration SQL the repo's own drizzle-kit generates between two schema states (no database)
+  snippet: export default ({ orm, pgCore }) => ({ before: { tableA, ... }, after: { tableA, ... } }); values are
+           pgTable definitions (repo table imported by absolute path for before, a copy built with pgCore and
+           the new index for after); write it outside the repo
+  --repo DIR      package that depends on drizzle-orm; drizzle-kit/api resolved from it, else from the git root
+  --casing C      snake_case or camelCase (default: casing of the closest drizzle.config.*, else none)
+  prints          the statements drizzle-kit generateMigration returns, flags CONCURRENTLY when the migrator
+                  wraps migrations in one transaction; fails when drizzle-kit/api lacks generateDrizzleJson
+                  or generateMigration (read drizzle-kit generate output instead)
+
+khazad security [--repo DIR] [--path P]... [--tenant-column C]... [--migrations DIR] [--app-role NAME] [--sensitive-columns a,b] [--offline]
+  every security rule in one report: Drizzle code, drizzle-kit migrations, catalog (roles, grants, RLS), drizzle-orm CVEs
+  --repo DIR      package that depends on drizzle-orm (config drizzle.repo, default .): its own typescript
+                  parses the code, its installed drizzle-orm is checked against the committed CVE table
+  --path P        file or directory to scan, repeatable (default: --repo); node_modules, dist, build and
+                  dot directories are skipped
+  --tenant-column C  tenant column, `col`, `table.col` or `schema.table.col`, repeatable (config tenantColumns):
+                  a select, update, delete or db.query read of a pgTable of --repo carrying it, whose where
+                  and join conditions name no tenant column, is reported; a predicate it cannot read (a
+                  variable, a helper, $dynamic) is skipped; mark an admin query with a comment
+                  `// khazad-ignore tenant_predicate_missing` on its line or above its statement; the catalog
+                  side lists its tables without RLS and RLS with a policy that opens every tenant
+  --migrations D  drizzle-kit out folder (config drizzle.migrations, default <repo>/drizzle when it exists):
+                  the security rules of `migrations lint`, no lock rule
+  --app-role N    role the app connects as (config security.appRole), --sensitive-columns as in audit
+  --offline       skip the catalog (no database); otherwise it reads the catalog like `audit --security`
+  checked         code: sql_raw_dynamic, sql_identifier_dynamic, execute_dynamic_string,
+                  sql_string_concatenation, drizzle_orm_vulnerable_version, tenant_predicate_missing; footguns:
+                  where_may_be_undefined (and()/or() of optional filters, the where vanishes),
+                  write_without_where, mass_assignment (request body to values()/set() with no schema parse),
+                  like_unescaped_input, limit_from_input; migrations: rls_disabled,
+                  policy_dropped and the grants, roles, SECURITY DEFINER and extensions they plant; catalog: the
+                  rules of `audit --security`; each finding has a CWE and a security-severity (--sarif)
+  not checked     anything else: dependencies other than drizzle-orm, app code outside Drizzle calls, the
+                  prod server's roles and settings (environment findings are facts of this server); a rule
+                  that cannot run is listed under Not checked, never a silent pass
+  --fail-on high  exit 1 on a finding of that security severity or above (critical, high, medium, low)
+
+khazad prisma <snippet.ts> --repo <package dir> [--schema schema.prisma] [--run] [--index DDL]... <explain options>
+  get the SQL the repo's Prisma client really sends (through a driver adapter), then explain or compare it
+  snippet: export default async ({ prisma, Prisma }) => ...; prisma is the repo's own generated PrismaClient
+           (from the generator output of its schema), import repo files by absolute path
+  --repo DIR      package with the Prisma schema and the generated client (Prisma 6.16+, driver adapters)
+  --schema FILE   the schema.prisma (or folder) when it is not found from prisma.config.ts or prisma/
+  record mode     (default) no database: a khazad adapter records each statement and answers it with no
+                  rows, so a query that needs a previous result stops the snippet (what ran is kept)
+  --run           the repo's @prisma/adapter-pg on one pg connection khazad holds, inside its transaction,
+                  all rolled back; $transaction becomes a savepoint, COMMIT never leaves; without the adapter
+                  (or a client refusing it) --run is refused; groups repeats (N+1), then explains each distinct
+                  statement with its first params, with its call site (file:line, relative to the working dir)
+  --index DDL     compare each statement with this candidate index instead of a plain explain
+  --sql-only      print the emitted SQL and params, no measurement (record mode needs no database)
+
+khazad prisma-env --repo <package dir> [--schema schema.prisma]
+  Prisma facts of a package read from its installed files (no database): versions, schema, adapter
+  --repo DIR      package that depends on @prisma/client
+  --schema FILE   the schema.prisma (or folder) when it is not found from prisma.config.ts or prisma/
+  prints          @prisma/client, prisma, @prisma/adapter-pg and pg versions and paths, the datasource provider,
+                  the schema (prisma.config.ts, package.json prisma.schema, prisma/), its client generator and
+                  generated client, the migrations folder and latest, and whether prisma --run can bind the client
+
+khazad investigate (--file q.sql | -e "SQL" | stdin | --drizzle snippet.ts --repo DIR [--schema m.ts]... [--run]) [--params JSON] [--runs N] [--setup f.sql]... [--analyze t] [--out FILE]
+  one deterministic dossier: environment, query, parameters, tables, indexes, statistics, measurements, findings
+  query           same inputs as explain, or --drizzle <snippet> --repo DIR (params from the snippet; with --run
+                  every distinct statement is investigated, grouped with its call count)
+  parameters      --params gives one scenario 'given'; without it each $n is mapped to its column (col = $n,
+                  <, <=, >, >=, LIKE, ILIKE, IN ($n, ...), = ANY($n), aliases from FROM/JOIN) and two scenarios
+                  come from pg_stats: hot = most_common_vals[1] (else median histogram bound), cold = last
+                  most_common_vals (else histogram_bounds[1]), cast to the column type; a $n compared with no
+                  column (pg_stat_statements text) takes LIMIT 10, OFFSET 0, boolean true or json '[]' (Drizzle's
+                  literals, typed by the server); any other unmapped param is an error
+  measurements    per scenario: custom plan (cold run apart, warm median, min/max over --runs) and the generic
+                  plan when the query has parameters; buffers are the primary metric, planning apart
+  --out FILE      also write the dossier (text, or JSON with --json); refused inside a git repository
+  order           fixed sections; tables and indexes by size desc then name; findings by node buffers
+                  (shared hit + read) desc, then rule, path, node, scenario: time is shown, never decides
+  finding thresholds:
+    NODE_MIN_SHARE = 0.01: nodes under this share of the plan buffers and of the plan rows are ignored
+    SEQ_SCAN_MIN_PAGES = 1000: seq_scan_selective_filter: pages read at least
+    SEQ_SCAN_MIN_FILTERED_SHARE = 0.9: seq_scan_selective_filter: share of rows removed
+    INDEX_FILTER_FACTOR = 10: index_filter_removes_most_rows: removed > returned x
+    INDEX_FILTER_MIN_REMOVED = 1000: index_filter_removes_most_rows: rows removed at least
+    ESTIMATE_ERROR_FACTOR = 10: estimate_off: estimated/actual rows off by x
+    ESTIMATE_MIN_ROW_GAP = 100: estimate_off: absolute row gap at least
+    NESTED_LOOP_MAX_INNER_LOOPS = 1000: nested_loop_many_inner_loops: loops above
+    HEAP_FETCH_MAX_SHARE = 0.1: index_only_scan_heap_fetches: heap fetches / rows above
+    MEMOIZE_MIN_HIT_RATIO = 0.5: memoize_low_hit_ratio: hit ratio under
+    MEMOIZE_MIN_LOOKUPS = 100: memoize_low_hit_ratio: lookups at least
+    JIT_SHORT_QUERY_MS = 1000: jit_on_short_query: execution under (ms)
+    PLANNING_MIN_MS = 1: planning_exceeds_execution: planning at least (ms)
+    TRIGGER_MAX_SHARE = 0.1: trigger_time: trigger share of execution above
+    SHARED_READ_MIN_BLOCKS = 100: shared_read_on_warm_runs: warm reads at least
+    SERIALIZE_MAX_SHARE = 0.3: serialize_heavy: serialization share above
+    STALE_MOD_SHARE = 0.1: stale_stats: rows modified since ANALYZE / rows above, and pages grew, live rows fell by this share or VACUUM ran since
+    SMALL_MAX_ROWS = 10000: small_data: rows under
+    SMALL_MAX_PAGES = 500: small_data: pages under
+    GENERIC_WORSE_FACTOR = 1.5: generic_plan_worse: generic buffers / custom buffers above
+    DEEP_OFFSET_MIN_SKIPPED = 1000: deep_offset: rows a Limit reads then skips at least
+    JOIN_FILTER_FACTOR = 10: join_filter_removes_most_rows: removed > returned x
+    JOIN_FILTER_MIN_REMOVED = 1000: join_filter_removes_most_rows: rows removed at least
+    HASH_AGG_MIN_DISK_KB = 1000: hash_aggregate_spills: kB written to disk at least
+
+khazad advise-index <explain inputs> [--also-params JSON]... [--drizzle|--prisma snippet.ts] [--repo DIR [--schema m.ts]...] [--max-columns 3] [--top 3]
+  btree index candidates from the plan, screened by hypopg, measured for real, one winner on buffers
+  query           same inputs as explain, or --drizzle|--prisma <snippet> --repo DIR (exactly one statement,
+                  its params; a Prisma snippet runs in record mode, or rolled back with --run)
+  candidates      from the column uses of the VERBOSE plan (=, <, <=, >, >=, joins, ORDER BY, GROUP BY): each
+                  column, each pair, then all in heuristic order (tenant column, equality, range, sort, group),
+                  minus those a valid non-partial btree index covers (leading columns, same or all reversed order);
+                  a scanned partition counts as its partitioned parent (the index goes on the parent, rollout note)
+  screening       with hypopg: the candidates the planner uses, by hypothetical cost; without: generated order
+  --also-params J other params to screen and measure each candidate on too (repeatable), such as the cold value
+                  of a skewed column next to the hot one of --params: a candidate wins on the params it drops
+                  most, unless another set's buffers grow by more than 10 % (verify's no_regression)
+  --top N         candidates measured as real indexes, each in a rolled-back transaction (default 3)
+  --max-columns N widest candidate (default 3)
+  winner          the keep verdict (shared hit + read drop >= 10 %, the compare rule) with the largest buffer
+                  drop; ties: fewer key columns, then the smaller index; no keep: no winner, exit 0
+  --generic       refused (usage error): candidates are measured on the custom plan only
+  --repo DIR      render the winner with the repo's drizzle-kit (DDL) and its Drizzle index() line; --schema
+                  gives the modules defining the table (default: the schema file of the closest drizzle config);
+                  when the repo cannot render it, the winner keeps its SQL and says why (renderError)
+  --prisma FILE   render for Prisma instead: the @@index([field, field(sort: Desc)]) line on the model mapped
+                  to the table (field names, not @map columns) and the SQL of the repo's prisma migrate diff;
+                  --schema then is the schema.prisma when it is not found from prisma.config.ts or prisma/
+
+khazad verify (--file q.sql | -e "SQL" | stdin) [--params JSON] [--after-file q2.sql] [--index "DDL"]... [--after-setup f.sql]... [--tenant-column c]... [--runs N] [--setup f.sql]... [--analyze t]
+  deterministic checks of a proposed fix on hot, cold and largest tenant values, generic plan and write cost
+  proposal        the query (read only), a candidate as in compare (--after-file, --index, --after-setup)
+  scenarios       given (--params), then from pg_stats as investigate: hot = most_common_vals[1] (else median
+                  histogram bound), cold = last most_common_vals (else histogram_bounds[1]); largest_tenant when a
+                  $n compares a --tenant-column (config tenantColumns): its value with the most rows (count(*),
+                  ties by value), other params hot. Picked by rule, no randomness, printed; without --params an
+                  unmapped $n is an error, with --params only given runs
+  checks          per scenario: same_rows (row count + md5 of the ordered rows), no_regression (candidate
+                  shared hit + read grow by more than 10 % = fail), generic_plan (the candidate's generic plan
+                  has another shape and reads > 1.5x its custom plan = fail); per index: write_cost (its
+                  first 100 rows in physical order deleted and reinserted, then updated in place, EXPLAIN
+                  WAL and buffers without then with the index; informs, never fails; inconclusive when the
+                  sample write errors), status pass, fail or inconclusive
+  verdict         reject on any failed check or when no scenario wins by the compare keep rule, else keep
+
+khazad autopilot ...
+
+khazad migrations lint [dir] [--pg-version 13..19]
+  lint drizzle-kit SQL migrations for locks that block reads or writes while a table is read or rewritten, and for security regressions
+  dir              drizzle-kit out directory, read in meta/_journal.json order, else <name>.sql and
+                   <name>/migration.sql by name (default: --migrations, drizzle.migrations of the config, ./drizzle)
+  --pg-version N   PostgreSQL major the migrations run on (default 18): picks the lock table entries
+  lock table       lock, rewrite and full read of each change, traced on PostgreSQL 13 to 19 (pg_locks, relfilenode)
+  flagged          a change that reads or rewrites an existing table under a lock that blocks writes; a table
+                   created earlier in the same file is empty and never flagged; column types and validated
+                   CHECK (col IS NOT NULL) constraints carry over from the earlier migrations
+  security         RLS disabled or no longer forced, a policy dropped and not created again in the same file,
+                   grants to PUBLIC (tables, sequences, CREATE on a schema, default privileges), SECURITY DEFINER
+                   without SET search_path, CREATE EXTENSION dblink, postgres_fdw or file_fdw, a role given
+                   SUPERUSER or BYPASSRLS; flagged on any table, new or not
+  fix              each finding lists safer SQL; drizzle-kit migrate runs pending migrations in one transaction,
+                   so a CONCURRENTLY step runs as its own step outside it
+  no database: nothing is measured or opened
+
+khazad report <run.json> [--format report|pr-comment]
+  render a saved --json run as a markdown report or a short PR comment
+  run.json        the stdout of a khazad --json run: investigate, explain, compare, advise-index, drizzle or verify
+  --format report      summary, findings by severity, statements with plan excerpts, proposals with verdicts and
+                       Drizzle lines (default)
+  --format pr-comment  marker line for an upsert, collapsible sections, no plan excerpt, capped at 60000 bytes with
+                       a notice for what it leaves out
+  output          deterministic: the same run gives the same bytes; findings sort by severity (the SARIF level)
+  verify          the proposed verdict and the sql-verifier's, or unverified when the run carries none
+  literals        the report copies queries and plan excerpts as the run recorded them: they can hold query literals
+  no database: nothing is measured or opened
+
+khazad baseline accept <fingerprint>|--all-current | list | prune [--state-dir DIR]
+  accept findings into .khazad/baseline.json, list them, drop the ones no longer reproduced
+  accept FINGERPRINT  accept one finding of the last recorded run (its `fingerprint` in --json output)
+  accept --all-current  accept every finding of the last recorded run, and the statements it measured with none
+  list                what the baseline holds
+  prune               drop the entries the last recorded run no longer reproduces (record it over the same scope)
+  --state-dir DIR     state directory (config state.dir; default .khazad at the git root)
+  the last recorded run is the last line of runs.jsonl, written by --record (or config state.record);
+  a truncated or unreadable line there is skipped and reported as a warning, never fatal
+  baseline.json holds fingerprints and rule ids only: commit it, ignore the rest of .khazad/ (init suggests the lines)
+  no database: nothing is measured or opened
+
+khazad diff <from> <to> [--tolerance PERCENT] [--state-dir DIR]
+  compare two recorded runs: new, fixed, worsened and unchanged findings
+  from, to          a run id of .khazad/runs.jsonl, last (its last line) or baseline (the accepted findings)
+  new / fixed       fingerprint present in `to` only / in `from` only
+  worsened          same fingerprint, shared hit + read up by more than --tolerance percent (default 25) and by at least 100 buffers;
+                    findings with no recorded buffers are never worsened: identity decides first, buffers second
+  verdicts          worsened when `to` holds more rejected compare verdicts than `from` (not read from baseline)
+  --fail-on         the new and worsened findings are the diff's findings: `diff baseline last --fail-on any`
+  --state-dir DIR   state directory (config state.dir; default .khazad at the git root)
+  no database: nothing is measured or opened
+
+khazad seed --from-stats <snapshot.json|current> [table...] [--scale N] [--seed S] [--with-mcv] [--out FILE]
+  SQL that fills tables with data shaped like a pg_stats snapshot, deterministic per seed
+  --from-stats SRC  snapshot file written by `khazad stats --snapshot`, or `current` to read pg_stats of the database
+                    (config seed.source); with `current`, positional tables limit the snapshot
+  --scale N         row count multiplier of every table (default 1; config seed.scale)
+  --seed S          seed of the generator (default khazad; config seed.seed): same seed, snapshot and scale give the
+                    same script and the same rows, within one generator version (printed in the script header)
+  --with-mcv        `current` only: also read the most common values, which are row content (default: frequencies only)
+  --out FILE        write the script there instead of printing it
+  khazad never inserts: apply the script with `explain --setup seed.sql` (rolled back) or a SQL client on a local database;
+  tables must exist already, parents are filled before children, identity columns are overridden, sequences are not advanced,
+  a table without a row estimate (never analyzed) is skipped, a column of an unsupported type keeps its default
+
+khazad install --harness claude|codex|opencode [--dir D] [--commands-dir C] [--model M] [--copy] [--force] [--uninstall]
+  install the sql-optimizer and sql-verifier agents and the /khazad-* commands for Claude Code, OpenCode or Codex
+  --dir D           agents directory (default ~/.claude/agents, ~/.config/opencode/agents, ~/.codex/agents);
+                    also the commands directory when --commands-dir is not given
+  --commands-dir C  commands directory (default ~/.claude/commands, ~/.config/opencode/commands, and for Codex
+                    skills in $HOME/.agents/skills): /khazad-audit, /khazad-pr, /khazad-security, /khazad-slow, /khazad-autopilot
+                    ($khazad-audit... on Codex)
+  --model M         OpenCode only: provider/model[#variant] written in the agents, which are then copied; without it
+                    they run on the model of the session that calls them; pass it again on a reinstall
+  --copy            copy the files instead of linking them to tools/agents/generated (default outside a checkout)
+  --force           replace a file khazad did not write; without it such a file is skipped and reported
+  --uninstall       remove the files khazad installed there (links and generated copies, never yours), to switch
+                    to the Claude Code or OpenCode plugin
+  no database: nothing is measured or opened
+
+khazad agents install --harness claude|codex|opencode [--dir D] [--commands-dir C] [--model M] [--copy] [--force] [--uninstall]
+  alias of install
+  --dir D           agents directory (default ~/.claude/agents, ~/.config/opencode/agents, ~/.codex/agents);
+                    also the commands directory when --commands-dir is not given
+  --commands-dir C  commands directory (default ~/.claude/commands, ~/.config/opencode/commands, and for Codex
+                    skills in $HOME/.agents/skills): /khazad-audit, /khazad-pr, /khazad-security, /khazad-slow, /khazad-autopilot
+                    ($khazad-audit... on Codex)
+  --model M         OpenCode only: provider/model[#variant] written in the agents, which are then copied; without it
+                    they run on the model of the session that calls them; pass it again on a reinstall
+  --copy            copy the files instead of linking them to tools/agents/generated (default outside a checkout)
+  --force           replace a file khazad did not write; without it such a file is skipped and reported
+  --uninstall       remove the files khazad installed there (links and generated copies, never yours), to switch
+                    to the Claude Code or OpenCode plugin
+  no database: nothing is measured or opened
+
+khazad rules [rule_id]
+  explain the finding rules: the list, or the fiche of one rule id
+  rule_id      a rule id as printed in findings and by --fail-on; without it, every id with a one line summary
+  no database: nothing is measured or opened
+
+khazad init [--config FILE] [--force]
+  scaffold khazad.config.ts from the repo's drizzle config and compose file
+  writes khazad.config.ts at the git root: database env DATABASE_URL (never a URL), drizzle repo and plain schema files
+           read from the closest drizzle.config.*; Postgres images of compose files are reported, not written
+  --config FILE  write there instead
+  --force        replace an existing file; without it init refuses
+  prints the .gitignore lines for .khazad/ (state ignored, baseline.json committable); it never edits .gitignore
+  no database: nothing is measured or opened
+
+Global options:
+  --config FILE        project config (default khazad.config.ts at the git root); every setting below, --repo,
+                       --schema and --tenant-column: a flag wins over the config, the config over the default
+  --url URL            database URL (else config database, else env DATABASE_URL, else .env / .env.example up to the git root)
+  --json               machine output
+  --sarif              SARIF 2.1.0 log of the findings that have a file and line (--file, drizzle --run call site),
+                       uris relative to %SRCROOT% (the git root, else the working directory); a finding without
+                       one (-e, stdin, drizzle build mode) or outside that root is left out; not with --json
+  --timeout 30s        SET LOCAL statement_timeout (config thresholds.statementTimeout)
+  --lock-timeout 2s    SET LOCAL lock_timeout (config thresholds.lockTimeout)
+  --fail-on none       exit 1 when a finding matches: none (default), any, new, a security severity critical, high,
+                       medium or low (a security finding of that band or above, GitHub's security-severity bands 9.0,
+                       7.0, 4.0, 0.1), or rule ids rule_a,rule_b (config failOn; a config ignore entry with only a rule
+                       drops that rule's findings from --fail-on and --sarif)
+                       new: only a finding absent from .khazad/baseline.json (or with no fingerprint), or accepted but
+                       up by more than 25 % and 100 buffers since; no baseline file means every finding is new; the
+                       findings that fail are named on stderr; commands that report none (statements) never fail
+  --record             append one line to .khazad/runs.jsonl (config state.record, state.dir): command, rule ids,
+                       finding and statement fingerprints, verdicts; never a query or a value; only for commands that
+                       report findings, statements or verdicts (e.g. explain, audit, security, verify, drizzle)
+  -h, --help           help
+
+Exit codes:
+  0  success, no finding matches --fail-on
+  1  a finding matches --fail-on
+  2  usage: missing or unknown command, bad option or argument, SQL khazad cannot run
+  3  unsafe target: the guard refused the database URL, no connection opened
+  4  database or runtime error (unreachable server, failed statement), even with --fail-on
+With --json, once the command is known, stdout holds one envelope, success or failure (ok false, result null),
+and messages go to stderr; an unknown command prints no envelope, only its message on stderr (exit 2).
+
+Safety: local databases only (localhost, 127.0.0.1, ::1, compose service names), never prod/staging/cloud, no override;
+URL parameters limited to port, user, password, ssl*, application_name, connect_timeout, host (a unix socket).
+Everything runs in BEGIN [READ ONLY] ... ROLLBACK on one reserved connection: khazad never commits.
+Except planner counters: ANALYZE (--analyze, or in a setup) and CREATE INDEX update reltuples, relpages and the
+analyze counters in place, which ROLLBACK does not undo; investigate reads the table facts before them.
+Guards against accidents, not adversarial input: effects outside the transaction (dblink_exec, COPY TO PROGRAM,
+setval, replication slots, pg_terminate_backend) and a --run snippet's own connection are not rolled back (SECURITY.md).

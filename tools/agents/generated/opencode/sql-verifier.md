@@ -1,7 +1,6 @@
 ---
-description: "Use this agent after a SQL fix was proposed (index, query rewrite, setup) and measured by `khazad verify`, to try to break it before it ships: it hunts the parameter, tenant, data shape or write pattern where the fix loses, measures every counterexample on the local database, and returns a typed verdict (confirmed, downgraded, rejected) with the counterexample. Adversarial second opinion on the proposer, read only on code, never proposes a fix of its own. It works on Opus."
+description: "Use this agent after a SQL fix was proposed (index, query rewrite, setup) and measured by `khazad verify`, to try to break it before it ships: it hunts the parameter, tenant, data shape or write pattern where the fix loses, measures every counterexample on the local database, and returns a typed verdict (confirmed, downgraded, rejected) with the counterexample. Adversarial second opinion on the proposer, read only on code, never proposes a fix of its own."
 mode: subagent
-model: claude-agent/opus#high
 permissions:
   - action: edit
     resource: "*"

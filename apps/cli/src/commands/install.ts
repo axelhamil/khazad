@@ -5,9 +5,11 @@ import {
 	defaultAgentsDir,
 	defaultCommandsDir,
 	type InstallMode,
-	type InstallReport,
 	installAdapters,
+	type UninstallOptions,
+	uninstallAdapters,
 } from "@packages/agents/install";
+import { parseOpencodeModel } from "@packages/agents/opencode-plugin";
 import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, type CommandContext, flagOption, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
@@ -26,8 +28,10 @@ const SHARED: Pick<Command<unknown>, "summary" | "options" | "help"> = {
 		harness: { type: "string" },
 		dir: { type: "string" },
 		"commands-dir": { type: "string" },
+		model: { type: "string" },
 		copy: { type: "boolean" },
 		force: { type: "boolean" },
+		uninstall: { type: "boolean" },
 	},
 	help: [
 		"  --dir D           agents directory (default ~/.claude/agents, ~/.config/opencode/agents, ~/.codex/agents);",
@@ -35,8 +39,12 @@ const SHARED: Pick<Command<unknown>, "summary" | "options" | "help"> = {
 		"  --commands-dir C  commands directory (default ~/.claude/commands, ~/.config/opencode/commands, and for Codex",
 		"                    skills in $HOME/.agents/skills): /khazad-audit, /khazad-pr, /khazad-security, /khazad-slow, /khazad-autopilot",
 		"                    ($khazad-audit... on Codex)",
+		"  --model M         OpenCode only: provider/model[#variant] written in the agents, which are then copied; without it",
+		"                    they run on the model of the session that calls them; pass it again on a reinstall",
 		"  --copy            copy the files instead of linking them to tools/agents/generated (default outside a checkout)",
 		"  --force           replace a file khazad did not write; without it such a file is skipped and reported",
+		"  --uninstall       remove the files khazad installed there (links and generated copies, never yours), to switch",
+		"                    to the Claude Code or OpenCode plugin",
 		"  no database: nothing is measured or opened",
 	].join("\n"),
 };
@@ -48,7 +56,7 @@ const SHARED: Pick<Command<unknown>, "summary" | "options" | "help"> = {
  */
 export const installCommand: Command<unknown> = {
 	name: "install",
-	usage: `install --harness ${HARNESS_LIST} [--dir D] [--commands-dir C] [--copy] [--force]`,
+	usage: `install --harness ${HARNESS_LIST} [--dir D] [--commands-dir C] [--model M] [--copy] [--force] [--uninstall]`,
 	...SHARED,
 	run: runInstall,
 };
@@ -56,7 +64,7 @@ export const installCommand: Command<unknown> = {
 /** `khazad agents install`: the former name of `khazad install`, kept as an alias with the same behavior. */
 export const agentsInstallCommand: Command<unknown> = {
 	name: "agents",
-	usage: `agents install --harness ${HARNESS_LIST} [--dir D] [--commands-dir C] [--copy] [--force]`,
+	usage: `agents install --harness ${HARNESS_LIST} [--dir D] [--commands-dir C] [--model M] [--copy] [--force] [--uninstall]`,
 	...SHARED,
 	summary: "alias of install",
 	run: async (context) => {
@@ -71,28 +79,55 @@ async function runInstall({ values, ui }: CommandContext<unknown>) {
 	const dir = stringOption(values, "dir") ?? defaultAgentsDir(harness);
 	const commandsDir =
 		stringOption(values, "commands-dir") ?? stringOption(values, "dir") ?? defaultCommandsDir(harness);
+	const model = parseModel(stringOption(values, "model"), harness);
 	const mode: InstallMode = flagOption(values, "copy") || !isCheckout() ? "copy" : "symlink";
 	const force = flagOption(values, "force");
-	const agents = installAdapters({ harness, dir, mode, force, sourceDir: GENERATED_DIR });
-	const commands = installAdapters({ harness, dir: commandsDir, mode, force, sourceDir: GENERATED_COMMANDS_DIR });
+	const apply = (target: UninstallOptions & { mode: InstallMode; model?: string }): FilesReport =>
+		flagOption(values, "uninstall")
+			? { written: [], ...uninstallAdapters(target) }
+			: installAdapters({ ...target, force });
+	const agentsMode = model ? "copy" : mode;
+	const agents = apply({ harness, dir, sourceDir: GENERATED_DIR, mode: agentsMode, model });
+	const commands = apply({ harness, mode, dir: commandsDir, sourceDir: GENERATED_COMMANDS_DIR });
 
 	return {
-		text: [...describe(agents, mode, ui), ...describe(commands, mode, ui)].join("\n"),
+		text: [...describe(agents, agentsMode, ui), ...describe(commands, mode, ui)].join("\n") || "nothing to remove",
 		json: {
 			harness,
 			dir,
-			mode,
+			mode: agentsMode,
 			...agents,
 			commands: { dir: commandsDir, ...commands },
 		} satisfies CommandResult<"install">,
 	};
 }
 
-function describe(report: InstallReport, mode: InstallMode, ui: Ui): string[] {
+interface FilesReport {
+	written: string[];
+	removed?: string[];
+	skipped: { path: string; reason: string }[];
+}
+
+function describe(report: FilesReport, mode: InstallMode, ui: Ui): string[] {
 	return [
 		...report.written.map((path) => `${ui.tone(mode === "copy" ? "copied" : "linked", "good")} ${path}`),
+		...(report.removed ?? []).map((path) => `${ui.tone("removed", "good")} ${path}`),
 		...report.skipped.map(({ path, reason }) => `${ui.tone("skipped", "warn")} ${path}: ${reason}`),
 	];
+}
+
+function parseModel(model: string | undefined, harness: Harness): string | undefined {
+	if (model === undefined) return undefined;
+
+	if (harness !== "opencode") throw new UsageError("--model applies to --harness opencode only.");
+
+	try {
+		parseOpencodeModel(model);
+	} catch (error) {
+		throw new UsageError(`--${error instanceof Error ? error.message : String(error)}`);
+	}
+
+	return model;
 }
 
 function parseHarness(value: string | undefined): Harness {

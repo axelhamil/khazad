@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "command": "verify",
+  "ok": true,
+  "connection": {
+  "url": "postgres://postgres:***@127.0.0.1:PORT/khazad_test",
+  "source": "--url"
+  },
+  "server": {
+  "version": V,
+  "versionNum": V
+  },
+  "result": {
+  "query": "SELECT id, created_at FROM events\nWHERE tenant_id = 8\nORDER BY created_at DESC LIMIT 20",
+  "candidateQuery": "SELECT id, created_at FROM events\nWHERE tenant_id = 8\nORDER BY created_at DESC LIMIT 20",
+  "indexes": [
+  "CREATE INDEX ON events (tenant_id, created_at)"
+  ],
+  "scenarios": [
+  {
+  "name": "given",
+  "params": [],
+  "values": []
+  }
+  ],
+  "checks": [
+  {
+  "check": "same_rows",
+  "scenario": "given",
+  "status": "pass",
+  "reason": "same row count and md5 of the ordered rows",
+  "numbers": {
+  "rows_before": 20,
+  "rows_after": 20
+  }
+  },
+  {
+  "check": "no_regression",
+  "scenario": "given",
+  "status": "pass",
+  "reason": "shared hit + read do not grow by more than D",
+  "numbers": {
+  "buffers_before": 1112,
+  "buffers_after": 22
+  }
+  },
+  {
+  "check": "generic_plan",
+  "scenario": "given",
+  "status": "pass",
+  "reason": "no $n parameter: the generic plan is the custom plan",
+  "numbers": {}
+  },
+  {
+  "check": "write_cost",
+  "index": "CREATE INDEX ON events (tenant_id, created_at)",
+  "status": "pass",
+  "reason": "index maintenance measured on events: 100 rows deleted and reinserted, then updated in place; informs, never rejects",
+  "numbers": {
+  "sample_rows": 100,
+  "insert_wal_bytes_without": 43625,
+  "insert_wal_bytes_with": 50825,
+  "insert_extra_wal_bytes": 7200,
+  "insert_wal_records_without": 301,
+  "insert_wal_records_with": 401,
+  "insert_buffers_without": 832,
+  "insert_buffers_with": 1034,
+  "update_wal_bytes_without": 45525,
+  "update_wal_bytes_with": 52725,
+  "update_extra_wal_bytes": 7200,
+  "update_wal_records_without": 301,
+  "update_wal_records_with": 401,
+  "update_buffers_without": 834,
+  "update_buffers_with": 1034
+  }
+  }
+  ],
+  "verdict": {
+  "decision": "keep",
+  "reason": "wins on given, no check failed on any scenario"
+  }
+  }
+}

@@ -4,10 +4,7 @@
 	"private": true,
 	"type": "module",
 	"exports": {
-		"./security.module": "./src/security.module.ts",
-		"./application/ports/catalog-security.port": "./src/application/ports/catalog-security.port.ts",
-		"./application/ports/migration-security.port": "./src/application/ports/migration-security.port.ts",
-		"./application/ports/repo-packages.port": "./src/application/ports/repo-packages.port.ts"
+		"./security.module": "./src/security.module.ts"
 	},
 	"scripts": {
 		"type-check": "tsc --noEmit",

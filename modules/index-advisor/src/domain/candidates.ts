@@ -10,11 +10,6 @@ import { compareText, isObject, type JsonObject, optStr, strList } from "@packag
 
 const TENANT_COLUMNS = ["tenant_id", "org_id", "organization_id", "account_id", "workspace_id"];
 
-/**
- * How a plan uses a column: compared with `=` (`equality`), with `<`, `<=`, `>`, `>=` (`range`), as an
- * ORDER BY key (`sort`, `order` keeps its direction, `asc` for every other role), as a join key
- * (`join`) or a GROUP BY key (`group`). `table` is schema-qualified (`app.orders`).
- */
 export interface ColumnUse {
 	table: string;
 	column: string;
@@ -23,11 +18,6 @@ export interface ColumnUse {
 	order: "asc" | "desc";
 }
 
-/**
- * An index the table already has. `table` is schema-qualified like `ColumnUse.table`, `method` the access
- * method (`btree`, `hash`, `gin`...), `keys` the key columns in order with their direction (`column`
- * undefined for an expression; INCLUDE columns are not keys), `partial` the predicate of a partial index.
- */
 export interface ExistingIndex {
 	name: string;
 	table: string;
@@ -37,7 +27,6 @@ export interface ExistingIndex {
 	partial: string | undefined;
 }
 
-/** A btree index worth measuring: key columns in order, each with its direction. */
 export interface Candidate {
 	table: string;
 	columns: { name: string; order: "asc" | "desc" }[];
@@ -55,7 +44,6 @@ const CONDITION_KEYS = ["Index Cond", "Filter"];
 const JOIN_KEYS = ["Hash Cond", "Merge Cond"];
 const ROLE_RANK: Record<Role, number> = { equality: 1, join: 1, range: 2, sort: 3, group: 4 };
 const TENANT_RANK = 0;
-const DEFAULT_MAX_KEY_COLUMNS = 3;
 const KEY_SUFFIX = /^(.*?)(?:\s+(ASC|DESC))?(?:\s+NULLS\s+(?:FIRST|LAST))?$/i;
 const ROLE_ORDER: Role[] = ["equality", "join", "range", "sort", "group"];
 const BITMAP_PARENTS = ["Bitmap Heap Scan", "BitmapAnd", "BitmapOr"];
@@ -65,15 +53,6 @@ interface ScannedNode {
 	scanned: PlanRelation | undefined;
 }
 
-/**
- * Column uses of an EXPLAIN (FORMAT JSON, VERBOSE) result (`{ Plan }` or a bare plan node), read from
- * `Index Cond`, `Filter`, `Hash Cond`, `Merge Cond`, `Sort Key` and `Group Key`, never from the text plan.
- * A column inside a function call or an arithmetic expression is no use (a plain index cannot serve it);
- * a `Hash Cond` or `Merge Cond` column is a join key only as a direct operand of `=`, and an equality on a
- * relation the node does not scan (the outer side of a nested loop's `Index Cond`) is a join key; a
- * `Bitmap Index Scan` scans the relation of its `Bitmap Heap Scan`.
- * Deduplicated and ordered by table, column, role.
- */
 export function columnUses(plan: JsonObject): ColumnUse[] {
 	const root = isObject(plan.Plan) ? plan.Plan : plan;
 	const nodes = scannedNodes(root, undefined);
@@ -162,22 +141,7 @@ function columnUse(reference: PlanColumn, role: Role, order: ColumnUse["order"])
 	};
 }
 
-/**
- * Index candidates for the given uses: one per used column, then every two-column permutation of the
- * columns of a table, then per table all its columns in heuristic order cut at `maxKeyColumns` (default 3).
- * Heuristic order: a tenant column compared by equality or join first, then equality and join columns,
- * range, sort, group. A column used several ways keeps its strongest role, and `desc` when any ORDER BY
- * sorts it descending. A candidate is dropped when a non-partial btree index of the same table covers it:
- * its columns are the leading key columns of the index, and their directions all match the index or are
- * all reversed (a backward scan). Ordered by table, then column by column on
- * (heuristic rank, name), a shorter prefix first: the same uses in any order give the same list.
- */
-export function generateCandidates(
-	uses: ColumnUse[],
-	existing: ExistingIndex[],
-	options?: { maxKeyColumns?: number },
-): Candidate[] {
-	const maxKeyColumns = Math.max(1, options?.maxKeyColumns ?? DEFAULT_MAX_KEY_COLUMNS);
+export function generateCandidates(uses: ColumnUse[], existing: ExistingIndex[], maxKeyColumns: number): Candidate[] {
 	const candidates = new Map<string, { table: string; columns: RankedColumn[] }>();
 
 	for (const [table, columns] of columnsByTable(uses)) {

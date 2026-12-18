@@ -4,8 +4,9 @@ import { median, num, optStr, str } from "@packages/kit/values";
 import { type Capabilities, supports } from "@packages/pg/capabilities";
 import type { Session, Tx } from "@packages/pg/connection";
 import { warmRuns } from "../domain/measurement.ts";
+import { nodeBuffers } from "../domain/plan-analysis.ts";
 import type { WriteCost, WriteSample, WriteSamples } from "../domain/verification.ts";
-import { createIndexes, isolatedRun, parseJsonPlan, planOf, runSetups, type SetupScript } from "./measure.ts";
+import { createIndexes, inSavepoint, isolatedRun, jsonPlanOf, planOf, runSetups, type SetupScript } from "./measure.ts";
 
 const SAMPLE_ROWS = 100;
 const WRITE_RUNS = 4;
@@ -17,13 +18,6 @@ interface WriteTarget {
 	rows: number;
 }
 
-/**
- * Measures what each candidate index costs on writes, in one transaction always rolled back: the first
- * `SAMPLE_ROWS` rows of its table in physical order are deleted and reinserted (every index gets an
- * entry), then their first key column is updated in place, under EXPLAIN (ANALYZE, BUFFERS, WAL),
- * without then with the index, warm median of `WRITE_RUNS` runs each in a rolled back savepoint.
- * Contract: a sample write the server refuses (trigger, generated column, RESTRICT) gives an `error`.
- */
 export async function measureWriteCosts(session: Session, setups: SetupScript[], ddls: string[]): Promise<WriteCost[]> {
 	if (ddls.length === 0) return [];
 
@@ -42,17 +36,16 @@ export async function measureWriteCosts(session: Session, setups: SetupScript[],
 async function indexWriteCost(tx: Tx, capabilities: Capabilities, ddl: string): Promise<WriteCost> {
 	if (!supports(capabilities, "WAL")) return { index: ddl, error: "EXPLAIN (WAL) needs PostgreSQL 13 or later" };
 
-	await tx.rows(`SAVEPOINT ${SAVEPOINT}`);
+	return inSavepoint(tx, SAVEPOINT, () => costOrRefusal(tx, ddl));
+}
 
+async function costOrRefusal(tx: Tx, ddl: string): Promise<WriteCost> {
 	try {
 		return await measuredCost(tx, ddl);
 	} catch (error) {
 		if (!(error instanceof DatabaseError)) throw error;
 
 		return { index: ddl, error: describeError(error) };
-	} finally {
-		await tx.rows(`ROLLBACK TO SAVEPOINT ${SAVEPOINT}`);
-		await tx.rows(`RELEASE SAVEPOINT ${SAVEPOINT}`);
 	}
 }
 
@@ -109,12 +102,12 @@ async function writeSample(tx: Tx, statement: string): Promise<WriteSample> {
 			`EXPLAIN (ANALYZE, BUFFERS, WAL, FORMAT JSON) ${statement}`,
 			"write cost sample",
 		);
-		const plan = planOf(parseJsonPlan(rows[0]?.["QUERY PLAN"]));
+		const plan = planOf(jsonPlanOf(rows));
 
 		runs.push({
 			walBytes: num(plan, "WAL Bytes"),
 			walRecords: num(plan, "WAL Records"),
-			buffers: num(plan, "Shared Hit Blocks") + num(plan, "Shared Read Blocks"),
+			buffers: nodeBuffers(plan),
 		});
 	}
 

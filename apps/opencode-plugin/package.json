@@ -1,0 +1,23 @@
+{
+	"name": "@apps/opencode-plugin",
+	"version": "0.0.0",
+	"private": true,
+	"description": "The OpenCode plugin the khazad npm package exports: agents, slash commands and the matching CLI on PATH",
+	"license": "MIT",
+	"type": "module",
+	"exports": {
+		".": "./src/plugin.ts"
+	},
+	"scripts": {
+		"type-check": "tsc --noEmit",
+		"test": "bun test --isolate"
+	},
+	"dependencies": {
+		"@packages/agents": "workspace:*"
+	},
+	"devDependencies": {
+		"@packages/typescript-config": "workspace:*",
+		"@types/bun": "^1.4.4",
+		"typescript": "^5"
+	}
+}

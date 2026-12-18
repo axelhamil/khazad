@@ -2,7 +2,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { successEnvelope } from "@packages/contract/envelope";
 import type { CommandResult } from "@packages/contract/outputs";
-import { type Command, type CommandContext, flagOption, stringOption } from "@packages/kit/command";
+import { type Command, type CommandContext, flagOption, type OptionValues, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
 import { statementFingerprint } from "@packages/kit/fingerprint";
 import type { Session } from "@packages/pg/connection";
@@ -13,6 +13,7 @@ import { plainUi } from "@packages/tui/ui";
 import type { EmittedQuerySource } from "../application/ports/emitted-query-source.port.ts";
 import { FINDING_THRESHOLDS } from "../domain/plan-analysis.ts";
 import {
+	type Dossier,
 	type EnvironmentFacts,
 	environmentFacts,
 	type InvestigatedStatement,
@@ -32,7 +33,6 @@ import { investigationText } from "./investigate-report.ts";
 
 const COMMAND = "investigate";
 
-/** The investigate command, reading Drizzle snippets through the given EmittedQuerySource. */
 export function createInvestigateCommand(emittedQueries: EmittedQuerySource): Command<Session> {
 	return {
 		name: COMMAND,
@@ -69,36 +69,41 @@ export function createInvestigateCommand(emittedQueries: EmittedQuerySource): Co
 		].join("\n"),
 		run: async (context) => {
 			const out = checkOutPath(stringOption(context.values, "out"), context.cwd);
-			const statements = await statementSources(context, emittedQueries);
+			const sources = await statementSources(context, emittedQueries);
 			const session = await context.connect();
 
 			context.progress.step("reading the environment");
 
 			const environment = await environmentFacts(session, repoOf(context), await drizzleOf(context, emittedQueries));
-			const settings = measureSettings(context);
-			const investigated: InvestigatedStatement[] = [];
+			const statements = await investigateAll(session, measureSettings(context), sources);
+			const dossier = { environment, statements };
+			const text = investigationText(dossier, flagOption(context.values, "run"), context.ui);
 
-			for (const [index, source] of statements.entries())
-				investigated.push(
-					await investigateStatement(session, statementSettings(settings, index, statements.length), source, index + 1),
-				);
-
-			const dossier = { environment, statements: investigated };
-			const statementFingerprints = statements.map((source) => statementFingerprint(source.query.text));
-			const grouped = flagOption(context.values, "run");
-			const text = investigationText(dossier, grouped, context.ui);
-			const fileText = investigationText(dossier, grouped, plainUi);
-
-			if (out) writeFileSync(out, dossierFile(dossier, fileText, flagOption(context.values, "json"), session));
+			if (out) writeFileSync(out, dossierFile(dossier, context.values, session));
 
 			return {
 				text: out ? `dossier written to ${out}\n${text}` : text,
 				json: dossier satisfies CommandResult<"investigate">,
-				findings: investigated.flatMap((statement) => statement.findings),
-				statements: statementFingerprints,
+				findings: statements.flatMap((statement) => statement.findings),
+				statements: sources.map((source) => statementFingerprint(source.query.text)),
 			};
 		},
 	};
+}
+
+async function investigateAll(
+	session: Session,
+	settings: MeasureSettings,
+	sources: StatementSource[],
+): Promise<InvestigatedStatement[]> {
+	const statements: InvestigatedStatement[] = [];
+
+	for (const [index, source] of sources.entries())
+		statements.push(
+			await investigateStatement(session, statementSettings(settings, index, sources.length), source, index + 1),
+		);
+
+	return statements;
 }
 
 function statementSettings(settings: MeasureSettings, index: number, total: number): MeasureSettings {
@@ -107,10 +112,10 @@ function statementSettings(settings: MeasureSettings, index: number, total: numb
 	return { ...settings, progress: settings.progress.within(`statement ${index + 1}/${total}`) };
 }
 
-function dossierFile(dossier: CommandResult<"investigate">, text: string, json: boolean, session: Session): string {
-	if (!json) return `${text}\n`;
+function dossierFile(dossier: Dossier, values: OptionValues, session: Session): string {
+	if (flagOption(values, "json")) return JSON.stringify(successEnvelope(COMMAND, dossier, session), null, 2);
 
-	return JSON.stringify(successEnvelope(COMMAND, dossier, session), null, 2);
+	return `${investigationText(dossier, flagOption(values, "run"), plainUi)}\n`;
 }
 
 function checkOutPath(path: string | undefined, cwd: string): string | undefined {

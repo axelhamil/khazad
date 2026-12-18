@@ -13,8 +13,12 @@ import {
 	type TenantTable,
 } from "../domain/tenant-findings.ts";
 import {
+	chainAbove,
+	declaredValue,
 	type FileScope,
 	fileScope,
+	importedNames,
+	methodName,
 	parseSource,
 	type TypeScriptApi,
 	unwrap,
@@ -24,12 +28,16 @@ import {
 interface QueryScope {
 	ts: TypeScriptApi;
 	file: FileScope;
-	source: TS.SourceFile;
 	tables: Map<string, TenantTable>;
 	keys: Set<string>;
 	columns: string[];
 	seen: Set<TS.Node>;
 	hits: TenantHit[];
+}
+
+interface DeclaredCall {
+	name: string;
+	call: TS.CallExpression;
 }
 
 interface TableBuilders {
@@ -54,21 +62,10 @@ export function tenantTablesOf(
 	tenantColumns: readonly string[],
 ): TenantTable[] {
 	const source = parseSource(ts, fileName, text);
-	const builders = tableBuilders(ts, source);
-	const tables: TenantTable[] = [];
-	const walk = (node: TS.Node): void => {
-		if (ts.isVariableDeclaration(node)) {
-			const table = tenantTableOf(ts, node, builders, tenantColumns);
+	const declared = declaredCalls(ts, source);
+	const builders = tableBuilders(ts, source, declared);
 
-			if (table) tables.push(table);
-		}
-
-		ts.forEachChild(node, walk);
-	};
-
-	walk(source);
-
-	return tables;
+	return declared.flatMap((item) => tenantTableOf(ts, item, builders, tenantColumns) ?? []);
 }
 
 export function scanTenantPredicates(
@@ -83,7 +80,6 @@ export function scanTenantPredicates(
 	const scope: QueryScope = {
 		ts,
 		file,
-		source: file.source,
 		tables: new Map(tables.map((table) => [table.name, table])),
 		keys: new Set(tables.flatMap((table) => table.keys)),
 		columns: [...new Set(tables.flatMap((table) => table.columns))],
@@ -96,59 +92,49 @@ export function scanTenantPredicates(
 	return scope.hits.sort((a, b) => a.line - b.line);
 }
 
-function tableBuilders(ts: TypeScriptApi, source: TS.SourceFile): TableBuilders {
-	const tables = new Set<string>();
-	const schemaBuilders = new Set<string>();
-
-	for (const statement of source.statements) {
-		if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-
-		const bindings = statement.importClause?.namedBindings;
-
-		if (statement.moduleSpecifier.text !== PG_CORE || !bindings || !ts.isNamedImports(bindings)) continue;
-
-		for (const element of bindings.elements) {
-			const imported = (element.propertyName ?? element.name).text;
-
-			if (imported === "pgTable") tables.add(element.name.text);
-
-			if (imported === "pgSchema") schemaBuilders.add(element.name.text);
-		}
-	}
-
-	return { tables, schemas: schemaVariables(ts, source, schemaBuilders) };
-}
-
-function schemaVariables(ts: TypeScriptApi, source: TS.SourceFile, builders: Set<string>): Map<string, string> {
-	const schemas = new Map<string, string>();
+function declaredCalls(ts: TypeScriptApi, source: TS.SourceFile): DeclaredCall[] {
+	const found: DeclaredCall[] = [];
 	const walk = (node: TS.Node): void => {
-		const call = ts.isVariableDeclaration(node) && node.initializer ? unwrap(ts, node.initializer) : undefined;
-
-		if (call && ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && ts.isCallExpression(call)) {
-			const name = firstString(ts, call);
-
-			if (ts.isIdentifier(call.expression) && builders.has(call.expression.text) && name)
-				schemas.set(node.name.text, name);
-		}
+		if (ts.isVariableDeclaration(node)) found.push(...declaredCall(ts, node));
 
 		ts.forEachChild(node, walk);
 	};
 
 	walk(source);
 
-	return schemas;
+	return found;
+}
+
+function declaredCall(ts: TypeScriptApi, { name, initializer }: TS.VariableDeclaration): DeclaredCall[] {
+	const call = initializer ? unwrap(ts, initializer) : undefined;
+
+	return call && ts.isCallExpression(call) && ts.isIdentifier(name) ? [{ name: name.text, call }] : [];
+}
+
+function tableBuilders(ts: TypeScriptApi, source: TS.SourceFile, declared: DeclaredCall[]): TableBuilders {
+	const imported = importedNames(ts, source).filter(({ module }) => module === PG_CORE);
+	const localNames = (builder: string) =>
+		new Set(imported.filter(({ name }) => name === builder).map(({ local }) => local));
+
+	return { tables: localNames("pgTable"), schemas: schemaVariables(ts, declared, localNames("pgSchema")) };
+}
+
+function schemaVariables(ts: TypeScriptApi, declared: DeclaredCall[], builders: Set<string>): Map<string, string> {
+	const schemas = declared.flatMap(({ name, call }): [string, string][] => {
+		const schema = firstString(ts, call);
+
+		return ts.isIdentifier(call.expression) && builders.has(call.expression.text) && schema ? [[name, schema]] : [];
+	});
+
+	return new Map(schemas);
 }
 
 function tenantTableOf(
 	ts: TypeScriptApi,
-	declaration: TS.VariableDeclaration,
+	{ name, call }: DeclaredCall,
 	builders: TableBuilders,
 	tenantColumns: readonly string[],
 ): TenantTable | undefined {
-	const call = declaration.initializer ? unwrap(ts, declaration.initializer) : undefined;
-
-	if (!call || !ts.isCallExpression(call) || !ts.isIdentifier(declaration.name)) return undefined;
-
 	const schema = tableSchema(ts, call.expression, builders);
 	const sqlName = firstString(ts, call);
 	const columns = call.arguments[1] ? columnsObject(ts, call.arguments[1]) : undefined;
@@ -162,7 +148,7 @@ function tenantTableOf(
 	if (matches.length === 0) return undefined;
 
 	return {
-		name: declaration.name.text,
+		name,
 		sqlName,
 		keys: matches.map((match) => match.key),
 		columns: matches.map((match) => match.column),
@@ -260,13 +246,13 @@ function checkChain(scope: QueryScope, anchor: TS.CallExpression): void {
 }
 
 function chainVerdict(scope: QueryScope, top: TS.Expression, calls: TS.CallExpression[], table: TenantTable): Verdict {
-	const methods = calls.map((call) => methodOf(scope.ts, call));
+	const methods = calls.map((call) => methodName(scope.ts, call));
 
 	if (methods.includes("$dynamic") || methods.includes("as") || isSubquery(scope, top) || isExtendedLater(scope, top))
 		return "unknown";
 
 	const wheres = calls
-		.filter((call) => methodOf(scope.ts, call) === "where")
+		.filter((call) => methodName(scope.ts, call) === "where")
 		.flatMap((call) => call.arguments.slice(0, 1));
 
 	if (wheres.some((where) => scopesRows(scope, where, table))) return "carried";
@@ -361,36 +347,12 @@ function isEqualValue(ts: TypeScriptApi, value: TS.Node): boolean {
 	return value.properties.length === 1 && only !== undefined && only.name !== undefined && isNamed(ts, only.name, "eq");
 }
 
-function chainAbove(ts: TypeScriptApi, anchor: TS.CallExpression): { top: TS.Expression; calls: TS.CallExpression[] } {
-	const calls = [anchor];
-	let top: TS.CallExpression = anchor;
-
-	for (let next = parentCall(ts, top); next; next = parentCall(ts, top)) {
-		top = next;
-		calls.push(next);
-	}
-
-	return { top, calls };
-}
-
-function parentCall(ts: TypeScriptApi, call: TS.CallExpression): TS.CallExpression | undefined {
-	const access = call.parent;
-
-	if (!ts.isPropertyAccessExpression(access) || access.expression !== call) return undefined;
-
-	return ts.isCallExpression(access.parent) && access.parent.expression === access ? access.parent : undefined;
-}
-
 function predicateOf(ts: TypeScriptApi, call: TS.CallExpression): TS.Node[] {
-	const method = methodOf(ts, call);
+	const method = methodName(ts, call);
 
 	if (method === "where") return call.arguments.slice(0, 1);
 
 	return method && INNER_JOINS.has(method) ? call.arguments.slice(1, 2) : [];
-}
-
-function methodOf(ts: TypeScriptApi, call: TS.CallExpression): string | undefined {
-	return ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : undefined;
 }
 
 function tableOf(scope: QueryScope, argument: TS.Expression | undefined): TenantTable | undefined {
@@ -504,7 +466,7 @@ function isRowOfTable(scope: QueryScope, column: TS.Node, value: TS.Node, table:
 
 	const row = rowIdentifier(ts, value);
 	const declaration = row ? visibleDeclaration(scope.file, row, 0) : undefined;
-	const initializer = declaration ? declaredInitializer(ts, declaration) : undefined;
+	const initializer = declaration ? declaredValue(ts, declaration) : undefined;
 
 	return initializer !== undefined && readsTable(scope, initializer, table);
 }
@@ -517,28 +479,26 @@ function rowIdentifier(ts: TypeScriptApi, value: TS.Node): TS.Identifier | undef
 	return ts.isIdentifier(target) ? target : rowIdentifier(ts, target);
 }
 
-function declaredInitializer(ts: TypeScriptApi, declaration: TS.Node): TS.Expression | undefined {
-	let current: TS.Node = declaration;
-
-	while (ts.isBindingElement(current) || ts.isArrayBindingPattern(current) || ts.isObjectBindingPattern(current))
-		current = current.parent;
-
-	return ts.isVariableDeclaration(current) ? current.initializer : undefined;
+function readsTable(scope: QueryScope, query: TS.Node, table: TenantTable): boolean {
+	return containsNode(scope.ts, query, (node) => isReadOf(scope, node, table));
 }
 
-function readsTable(scope: QueryScope, node: TS.Node, table: TenantTable): boolean {
+function isReadOf(scope: QueryScope, node: TS.Node, table: TenantTable): boolean {
 	const { ts } = scope;
 
-	if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
-		const method = node.expression.name.text;
-		const target = node.expression.expression;
+	if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return false;
 
-		if (method === "from" && tableOf(scope, node.arguments[0]) === table) return true;
+	const { name, expression: target } = node.expression;
 
-		if (RELATIONAL.has(method) && ts.isPropertyAccessExpression(target) && target.name.text === table.name) return true;
-	}
+	if (name.text === "from") return tableOf(scope, node.arguments[0]) === table;
 
-	return ts.forEachChild(node, (child) => readsTable(scope, child, table) || undefined) ?? false;
+	return RELATIONAL.has(name.text) && ts.isPropertyAccessExpression(target) && target.name.text === table.name;
+}
+
+function containsNode(ts: TypeScriptApi, node: TS.Node, matches: (node: TS.Node) => boolean): boolean {
+	if (matches(node)) return true;
+
+	return ts.forEachChild(node, (child) => containsNode(ts, child, matches) || undefined) ?? false;
 }
 
 function isOpaqueCondition(scope: QueryScope, node: TS.Node): boolean {
@@ -564,10 +524,8 @@ function isUndefined(ts: TypeScriptApi, node: TS.Node): boolean {
 	return ts.isIdentifier(node) && node.text === "undefined";
 }
 
-function hasSpread(ts: TypeScriptApi, node: TS.Node): boolean {
-	if (ts.isSpreadAssignment(node) || ts.isSpreadElement(node)) return true;
-
-	return ts.forEachChild(node, (child) => hasSpread(ts, child) || undefined) ?? false;
+function hasSpread(ts: TypeScriptApi, where: TS.Node): boolean {
+	return containsNode(ts, where, (node) => ts.isSpreadAssignment(node) || ts.isSpreadElement(node));
 }
 
 function isSubquery(scope: QueryScope, top: TS.Expression): boolean {
@@ -586,23 +544,19 @@ function isExtendedLater(scope: QueryScope, top: TS.Expression): boolean {
 	if (!ts.isVariableDeclaration(declaration) || !ts.isIdentifier(declaration.name)) return false;
 
 	const name = declaration.name.text;
-	const extendsQuery = (node: TS.Node): boolean => {
-		if (
+
+	return containsNode(
+		ts,
+		scope.file.source,
+		(node) =>
 			ts.isPropertyAccessExpression(node) &&
-			ts.isIdentifier(node.expression) &&
-			node.expression.text === name &&
-			(PREDICATE_METHODS.has(node.name.text) || node.name.text === "$dynamic")
-		)
-			return true;
-
-		return ts.forEachChild(node, (child) => extendsQuery(child) || undefined) ?? false;
-	};
-
-	return extendsQuery(scope.source);
+			isNamed(ts, node.expression, name) &&
+			(PREDICATE_METHODS.has(node.name.text) || node.name.text === "$dynamic"),
+	);
 }
 
 function report(scope: QueryScope, node: TS.Node, table: TenantTable): void {
-	const { source } = scope;
+	const { source } = scope.file;
 	const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
 
 	if (isIgnored(scope, node, line)) return;
@@ -611,8 +565,8 @@ function report(scope: QueryScope, node: TS.Node, table: TenantTable): void {
 }
 
 function isIgnored(scope: QueryScope, node: TS.Node, line: number): boolean {
-	const { ts, source } = scope;
-	const text = source.getFullText();
+	const { ts, file } = scope;
+	const text = file.source.getFullText();
 	const statement = enclosingStatement(ts, node);
 	const comments = ts.getLeadingCommentRanges(text, statement.getFullStart()) ?? [];
 	const lineText = text.split("\n")[line - 1] ?? "";

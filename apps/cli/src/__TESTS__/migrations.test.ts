@@ -70,4 +70,17 @@ describe("khazad migrations lint", () => {
 
 		expect(text).toStartWith("migrations in db/out, PostgreSQL 18: 1 finding(s)");
 	});
+
+	test("two same kind changes in one ALTER TABLE each print their own fix", async () => {
+		project = mkdtempSync(join(tmpdir(), "khazad-migrations-"));
+		writeFileSync(
+			join(project, "0001_require_names.sql"),
+			"ALTER TABLE users ALTER COLUMN first_name SET NOT NULL, ALTER COLUMN last_name SET NOT NULL;\n",
+		);
+
+		const text = await runCommand(migrationsCommand, ["lint", project], CWD);
+
+		expect(text).toContain("users_first_name_not_null");
+		expect(text).toContain("users_last_name_not_null");
+	});
 });

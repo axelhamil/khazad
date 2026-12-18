@@ -1,0 +1,2 @@
+baseline TMP/.khazad: 1 accepted findings, 0 statements checked fine
+  finding f1:2c2757dfc15bb2e7 seq_scan_selective_filter (accepted DATE)
