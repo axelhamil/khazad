@@ -61,7 +61,11 @@ export const ConfigSchema = z.strictObject({
 			seed: z.string().min(1).optional().describe("seed of the generator, as --seed"),
 		})
 		.optional(),
-	failOn: z.string().min(1).optional().describe("none, any, new, or rule ids separated by commas"),
+	failOn: z
+		.string()
+		.min(1)
+		.optional()
+		.describe("none, any, new, critical, high, medium, low, or rule ids separated by commas"),
 	ignore: z.array(IgnoreSchema).optional(),
 });
 

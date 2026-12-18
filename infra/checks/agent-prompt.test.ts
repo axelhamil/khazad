@@ -31,6 +31,14 @@ describe("agent prompts", () => {
 		expect(prompt).toContain("VerifierVerdict");
 	});
 
+	test("sql-optimizer runs a security pass on every query and never trades its findings for speed", () => {
+		const prompt = promptOf("sql-optimizer");
+
+		expect(prompt).toContain("## Security pass");
+		expect(prompt).toContain("khazad security");
+		expect(prompt).toMatch(/never (traded|trade)/);
+	});
+
 	test("the prompt and every generated adapter stay under the token budget", () => {
 		expect(budgetProblems(generateAll(AGENTS_DIR))).toEqual([]);
 	});

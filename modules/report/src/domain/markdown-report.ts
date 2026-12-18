@@ -1,14 +1,15 @@
 import { int, ms, truncate } from "@packages/kit/format";
 import {
-	bySeverity,
 	countBySeverity,
 	fenced,
 	findingLine,
+	otherFindings,
 	proposalVerdictLines,
 	type ReportModel,
 	type ReportProposal,
 	type ReportStatement,
 	SEVERITIES,
+	securityFindings,
 	verdictLine,
 } from "./report-model.ts";
 
@@ -18,12 +19,16 @@ const QUERY_MAX_CHARS = 600;
 const LITERALS_NOTICE =
 	"Queries and plan excerpts are copied from the run as recorded: they can contain query literals, review before sharing.";
 
-/** The full markdown report of a run: summary, findings by severity, statements with plan excerpts, proposals with verdicts. */
+/**
+ * The full markdown report of a run: summary, security findings first (by security-severity band), the
+ * other findings by severity, statements with plan excerpts, proposals with verdicts.
+ */
 export function renderReport(model: ReportModel): string {
 	const sections = [
 		`# khazad report: ${model.command}`,
 		LITERALS_NOTICE,
 		summary(model),
+		securitySection(model),
 		findingsSection(model),
 		statementsSection(model.statements),
 		proposalsSection(model.proposals),
@@ -40,12 +45,21 @@ function summary(model: ReportModel): string {
 	return ["## Summary", "", "| Severity | Findings |", "| --- | --- |", ...rows].join("\n");
 }
 
-function findingsSection(model: ReportModel): string {
-	if (model.findings.length === 0) return "## Findings\n\nNo finding.";
+function securitySection(model: ReportModel): string {
+	const findings = securityFindings(model.findings);
 
-	const sorted = bySeverity(model.findings);
+	if (findings.length === 0) return "";
+
+	return `## Security\n\n${findings.map((finding) => `- **${finding.security}** ${findingLine(finding)}`).join("\n")}`;
+}
+
+function findingsSection(model: ReportModel): string {
+	const others = otherFindings(model.findings);
+
+	if (others.length === 0) return model.findings.length === 0 ? "## Findings\n\nNo finding." : "";
+
 	const groups = SEVERITIES.flatMap((severity) => {
-		const items = sorted.filter((finding) => finding.severity === severity);
+		const items = others.filter((finding) => finding.severity === severity);
 
 		if (items.length === 0) return [];
 

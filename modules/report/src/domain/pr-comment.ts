@@ -1,10 +1,11 @@
 import {
-	bySeverity,
 	countBySeverity,
 	findingLine,
+	otherFindings,
 	proposalVerdictLines,
 	type ReportModel,
 	type ReportProposal,
+	securityFindings,
 } from "./report-model.ts";
 
 /** First line of every PR comment: what an upsert looks for to update the comment instead of adding one. */
@@ -26,20 +27,31 @@ function size(text: string): number {
 }
 
 /**
- * The short PR comment of a run: marker, one headline, collapsible findings and proposals.
- * Contract: never exceeds `cap` bytes; the findings that do not fit are counted in `omitted` and
- * named in a notice. It carries no plan excerpt and no parameter, only hints and verdicts.
+ * The short PR comment of a run: marker, one headline, security findings (open), then collapsible
+ * findings and proposals. Contract: never exceeds `cap` bytes; security lines take the budget first,
+ * so the cap drops other findings before them; what does not fit is counted in `omitted` and named in
+ * a notice. It carries no plan excerpt and no parameter, only hints and verdicts.
  */
 export function renderPrComment(model: ReportModel, cap: number = PR_COMMENT_MAX_BYTES): PrComment {
 	const head = `${PR_COMMENT_MARKER}\n## khazad: ${headline(model)}\n`;
 	const proposals = proposalsDetails(model.proposals);
-	const findings = findingLines(model);
+	const security = securityFindings(model.findings).map(
+		(finding) => `- **${finding.security}** ${findingLine(finding)}`,
+	);
+	const findings = otherFindings(model.findings).map((finding) => `- **${finding.severity}** ${findingLine(finding)}`);
 	const budget = cap - size(head) - size(proposals) - FRAME_BYTES;
-	const fitted = fit(findings, budget);
-	const notice = fitted.omitted > 0 ? omittedNotice(fitted.omitted) : "";
-	const body = [head, findingsDetails(fitted.lines, findings.length, notice), proposals].filter((part) => part !== "");
+	const fittedSecurity = fit(security, budget);
+	const fitted = fit(findings, budget - size(fittedSecurity.lines.join("\n")) - FRAME_BYTES);
+	const omitted = fittedSecurity.omitted + fitted.omitted;
+	const notice = omitted > 0 ? omittedNotice(omitted) : "";
+	const body = [
+		head,
+		details("Security", fittedSecurity.lines, security.length, findings.length === 0 ? notice : "", " open"),
+		details("Findings", fitted.lines, findings.length, notice, ""),
+		proposals,
+	].filter((part) => part !== "");
 
-	return { markdown: `${body.join("\n")}\n`, omitted: fitted.omitted };
+	return { markdown: `${body.join("\n")}\n`, omitted };
 }
 
 function headline(model: ReportModel): string {
@@ -49,10 +61,6 @@ function headline(model: ReportModel): string {
 	if (total === 0) return `no finding on the ${model.command} run`;
 
 	return `${total} finding${total === 1 ? "" : "s"} on the ${model.command} run (${counts.error} error, ${counts.warning} warning, ${counts.note} note)`;
-}
-
-function findingLines(model: ReportModel): string[] {
-	return bySeverity(model.findings).map((finding) => `- **${finding.severity}** ${findingLine(finding)}`);
 }
 
 function fit(lines: readonly string[], budget: number): { lines: string[]; omitted: number } {
@@ -75,12 +83,12 @@ function omittedNotice(omitted: number): string {
 	return `- ${omitted} more findings not shown (comment size cap), run \`khazad report\` on the run file for the full list.`;
 }
 
-function findingsDetails(lines: readonly string[], total: number, notice: string): string {
+function details(title: string, lines: readonly string[], total: number, notice: string, open: string): string {
 	if (total === 0) return "";
 
 	const body = notice === "" ? lines : [...lines, notice];
 
-	return `<details>\n<summary>Findings (${total})</summary>\n\n${body.join("\n")}\n\n</details>\n`;
+	return `<details${open}>\n<summary>${title} (${total})</summary>\n\n${body.join("\n")}\n\n</details>\n`;
 }
 
 function proposalsDetails(proposals: readonly ReportProposal[]): string {

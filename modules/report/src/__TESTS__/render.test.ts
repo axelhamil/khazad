@@ -35,7 +35,7 @@ function investigateWith(count: number) {
 }
 
 describe("report templates", () => {
-	for (const name of ["investigate-run", "compare-run", "advise-index-run", "verify-run"]) {
+	for (const name of ["investigate-run", "compare-run", "advise-index-run", "verify-run", "security-run"]) {
 		test(`${name}: full report matches its golden file`, () => {
 			expectGolden(`${name}.report.md`, renderRun(fixture(name), "report").markdown);
 		});
@@ -102,6 +102,33 @@ describe("report templates", () => {
 
 		for (const format of ["report", "pr-comment"] as const)
 			expect(renderRun(unverified, format).markdown).toContain("Verified: **unverified**");
+	});
+
+	test("security findings come first, ranked by security-severity band, with what was not checked", () => {
+		const { markdown } = renderRun(fixture("security-run"), "report");
+
+		expect(markdown.indexOf("## Security")).toBeLessThan(markdown.indexOf("## Skipped"));
+		expect(markdown.indexOf("**critical** `app_role_superuser`")).toBeLessThan(
+			markdown.indexOf("**high** `rls_disabled`"),
+		);
+		expect(markdown.indexOf("**high** `rls_disabled`")).toBeLessThan(
+			markdown.indexOf("**low** `sensitive_column_plain_text`"),
+		);
+		expect(markdown).toContain("not checked: drizzle_orm_vulnerable_version");
+	});
+
+	test("the PR comment cap drops performance findings before a security finding", () => {
+		const envelope = investigateWith(1000);
+		const result = JSON.parse(JSON.stringify(envelope.result));
+		const base = result.statements[0].findings[0];
+
+		result.statements[0].findings.push({ ...base, rule: "sql_raw_dynamic", hint: "planted security finding" });
+
+		const output = renderRun(parseEnvelope({ ...envelope, result }), "pr-comment");
+
+		expect(output.omitted).toBeGreaterThan(0);
+		expect(output.markdown).toContain("<details open>\n<summary>Security (1)</summary>");
+		expect(output.markdown).toContain("planted security finding");
 	});
 
 	test("a command without a report template is a usage error", () => {

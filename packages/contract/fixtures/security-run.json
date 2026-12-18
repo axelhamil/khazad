@@ -1,0 +1,101 @@
+{
+	"schemaVersion": 1,
+	"command": "security",
+	"ok": true,
+	"result": {
+		"repo": "/work/app",
+		"drizzleOrm": null,
+		"typescript": {
+			"version": "5.9.3",
+			"path": "/work/app/node_modules/typescript"
+		},
+		"files": 10,
+		"findings": [
+			{
+				"rule": "app_role_superuser",
+				"node": "postgres",
+				"path": "",
+				"costMs": 0,
+				"buffers": 0,
+				"numbers": {},
+				"hint": "postgres: superuser skips every privilege and RLS policy: connect the app with a NOSUPERUSER role; a fact of this server: check the prod role and settings by hand",
+				"scope": "environment"
+			},
+			{
+				"rule": "sql_raw_dynamic",
+				"node": "sql.raw(query)",
+				"path": "",
+				"costMs": 0,
+				"buffers": 0,
+				"numbers": {},
+				"hint": "sql.raw() inserts its argument as SQL text unescaped: pass values through the sql`` template (parameters) and pick identifiers or keywords from a fixed list",
+				"location": {
+					"file": "src/security/concatenated-query.ts",
+					"line": 10
+				}
+			},
+			{
+				"rule": "rls_disabled",
+				"node": "notes",
+				"path": "",
+				"costMs": 0,
+				"buffers": 0,
+				"numbers": {},
+				"hint": "notes: its policies stop applying, every role that can read it sees every row: keep RLS enabled",
+				"location": {
+					"file": "drizzle/0002_security_defects.sql",
+					"line": 1
+				}
+			},
+			{
+				"rule": "public_table_grant",
+				"node": "TABLE \"notes\"",
+				"path": "",
+				"costMs": 0,
+				"buffers": 0,
+				"numbers": {},
+				"hint": "TABLE \"notes\": every role, present and future, gets these privileges: grant them to the app role instead",
+				"location": {
+					"file": "drizzle/0002_security_defects.sql",
+					"line": 3
+				}
+			},
+			{
+				"rule": "sql_identifier_dynamic",
+				"node": "sql.identifier(table)",
+				"path": "",
+				"costMs": 0,
+				"buffers": 0,
+				"numbers": {},
+				"hint": "sql.identifier() from a variable lets the caller choose the table or column: map the input to an allowlist of names first",
+				"location": {
+					"file": "src/security/identifier-dynamic.ts",
+					"line": 8
+				}
+			},
+			{
+				"rule": "sensitive_column_plain_text",
+				"node": "public.accounts.password",
+				"path": "",
+				"costMs": 0,
+				"buffers": 0,
+				"numbers": {},
+				"hint": "public.accounts.password (text): a secret stored as plain text: store a hash or encrypt it (pgcrypto, app side); follows the migrations to prod",
+				"scope": "schema"
+			}
+		],
+		"notChecked": [
+			{
+				"rules": ["drizzle_orm_vulnerable_version"],
+				"reason": "no drizzle-orm resolves from /work/app: run the repo's install, or point --repo at the package using Drizzle"
+			}
+		],
+		"migrations": {
+			"dir": "drizzle",
+			"files": 3
+		},
+		"catalog": {
+			"appRole": "postgres"
+		}
+	}
+}

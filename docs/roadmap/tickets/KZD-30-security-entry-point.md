@@ -21,11 +21,11 @@ The owner asked that khazad checks security as well as performance. KZD-18, 21, 
 
 ## Acceptance criteria
 
-- [ ] Test: `khazad security` on `fixtures/eval/drizzle-app` reports every planted security defect of 18, 21, 27, 28 and 29 and none of their controls.
-- [ ] Test: `--fail-on high` exits non zero on the planted set and zero on the controls only.
-- [ ] `khazad install` in a temp dir installs `/khazad-security` for claude, opencode and codex; `pnpm check:agents` passes.
-- [ ] The generated agent prompt contains the security pass and stays under the KZD-05 token budget.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] Test: `khazad security` on `fixtures/eval/drizzle-app` reports every planted security defect of 18, 21, 27, 28 and 29 and none of their controls.
+- [x] Test: `--fail-on high` exits non zero on the planted set and zero on the controls only.
+- [x] `khazad install` in a temp dir installs `/khazad-security` for claude, opencode and codex; `pnpm check:agents` passes.
+- [x] The generated agent prompt contains the security pass and stays under the KZD-05 token budget.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

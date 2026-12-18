@@ -80,6 +80,7 @@ Every candidate was created for real, measured, then rolled back. Nothing was le
 - **Local databases only.** Production, staging and cloud hosts are refused, with no override flag.
 - **Speaks your ORM.** khazad captures the SQL Drizzle or Prisma really emits (N+1 loops included) and renders the winning index as a Drizzle `index()` line or a Prisma `@@index`, with your repo's own drizzle-kit or `prisma migrate diff` migration.
 - **The agent proposes, khazad disposes.** The LLM may suggest anything; only a measured `keep` verdict ships, and the verdict khazad stores is the adversarial verifier's, never the proposer's.
+- **Security in the same pass.** One `khazad security` reads the Drizzle code, the migrations and the catalog; the agent reports its findings on every query it reviews, never traded for speed.
 
 ## Quick start
 
@@ -155,9 +156,25 @@ A flag wins over the config, the config over the default. The URL guard still ru
 
 Measure on data shaped like production without copying it. `khazad stats --snapshot > stats.json` keeps the planner numbers of a database (no row, and no common value unless `--with-mcv`), and `khazad seed --from-stats stats.json --scale 10 --seed khazad` prints deterministic SQL that fills a local database with the same shape. Apply it with `--setup` so it is rolled back, or with a SQL client of your own. Details: [docs/seed.md](docs/seed.md).
 
-## Code security
+## Security
 
-`khazad security --repo apps/api` reads the code with the repo's own TypeScript and the installed drizzle-orm, with no database. It reports `sql.raw` or `sql.identifier` of a non constant value, `execute` of a built string, SQL built by concatenation and a drizzle-orm inside a known CVE range, each at its `file:line` so `--sarif` puts it in code scanning. Parameterized `sql` templates stay silent, and a rule that cannot run is listed under Not checked instead of passing.
+`khazad security` runs every security rule in one report: the Drizzle code read with the repo's own TypeScript (`sql.raw` or `sql.identifier` of a non constant, `db.execute` of a built string, concatenated SQL, the footguns below, a query missing its tenant column), the installed drizzle-orm against a CVE table, the drizzle-kit migrations (RLS disabled, policy dropped, `PUBLIC` grants, `SECURITY DEFINER` without `search_path`, `SUPERUSER` or `BYPASSRLS` roles) and the catalog of the local database, as `audit --security` reads it (`--offline` skips it). Each finding carries a CWE and a `security-severity`, so `--sarif` ranks it in code scanning and `--fail-on high` (or `critical`, `medium`, `low`) gates on it; a rule that cannot run is listed under Not checked instead of passing.
+
+```text
+$ khazad security --repo fixtures/eval/drizzle-app --offline --fail-on high
+/path/to/khazad/fixtures/eval/drizzle-app: drizzle-orm 0.45.4, typescript 5.9.3, 10 files scanned, 3 migrations in fixtures/eval/drizzle-app/drizzle
+
+## Findings
+severity  at                                                               rule                          object
+critical  fixtures/eval/drizzle-app/drizzle/0002_security_defects.sql:12   app_role_superuser            app
+critical  fixtures/eval/drizzle-app/src/security/raw-dynamic.ts:9          sql_raw_dynamic               sql.raw(sort)
+high      fixtures/eval/drizzle-app/drizzle/0002_security_defects.sql:1    rls_disabled                  notes
+...
+$ echo $?
+1
+```
+
+`khazad report` renders a saved run with its security findings first, and `/khazad-security` hands the whole check to your agent. What is and is not checked: [SECURITY.md](SECURITY.md#what-khazad-security-checks-in-your-project).
 
 It also catches the Drizzle footguns that lose scope silently:
 
@@ -169,18 +186,18 @@ It also catches the Drizzle footguns that lose scope silently:
 | `like_unescaped_input` | `ilike(col, \`%${term}%\`)`: the input's `%` and `_` stay wildcards |
 | `limit_from_input` | `.limit(Number(req.query.limit))` with no cap |
 
-On the planted fixtures of the bench:
+On the planted fixtures of the bench (the migration findings of the eval app's `drizzle/` folder cut from the output):
 
 ```sh
 khazad security --repo fixtures/eval/drizzle-app --path fixtures/eval/drizzle-app/src/security/lost-filter.ts \
-  --path fixtures/eval/drizzle-app/src/security/mass-assignment.ts --path fixtures/eval/drizzle-app/src/security/write-without-where.ts
+  --path fixtures/eval/drizzle-app/src/security/mass-assignment.ts --path fixtures/eval/drizzle-app/src/security/write-without-where.ts --offline
 ```
 
 ```text
-at                                                               rule                    code
-fixtures/eval/drizzle-app/src/security/lost-filter.ts:14         where_may_be_undefined  db .select() .from(orders) .where( and( ...
-fixtures/eval/drizzle-app/src/security/mass-assignment.ts:12     mass_assignment         db.insert(users).values(req.body)
-fixtures/eval/drizzle-app/src/security/write-without-where.ts:8  write_without_where     db.update(orders)
+severity  at                                                               rule                          object
+high      fixtures/eval/drizzle-app/src/security/write-without-where.ts:8  write_without_where           db.update(orders)
+high      fixtures/eval/drizzle-app/src/security/lost-filter.ts:14         where_may_be_undefined        db .select() .from(orders) .where( and( filters.status ? eq(orders.status, fi...
+high      fixtures/eval/drizzle-app/src/security/mass-assignment.ts:12     mass_assignment               db.insert(users).values(req.body)
 ```
 
 Each finding prints its fix hint; `khazad rules <rule_id>` gives the fiche with the Drizzle fix, and `--sarif` ranks them with a `security-severity` and a CWE tag.
@@ -250,7 +267,7 @@ report: .khazad/autopilot/2026-12-18T15-06-43-250Z/report.md
 | `khazad drizzle-env` | Drizzle facts of a package: versions, driver, config, capabilities |
 | `khazad drizzle-ddl` | The migration SQL the repo's own drizzle-kit generates between two schema states |
 | `khazad migrations lint [dir]` | Lint drizzle-kit SQL migrations: lock, rewrite and full read of each change from a lock table traced on PostgreSQL 13 to 19, safer SQL for each finding, and security regressions (RLS disabled, policy dropped, `PUBLIC` grants, `SECURITY DEFINER` without `search_path`, outside reaching extensions, `SUPERUSER` or `BYPASSRLS` roles), no database |
-| `khazad security --repo DIR` | Drizzle injection routes in the code (`sql.raw`, `sql.identifier` of a variable, `execute` of a built string, concatenated SQL), footguns (a where that can vanish, update or delete with no where, request body written as is, unescaped LIKE input, uncapped limit) and drizzle-orm CVEs, plus with `--tenant-column` queries on a tenant table that filter on no tenant column, each at its file:line, no database |
+| `khazad security [--repo DIR]` | Every security rule in one report: Drizzle injection routes and footguns in the code (a where that can vanish, update or delete with no where, request body written as is, unescaped LIKE input, uncapped limit), queries missing their tenant column (`--tenant-column`), drizzle-orm CVEs, migration regressions and the catalog posture (`--offline` without a database), each with its CWE and security-severity; `--fail-on high` gates on it |
 | `khazad prisma` | The SQL a Prisma snippet sends through the repo's client, then explain or compare it |
 | `khazad prisma-env` | Prisma facts of a package: versions, schema, generator, adapter, migrations |
 | `khazad report <run.json>` | Render a saved `--json` run as a markdown report or a short PR comment (`--format pr-comment`), no database |
@@ -311,7 +328,7 @@ khazad advise-index --prisma /tmp/orders.ts --repo ./packages/db    # winner as 
 khazad install --harness claude     # or codex, opencode
 ```
 
-This installs the `sql-optimizer` agent, which drives khazad: it measures before it claims, proposes a fix, proves it with `compare` and reports the numbers, and the read-only `sql-verifier` agent, which takes a proposal and its `khazad verify` output and tries to break it (another parameter, tenant or write pattern), then returns `confirmed`, `downgraded` or `rejected` with the measured counterexample. It also installs four commands: `/khazad-audit` (index and table health plus the slowest statements), `/khazad-pr` (the Drizzle code the branch changes, measured against the local database), `/khazad-slow` (the costliest statements, investigated one by one) and `/khazad-autopilot` (the autopilot above, driven to its report); on Codex they are skills, `$khazad-audit` and so on. Add `--dir` and `--commands-dir` to choose the folders, `--copy` to copy instead of link, `--force` to replace a file khazad did not write. The sources live in `tools/agents/`.
+This installs the `sql-optimizer` agent, which drives khazad: it measures before it claims, proposes a fix, proves it with `compare` and reports the numbers, and the read-only `sql-verifier` agent, which takes a proposal and its `khazad verify` output and tries to break it (another parameter, tenant or write pattern), then returns `confirmed`, `downgraded` or `rejected` with the measured counterexample. It also installs five commands: `/khazad-audit` (index and table health plus the slowest statements), `/khazad-pr` (the Drizzle code the branch changes, measured against the local database), `/khazad-security` (every security rule, findings confirmed at their `file:line`), `/khazad-slow` (the costliest statements, investigated one by one) and `/khazad-autopilot` (the autopilot above, driven to its report); on Codex they are skills, `$khazad-audit` and so on. Add `--dir` and `--commands-dir` to choose the folders, `--copy` to copy instead of link, `--force` to replace a file khazad did not write. The sources live in `tools/agents/`.
 
 ### As an MCP server
 
@@ -330,7 +347,7 @@ OpenCode, in `opencode.json`:
 
 ### In CI and scripts
 
-`--json` prints machine output with a versioned schema, `--sarif` writes a SARIF 2.1.0 log for code scanning (uris relative to `%SRCROOT%`, the git root), and `--fail-on any` (or a list of rule ids) turns findings into a failing exit code.
+`--json` prints machine output with a versioned schema, `--sarif` writes a SARIF 2.1.0 log for code scanning (uris relative to `%SRCROOT%`, the git root), and `--fail-on any` (or a list of rule ids, or a security severity such as `high`) turns findings into a failing exit code.
 
 #### GitHub Action
 
@@ -363,10 +380,10 @@ khazad guards against accidents in good-faith SQL and ORM code, not against adve
 |---|---|
 | `khazad --help` | every command, option, finding threshold, verdict rule and exit code: the contract |
 | [docs site](https://axelhamil.github.io/khazad/) | the same docs, with each rule fiche at `rules/<rule_id>.html` |
-| [SECURITY.md](SECURITY.md) | the threat model: what is guaranteed, what is not, how to report a vulnerability |
+| [SECURITY.md](SECURITY.md) | the threat model: what is guaranteed, what is not, how to report a vulnerability; what `khazad security` checks in your project |
 | [known limitations](docs/known-limitations.md) | the gaps khazad knows about, each with its reason |
 | [GitHub Action](docs/github-action.md) | run khazad on pull requests: inputs, SARIF, comment, fork limits |
-| [roadmap](docs/roadmap/ROADMAP.md) | what comes next (N+1 by data scale and autopilot shipped): tenant and RLS checks, `khazad security`, Prisma |
+| [roadmap](docs/roadmap/ROADMAP.md) | what comes next: an eval on a real Drizzle app |
 | [research](docs/research/report.md) | why khazad exists and how it compares with existing tools |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | setup, the checks, adding a rule or a planted defect |
 

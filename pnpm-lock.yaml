@@ -544,6 +544,9 @@ importers:
       '@packages/kit':
         specifier: workspace:*
         version: link:../../packages/kit
+      '@packages/pg':
+        specifier: workspace:*
+        version: link:../../packages/pg
       '@packages/tui':
         specifier: workspace:*
         version: link:../../packages/tui

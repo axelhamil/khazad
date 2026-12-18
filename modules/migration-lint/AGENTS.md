@@ -1,6 +1,6 @@
 # @modules/migration-lint
 
-`migrations lint [dir]`: reads drizzle-kit SQL migrations, no database session, no port.
+`migrations lint [dir]`: reads drizzle-kit SQL migrations, no database session, no port. `src/security-lint.ts` (root adapter) gives `khazad security` the security findings only.
 
 - `domain/lock-table.ts` is the single truth of what a change locks, rewrites and reads: the lint never hardcodes a lock. Each entry carries the sample statement the trace runs; an entry has a `rule` exactly when it reads or rewrites under a lock that blocks writes (`lock-table.test.ts`). A new rule is a new entry plus its classification in `domain/migration-review.ts`.
 - `__TESTS__/lock-table.trace.test.ts` runs every entry on `postgres:<major>-alpine` (setup committed, statement in a transaction, own `pg_locks`, `relfilenode`, `pg_stat_xact_user_tables.seq_scan`, rollback): `KHAZAD_TRACE_PG` lists the majors (default 13 and 18), `.github/workflows/migration-trace.yml` runs 13 to 19. A changed lock behavior fails it: fix the table, never the tracer.

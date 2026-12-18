@@ -391,10 +391,22 @@ const SecurityOutputSchema = z.strictObject({
 		"the repo's typescript that parsed the code, null when absent",
 	),
 	files: z.number().int().describe("source files scanned"),
-	findings: z.array(FindingSchema),
+	findings: z
+		.array(FindingSchema.extend({ scope: SecurityFindingSchema.shape.scope.optional() }))
+		.describe("every finding: code, migrations and catalog; a catalog finding carries its scope"),
+	migrations: z
+		.strictObject({ dir: z.string(), files: z.number().int() })
+		.optional()
+		.describe("the drizzle-kit folder linted, absent when none was found"),
+	catalog: z
+		.strictObject({ appRole: z.string().nullable() })
+		.optional()
+		.describe("the catalog was read, absent with --offline"),
 	notChecked: z
 		.array(NotCheckedSchema)
-		.describe("rules left unchecked, never a silent pass: no typescript or no drizzle-orm in the repo"),
+		.describe(
+			"rules left unchecked, never a silent pass: no typescript or drizzle-orm, no migrations, --offline, no app role",
+		),
 });
 
 const DrizzleEnvOutputSchema = z.strictObject({

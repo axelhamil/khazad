@@ -5,6 +5,8 @@
 	"type": "module",
 	"exports": {
 		"./security.module": "./src/security.module.ts",
+		"./application/ports/catalog-security.port": "./src/application/ports/catalog-security.port.ts",
+		"./application/ports/migration-security.port": "./src/application/ports/migration-security.port.ts",
 		"./application/ports/repo-packages.port": "./src/application/ports/repo-packages.port.ts"
 	},
 	"scripts": {
@@ -14,6 +16,7 @@
 	"dependencies": {
 		"@packages/contract": "workspace:*",
 		"@packages/kit": "workspace:*",
+		"@packages/pg": "workspace:*",
 		"@packages/tui": "workspace:*"
 	},
 	"devDependencies": {
