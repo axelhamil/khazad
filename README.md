@@ -1,9 +1,52 @@
-# khazad
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
+    <img src="docs/assets/hero-light.svg" alt="khazad: the pillared hall of a dwarf kingdom drawn in fine lines, rows of pillars receding under ribbed vaults that branch like a B-tree index from root to leaves, a stair descending into the deep toward a doorway where a single lantern glows" width="100%">
+  </picture>
+</p>
 
-[![CI](https://github.com/axelhamil/khazad/actions/workflows/ci.yml/badge.svg)](https://github.com/axelhamil/khazad/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+<h3 align="center">Speak, friend, and EXPLAIN.</h3>
 
-Measure and optimize PostgreSQL queries on a local database, with numbers instead of guesses. khazad runs real `EXPLAIN ANALYZE` plans, compares candidate indexes and rewrites on buffers, and always rolls back. It is built to be driven by an AI agent (Claude Code, Codex, OpenCode) and works just as well by hand.
+<p align="center">Measure and optimize PostgreSQL queries on a local database, with numbers instead of guesses. Real <code>EXPLAIN ANALYZE</code> plans, indexes and rewrites compared on buffers, every change rolled back. Built for AI agents, fine by hand.</p>
+
+> [!WARNING]
+> **Work in progress.** khazad is in `0.x` and not published on npm yet. Commands, options and the JSON contract may still change.
+
+<div align="center">
+
+<table>
+  <tr>
+    <td>Proved by CI</td>
+    <td>
+      <a href="https://github.com/axelhamil/khazad/actions/workflows/ci.yml"><img alt="ci" src="https://img.shields.io/github/actions/workflow/status/axelhamil/khazad/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=ci"></a>
+      <a href="bench/AGENTS.md"><img alt="planted defects" src="https://img.shields.io/badge/planted%20defects-0%20false%20alarm-3F4D66?style=flat-square&logo=postgresql&logoColor=white"></a>
+    </td>
+  </tr>
+  <tr>
+    <td>Built on</td>
+    <td>
+      <a href="https://www.postgresql.org"><img alt="PostgreSQL 13 to 19" src="https://img.shields.io/badge/PostgreSQL-13%20to%2019-3F4D66?style=flat-square&logo=postgresql&logoColor=white"></a>
+      <a href="https://bun.sh"><img alt="Bun" src="https://img.shields.io/badge/Bun-1.4-3F4D66?style=flat-square&logo=bun&logoColor=white"></a>
+      <a href="https://www.typescriptlang.org"><img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3F4D66?style=flat-square&logo=typescript&logoColor=white"></a>
+      <a href="https://orm.drizzle.team"><img alt="Drizzle" src="https://img.shields.io/badge/Drizzle-ORM-3F4D66?style=flat-square&logo=drizzle&logoColor=white"></a>
+      <a href="https://github.com/HypoPG/hypopg"><img alt="HypoPG" src="https://img.shields.io/badge/HypoPG-hypothetical%20indexes-3F4D66?style=flat-square&logo=postgresql&logoColor=white"></a>
+    </td>
+  </tr>
+  <tr>
+    <td>Project</td>
+    <td>
+      <a href="https://github.com/axelhamil/khazad/releases"><img alt="latest release" src="https://img.shields.io/github/v/release/axelhamil/khazad?include_prereleases&sort=semver&style=flat-square&color=6B7A90&label=release"></a>
+      <a href="LICENSE"><img alt="license" src="https://img.shields.io/github/license/axelhamil/khazad?style=flat-square&color=6B7A90"></a>
+      <a href="https://www.conventionalcommits.org"><img alt="Conventional Commits" src="https://img.shields.io/badge/Conventional%20Commits-1.0.0-6B7A90?style=flat-square&logo=conventionalcommits&logoColor=white"></a>
+      <a href="https://github.com/googleapis/release-please"><img alt="release-please" src="https://img.shields.io/badge/release--please-6B7A90?style=flat-square"></a>
+      <a href="https://github.com/axelhamil/khazad/commits/dev"><img alt="commit activity" src="https://img.shields.io/github/commit-activity/w/axelhamil/khazad/dev?style=flat-square&color=6B7A90"></a>
+    </td>
+  </tr>
+</table>
+
+</div>
+
+**khazad** turns "add an index, it looks right" into a measured verdict. Ask an AI agent to speed up a query and it usually guesses; khazad runs the query for real, tries the candidates, keeps the one the numbers prove and leaves the database exactly as it found it.
 
 ```text
 $ khazad advise-index --setup fixtures/seed-orders.sql \
@@ -20,17 +63,19 @@ CREATE INDEX "khazad_adv_orders_customer_id_status" ON "public"."orders" ("custo
 KEEP: buffers -94.8 %, time -96.4 %
 ```
 
-Every candidate was created for real, measured, then rolled back. Nothing was left behind in the database.
+Every candidate was created for real, measured, then rolled back. Nothing was left behind.
 
-## Why
+> [!TIP]
+> Already using Claude Code, Codex or OpenCode? Run `khazad agents install --harness claude` (or `codex`, `opencode`) and ask the `sql-optimizer` agent to look at a slow query. It measures before it claims.
 
-When asked to speed up a query, a coding agent usually adds an index that looks right and calls it done. khazad replaces that guess with a measurement:
+## Philosophy
 
-- **Deterministic verdicts.** Buffers decide (shared hit + read), because they are reproducible; time is shown but only decides when the gap is large. Same input, same verdict.
+- **Measured, never guessed.** Buffers decide (shared hit + read), because they are reproducible; time is shown but only decides when the gap is large. Same input, same verdict.
 - **Real plans, real data shape.** Custom and generic plans, cold run apart from warm medians; `investigate` picks hot and cold parameters from `pg_stats` when you give none.
-- **Never commits.** Each unit of work is `BEGIN ... ROLLBACK` on one reserved connection. Seeds, candidate indexes and `--write` queries all vanish.
+- **Leaves no trace.** Each unit of work is `BEGIN ... ROLLBACK` on one reserved connection. Seeds, candidate indexes and `--write` queries all vanish.
 - **Local databases only.** Production, staging and cloud hosts are refused, with no override flag.
-- **Drizzle aware.** khazad captures the SQL Drizzle really emits (including N+1 loops at runtime) and renders the winning index as a Drizzle `index()` line and the repo's own drizzle-kit migration.
+- **Speaks your ORM.** khazad captures the SQL Drizzle really emits (N+1 loops included) and renders the winning index as a Drizzle `index()` line and your repo's own drizzle-kit migration.
+- **The agent proposes, khazad disposes.** The LLM may suggest anything; only a measured `keep` verdict ships.
 
 ## Quick start
 
@@ -111,14 +156,27 @@ This installs the `sql-optimizer` agent, which drives khazad: it measures before
 
 khazad guards against accidents in good-faith SQL and ORM code, not against adversarial input. It refuses non-local hosts, rolls back every unit of work and rejects transaction control in setups and snippets. Some effects survive a rollback by PostgreSQL design (`ANALYZE` statistics, sequences, `dblink_exec`, `COPY ... PROGRAM`). [SECURITY.md](SECURITY.md) lists exactly what is and is not guaranteed, and how to report a vulnerability.
 
-## Status
+## Docs
 
-khazad is pre-1.0 and its JSON contract may still change. Next on the [roadmap](docs/roadmap/ROADMAP.md): project config and baseline, a rule catalog, a deterministic `verify`, a GitHub Action, npm publishing, an MCP server and more detection (migrations, security, N+1 by data scale). Prisma support is planned.
+| Read | When you want to |
+|---|---|
+| `khazad --help` | every command, option, finding threshold, verdict rule and exit code: the contract |
+| [SECURITY.md](SECURITY.md) | the threat model: what is guaranteed, what is not, how to report a vulnerability |
+| [known limitations](docs/known-limitations.md) | the gaps khazad knows about, each with its reason |
+| [roadmap](docs/roadmap/ROADMAP.md) | what comes next: project config and baseline, rule catalog, `verify`, GitHub Action, npm, MCP, Prisma |
+| [research](docs/research/report.md) | why khazad exists and how it compares with existing tools |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | setup, the checks, adding a rule or a planted defect |
+
+## Releases
+
+Versions come from Conventional Commits through [release-please](https://github.com/googleapis/release-please). khazad stays in `0.x` until its JSON contract is stable; npm publishing is on the roadmap.
 
 ## Contributing
 
 Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, the checks and how to add a rule or a planted defect; `AGENTS.md` files describe the architecture folder by folder. Please follow the [code of conduct](CODE_OF_CONDUCT.md).
 
-## Credits and license
+## License
 
-khazad reimplements ideas from Dexter, PgHero and Postgres MCP Pro; see [NOTICE.md](NOTICE.md). Released under the [MIT License](LICENSE).
+[MIT](LICENSE). khazad reimplements ideas from Dexter, PgHero and Postgres MCP Pro, credited in [NOTICE.md](NOTICE.md).
+
+<sub>Why the name: Khazad-dûm, the Dwarrowdelf of Tolkien's legendarium, was delved deeper than any other hall, until the dwarves dug too greedily and too deep. khazad digs into your query plans just as deep, and unlike them puts every stone back: each run ends in a rollback.</sub>
