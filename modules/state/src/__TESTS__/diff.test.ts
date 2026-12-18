@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseEnvelope, successEnvelope } from "@packages/contract/envelope";
 import type { CommandContext, CommandFinding, OptionValues } from "@packages/kit/command";
+import { silentProgress } from "@packages/tui/progress";
+import { plainUi } from "@packages/tui/ui";
 import { diffCommand } from "../commands/diff.ts";
 import { diffFindings } from "../domain/diff.ts";
 import { regressionsOf } from "../services/regressions.ts";
@@ -74,6 +76,8 @@ async function diff(positionals: string[], values: OptionValues = {}) {
 		values: { "state-dir": stateDir, tolerance: "25", ...values },
 		positionals,
 		cwd: dir,
+		ui: plainUi,
+		progress: silentProgress,
 	};
 
 	return diffCommand.run(context);

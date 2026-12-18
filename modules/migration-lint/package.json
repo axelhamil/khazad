@@ -13,7 +13,8 @@
 	"dependencies": {
 		"@packages/contract": "workspace:*",
 		"@packages/kit": "workspace:*",
-		"@packages/pg": "workspace:*"
+		"@packages/pg": "workspace:*",
+		"@packages/tui": "workspace:*"
 	},
 	"devDependencies": {
 		"@packages/test": "workspace:*",

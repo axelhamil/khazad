@@ -438,6 +438,9 @@ importers:
       '@packages/pg':
         specifier: workspace:*
         version: link:../../packages/pg
+      '@packages/tui':
+        specifier: workspace:*
+        version: link:../../packages/tui
     devDependencies:
       '@packages/test':
         specifier: workspace:*
