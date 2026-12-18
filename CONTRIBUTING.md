@@ -11,6 +11,7 @@ pnpm install
 cd fixtures/drizzle-app && bun install
 cd ../eval/drizzle-app && bun install
 cd ../vulnerable-drizzle-app && bun install
+cd ../../prisma-app && bun install   # its postinstall runs prisma generate
 docker compose build pg18
 ```
 
@@ -58,7 +59,7 @@ The `install-smoke` job of CI installs the packed tarball outside the checkout a
 ## Adding a planted defect
 
 1. Plant the schema or data in `fixtures/eval/schema.sql` (`security.sql` for catalog security rules) and `fixtures/eval/seed.sql`, sized well above the rule's threshold (see `bench/AGENTS.md`).
-2. Add the query or Drizzle snippet in `fixtures/eval/defects/`, or a drizzle-kit migrations folder in `fixtures/eval/migrations/` (with its safe control).
+2. Add the query, Drizzle or Prisma snippet in `fixtures/eval/defects/`, or a drizzle-kit migrations folder in `fixtures/eval/migrations/` (with its safe control).
 3. Add its entry to `bench/defects.ts`: command, args, expected rule ids (or advisor winner); a control expects the absence of structural rules. A catalog rule names its object: `flagged` for the defect, `notFlagged` for the control planted next to it.
 4. `pnpm bench:run --only <id>`, then the full `pnpm bench:run`: 0 false alarm, 0 false keep.
 

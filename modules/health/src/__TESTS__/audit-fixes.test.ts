@@ -28,7 +28,7 @@ describe("audit fixes", () => {
 			render: async (input: unknown) => {
 				requests.push(input);
 
-				return { ddl: "CREATE INDEX ...", drizzleLine: 'index("orders_user_id_idx").on(table.userId)' };
+				return { ddl: "CREATE INDEX ...", line: 'index("orders_user_id_idx").on(table.userId)' };
 			},
 		};
 

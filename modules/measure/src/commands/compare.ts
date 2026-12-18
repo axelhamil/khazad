@@ -66,7 +66,7 @@ export const compareCommand: Command<Session> = {
 
 /**
  * Measures the baseline and the candidate in two separate rolled-back transactions with the same
- * parameters and runs, then renders the verdict. Shared with the drizzle command. `location` (the
+ * parameters and runs, then renders the verdict. Shared with the ORM commands. `location` (the
  * `--file` line) and `candidate.location` are stamped on the findings of each side when known.
  */
 export async function runComparison(

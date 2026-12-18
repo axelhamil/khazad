@@ -31,6 +31,7 @@ const CODE_SECURITY_RULES: RuleId[] = [
 	"sql_string_concatenation",
 ];
 const EVAL_DRIZZLE_SCHEMA = ["--repo", EVAL_DRIZZLE_APP, "--schema", join(EVAL_DRIZZLE_APP, "src", "schema.ts")];
+const PRISMA_APP = join(EVAL, "..", "prisma-app");
 
 /** A finding of `rule` whose `node` is `object`: a catalog object of `audit --security` such as `sec.accounts.password`. */
 export interface FlaggedObject {
@@ -378,6 +379,18 @@ export const DEFECTS: readonly Defect[] = [
 		id: "advisor-already-indexed",
 		command: "advise-index",
 		args: ["--file", defectFile("advisor-already-indexed.sql"), "--params", "[4242]"],
+		expect: { noWinner: true },
+	},
+	{
+		id: "advisor-prisma-tenant-order",
+		command: "advise-index",
+		args: ["--prisma", defectFile("advisor-prisma-tenant-order.ts"), "--repo", PRISMA_APP],
+		expect: { winnerColumns: ["tenant_id", "created_at"] },
+	},
+	{
+		id: "advisor-prisma-already-indexed",
+		command: "advise-index",
+		args: ["--prisma", defectFile("advisor-prisma-already-indexed.ts"), "--repo", PRISMA_APP],
 		expect: { noWinner: true },
 	},
 	{

@@ -4,11 +4,14 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		"./call-sites": "./src/call-sites.ts",
 		"./command": "./src/command.ts",
 		"./errors": "./src/errors.ts",
 		"./fingerprint": "./src/fingerprint.ts",
 		"./format": "./src/format.ts",
 		"./plan-columns": "./src/plan-columns.ts",
+		"./query-groups": "./src/query-groups.ts",
+		"./repo-modules": "./src/repo-modules.ts",
 		"./sql-text": "./src/sql-text.ts",
 		"./values": "./src/values.ts"
 	},

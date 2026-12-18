@@ -14,7 +14,13 @@ import type { Session } from "@packages/pg/connection";
 import { assertMeasurableQuery, type MeasuredQuery } from "@packages/pg/guard";
 import type { Ui } from "@packages/tui/ui";
 import type { EmittedQuerySource } from "../application/ports/emitted-query-source.port.ts";
-import { type AdviceDeps, type AdviceInput, type AdviceResult, adviseIndex } from "../services/index-advice.ts";
+import {
+	type AdviceDeps,
+	type AdviceInput,
+	type AdviceResult,
+	adviseIndex,
+	type RenderOrm,
+} from "../services/index-advice.ts";
 
 const DEFAULT_TOP = 3;
 const MAX_TOP = 10;
@@ -22,25 +28,27 @@ const DEFAULT_MAX_COLUMNS = 3;
 const MAX_COLUMNS = 5;
 
 export interface AdviseIndexDeps extends AdviceDeps {
-	emittedQueries: EmittedQuerySource;
+	emittedQueries: Record<RenderOrm, EmittedQuerySource>;
 }
 
 export function createAdviseIndexCommand(deps: AdviseIndexDeps): Command<Session> {
 	return {
 		name: "advise-index",
 		usage:
-			"advise-index <explain inputs> [--drizzle snippet.ts] [--repo DIR [--schema m.ts]...] [--max-columns 3] [--top 3]",
+			"advise-index <explain inputs> [--drizzle|--prisma snippet.ts] [--repo DIR [--schema m.ts]...] [--max-columns 3] [--top 3]",
 		summary: "btree index candidates from the plan, screened by hypopg, measured for real, one winner on buffers",
 		options: {
 			...deps.measurer.options,
 			drizzle: { type: "string" },
+			prisma: { type: "string" },
 			repo: { type: "string" },
 			schema: { type: "string", multiple: true },
 			"max-columns": { type: "string" },
 			top: { type: "string" },
 		},
 		help: [
-			"  query           same inputs as explain, or --drizzle <snippet> --repo DIR (exactly one statement, its params)",
+			"  query           same inputs as explain, or --drizzle|--prisma <snippet> --repo DIR (exactly one statement,",
+			"                  its params; a Prisma snippet runs in record mode, or rolled back with --run)",
 			"  candidates      from the column uses of the VERBOSE plan (=, <, <=, >, >=, joins, ORDER BY, GROUP BY): each",
 			"                  column, each pair, then all in heuristic order (tenant column, equality, range, sort, group),",
 			"                  minus those a valid non-partial btree index covers (leading columns, same or all reversed order);",
@@ -54,6 +62,9 @@ export function createAdviseIndexCommand(deps: AdviseIndexDeps): Command<Session
 			"  --repo DIR      render the winner with the repo's drizzle-kit (DDL) and its Drizzle index() line; --schema",
 			"                  gives the modules defining the table (default: the schema file of the closest drizzle config);",
 			"                  when the repo cannot render it, the winner keeps its SQL and says why (renderError)",
+			"  --prisma FILE   render for Prisma instead: the @@index([field, field(sort: Desc)]) line on the model mapped",
+			"                  to the table (field names, not @map columns) and the SQL of the repo's prisma migrate diff;",
+			"                  --schema then is the schema.prisma when it is not found from prisma.config.ts or prisma/",
 		].join("\n"),
 		run: async (context) => {
 			const input = await adviceInput(context, deps);
@@ -74,45 +85,65 @@ export function createAdviseIndexCommand(deps: AdviseIndexDeps): Command<Session
 async function adviceInput(context: CommandContext<Session>, deps: AdviseIndexDeps): Promise<AdviceInput> {
 	const repo = stringOption(context.values, "repo");
 	const schema = listOption(context.values, "schema");
-	const snippet = stringOption(context.values, "drizzle");
+	const source = snippetOption(context.values);
 
-	if (!repo && (snippet || schema.length > 0))
-		throw new UsageError("--drizzle and --schema need --repo <package dir>.");
+	if (!repo && (source || schema.length > 0))
+		throw new UsageError("--drizzle, --prisma and --schema need --repo <package dir>.");
 
 	if (flagOption(context.values, "generic"))
 		throw new UsageError(
 			"advise-index measures the custom plan only: drop --generic (check the generic plan with explain --generic).",
 		);
 
-	const source = snippet && repo ? await snippetQuery(context, deps.emittedQueries, snippet, repo) : undefined;
-	const { query, params } = source ?? (await deps.measurer.readQuery(context));
+	const emitted =
+		source && repo ? await snippetQuery(context, deps.emittedQueries, { ...source, repo, schema }) : undefined;
+	const { query, params } = emitted ?? (await deps.measurer.readQuery(context));
 
 	return {
 		query: { context, query, params },
 		maxKeyColumns: boundedInt(context.values, "max-columns", DEFAULT_MAX_COLUMNS, MAX_COLUMNS),
 		top: boundedInt(context.values, "top", DEFAULT_TOP, MAX_TOP),
-		drizzle: repo
-			? { repo: resolve(context.cwd, repo), schema: schema.map((path) => resolve(context.cwd, path)) }
+		render: repo
+			? {
+					orm: source?.orm ?? "drizzle",
+					repo: resolve(context.cwd, repo),
+					schema: schema.map((path) => resolve(context.cwd, path)),
+				}
 			: undefined,
 	};
 }
 
+function snippetOption(values: OptionValues): { orm: RenderOrm; snippet: string } | undefined {
+	const drizzle = stringOption(values, "drizzle");
+	const prisma = stringOption(values, "prisma");
+
+	if (drizzle && prisma) throw new UsageError("--drizzle and --prisma exclude each other: give one snippet.");
+
+	if (prisma) return { orm: "prisma", snippet: prisma };
+
+	return drizzle ? { orm: "drizzle", snippet: drizzle } : undefined;
+}
+
 async function snippetQuery(
 	context: CommandContext<Session>,
-	emittedQueries: EmittedQuerySource,
-	snippet: string,
-	repo: string,
+	sources: Record<RenderOrm, EmittedQuerySource>,
+	input: { orm: RenderOrm; snippet: string; repo: string; schema: string[] },
 ): Promise<{ query: MeasuredQuery; params: unknown[] }> {
-	const emitted = await emittedQueries.capture({ context, snippet, repo });
+	const emitted = await sources[input.orm].capture({
+		context,
+		snippet: input.snippet,
+		repo: input.repo,
+		schema: input.orm === "prisma" ? input.schema[0] : undefined,
+	});
 	const [statement] = emitted;
 
 	if (!statement || emitted.length > 1)
 		throw new UsageError(
-			`advise-index takes one statement, ${snippet} emitted ${emitted.length}: keep one query in the snippet.`,
+			`advise-index takes one statement, ${input.snippet} emitted ${emitted.length}: keep one query in the snippet.`,
 		);
 
 	return {
-		query: assertMeasurableQuery(statement.sql, "drizzle", flagOption(context.values, "write")),
+		query: assertMeasurableQuery(statement.sql, input.orm, flagOption(context.values, "write")),
 		params: statement.params,
 	};
 }
@@ -162,7 +193,8 @@ function winnerText(result: AdviceResult, ui: Ui): string {
 		[
 			ui.tone(winner.ddl, "accent"),
 			...(winner.drizzleLine ? [ui.field("drizzle", winner.drizzleLine)] : []),
-			...(winner.renderError ? [ui.field("drizzle", `not rendered (${winner.renderError})`)] : []),
+			...(winner.prismaLine ? [ui.field("prisma", winner.prismaLine)] : []),
+			...(winner.renderError ? [ui.field("not rendered for the repo", winner.renderError)] : []),
 			...(winner.rollout ? [ui.field("rollout", winner.rollout)] : []),
 			ui.verdict(winner.verdict.decision, winner.verdict.reason),
 			ui.field("rule", winner.verdict.rule),

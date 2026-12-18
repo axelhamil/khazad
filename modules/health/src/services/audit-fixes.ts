@@ -59,7 +59,7 @@ async function addition(
 			name: `${action.table}_${action.columns.join("_")}_idx`,
 		});
 
-		return rendered.drizzleLine ? { ...finding, fix: rendered.drizzleLine } : finding;
+		return rendered.line ? { ...finding, fix: rendered.line } : finding;
 	} catch (error) {
 		if (!(error instanceof KhazadError)) throw error;
 

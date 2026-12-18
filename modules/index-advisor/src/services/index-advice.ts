@@ -10,19 +10,22 @@ import { indexDdl, indexName } from "../domain/index-ddl.ts";
 export interface AdviceDeps {
 	measurer: IndexMeasurer;
 	catalog: IndexCatalog;
-	renderer: DdlRenderer;
+	renderers: Record<RenderOrm, DdlRenderer>;
 }
 
-/** What to advise on: the query, the widest candidate, how many to measure, and the Drizzle repo when given. */
+/** The ORM a winner is rendered for: its migration SQL and its index line in the repo's schema. */
+export type RenderOrm = "drizzle" | "prisma";
+
+/** What to advise on: the query, the widest candidate, how many to measure, and the ORM repo when given. */
 export interface AdviceInput {
 	query: AdviceQuery;
 	maxKeyColumns: number;
 	top: number;
-	drizzle: { repo: string; schema: string[] } | undefined;
+	render: { orm: RenderOrm; repo: string; schema: string[] } | undefined;
 }
 
 /**
- * The advice: the winning index (its DDL, Drizzle line and verdict) when one wins, every candidate
+ * The advice: the winning index (its DDL, Drizzle or Prisma line and verdict) when one wins, every candidate
  * measured with its verdict, the screening method, and why there is no winner.
  */
 export interface AdviceResult {
@@ -30,6 +33,7 @@ export interface AdviceResult {
 		candidate: Candidate;
 		ddl: string;
 		drizzleLine: string | null;
+		prismaLine?: string;
 		verdict: Verdict;
 		renderError?: string;
 		rollout?: string;
@@ -67,7 +71,7 @@ export async function adviseIndex(deps: AdviceDeps, session: Session, input: Adv
 
 	if (!best) return { tried, method: screening.method, reason: NO_WINNER };
 
-	const winner = await rendered(deps.renderer, input, best);
+	const winner = await rendered(deps.renderers, input, best);
 	const rollout = partitioned.has(best.candidate.table) ? PARTITIONED_ROLLOUT : undefined;
 
 	return { winner: rollout ? { ...winner, rollout } : winner, tried, method: screening.method };
@@ -166,18 +170,23 @@ function bestKeep(measured: Measured[]): Measured | undefined {
 }
 
 async function rendered(
-	renderer: DdlRenderer,
+	renderers: Record<RenderOrm, DdlRenderer>,
 	input: AdviceInput,
 	best: Measured,
 ): Promise<NonNullable<AdviceResult["winner"]>> {
 	const { candidate, verdict } = best;
 
-	if (!input.drizzle) return { candidate, ddl: best.ddl, drizzleLine: null, verdict };
+	if (!input.render) return { candidate, ddl: best.ddl, drizzleLine: null, verdict };
+
+	const { orm, repo, schema } = input.render;
 
 	try {
-		const drizzle = await renderer.render({ ...input.drizzle, candidate, name: indexName(candidate) });
+		const output = await renderers[orm].render({ repo, schema, candidate, name: indexName(candidate) });
 
-		return { candidate, ddl: drizzle.ddl, drizzleLine: drizzle.drizzleLine, verdict };
+		if (orm === "prisma")
+			return { candidate, ddl: output.ddl, drizzleLine: null, prismaLine: output.line ?? undefined, verdict };
+
+		return { candidate, ddl: output.ddl, drizzleLine: output.line, verdict };
 	} catch (error) {
 		return { candidate, ddl: best.ddl, drizzleLine: null, verdict, renderError: describeError(error) };
 	}

@@ -45,6 +45,10 @@ jobs:
         working-directory: fixtures/eval/vulnerable-drizzle-app
         run: bun install --frozen-lockfile
 
+      - name: Install the Prisma fixture app (generates its client)
+        working-directory: fixtures/prisma-app
+        run: bun install --frozen-lockfile
+
       - name: Build the PostgreSQL 18 image with HypoPG
         run: docker compose build pg18
 
@@ -114,6 +118,10 @@ jobs:
 
       - name: Install the eval vulnerable Drizzle fixture app
         working-directory: fixtures/eval/vulnerable-drizzle-app
+        run: bun install --frozen-lockfile
+
+      - name: Install the Prisma fixture app (generates its client)
+        working-directory: fixtures/prisma-app
         run: bun install --frozen-lockfile
 
       - name: Build the PostgreSQL 18 image with HypoPG

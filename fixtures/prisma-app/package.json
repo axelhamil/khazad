@@ -1,0 +1,14 @@
+{
+	"name": "prisma-app-fixture",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"postinstall": "prisma generate"
+	},
+	"dependencies": {
+		"@prisma/adapter-pg": "~7.10.1",
+		"@prisma/client": "~7.10.1",
+		"pg": "^8.16.0",
+		"prisma": "~7.10.1"
+	}
+}

@@ -21,13 +21,13 @@ Prisma is the other dominant TypeScript ORM on PostgreSQL. Today a Prisma user g
 
 ## Acceptance criteria
 
-- [ ] Fixture `fixtures/prisma-app` (its own `bun install`) with a model using `@map` and `@@map`.
-- [ ] Test: a snippet's emitted SQL and params match the Prisma client's, asserted exactly.
-- [ ] Test: `--run` leaves no row committed (rollback proved by a count after the run) and a loop of `findUnique` is grouped as N+1.
-- [ ] Test: the advisor winner on a `@map` column renders the Prisma field name in `@@index`.
-- [ ] A planted defect in `bench/` driven by a Prisma snippet; `pnpm bench:run` 0 false alarm, 0 false keep.
-- [ ] Safety invariants of root `AGENTS.md` hold for Prisma: if the client cannot be bound to the reserved connection, `--run` is refused (usage error), never run outside the transaction.
-- [ ] Full chain green.
+- [x] Fixture `fixtures/prisma-app` (its own `bun install`) with a model using `@map` and `@@map`.
+- [x] Test: a snippet's emitted SQL and params match the Prisma client's, asserted exactly.
+- [x] Test: `--run` leaves no row committed (rollback proved by a count after the run) and a loop of `findUnique` is grouped as N+1.
+- [x] Test: the advisor winner on a `@map` column renders the Prisma field name in `@@index`.
+- [x] A planted defect in `bench/` driven by a Prisma snippet; `pnpm bench:run` 0 false alarm, 0 false keep.
+- [x] Safety invariants of root `AGENTS.md` hold for Prisma: if the client cannot be bound to the reserved connection, `--run` is refused (usage error), never run outside the transaction.
+- [x] Full chain green.
 
 ## Depends on
 

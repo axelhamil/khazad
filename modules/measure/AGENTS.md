@@ -1,9 +1,9 @@
 # @modules/measure
 
-explain, compare, investigate, verify. Exposes `query-measurer` (rendered explain and compare, bound to the drizzle module's `QueryMeasurer` port) and `index-measurer` (bound to the index advisor's `IndexMeasurer`), needs `EmittedQuerySource` (Drizzle snippets for `investigate --drizzle`).
+explain, compare, investigate, verify. Exposes `query-measurer` (the statements an ORM snippet sent, grouped, N+1 flagged, explained or compared by `captured-measurer.ts`, bound to the `QueryMeasurer` port of the drizzle and prisma modules) and `index-measurer` (bound to the index advisor's `IndexMeasurer`), needs `EmittedQuerySource` (Drizzle snippets for `investigate --drizzle`).
 
 - `services/` holds what commands and the root adapters share: query and option readers (`query-input.ts`), the comparison, the investigation. `index-measurer.ts` sits on services only; `query-measurer.ts` composes the explain and compare commands, since its port returns their rendered output.
-- One comparison: `measureCandidate` (`services/comparison.ts`: baseline then candidate, two rolled-back transactions, `decide`) serves compare, drizzle and advise-index; `infrastructure/hypothetical.ts` is the one hypopg pass (setups and `--analyze` first, each index set planned alone).
+- One comparison: `measureCandidate` (`services/comparison.ts`: baseline then candidate, two rolled-back transactions, `decide`) serves compare, drizzle, prisma and advise-index; `infrastructure/hypothetical.ts` is the one hypopg pass (setups and `--analyze` first, each index set planned alone).
 - Dossier rules (`generic_plan_worse`, `n_plus_one`) are pure in `domain/dossier-rules.ts`.
 - verify (`services/verification.ts`) sits on the same pieces: `verifyScenarios` (`infrastructure/param-mapping.ts`, one mapping loop with investigate's hot and cold, plus `largest_tenant`), `measureCandidate` per scenario, `genericWorse` on the candidate. Its check reasons hold no measured number (numbers go to `numbers`), so two runs give identical checks; `write_cost` (`infrastructure/write-cost.ts`) informs and never rejects.
 
@@ -17,4 +17,4 @@ explain, compare, investigate, verify. Exposes `query-measurer` (rendered explai
   - A same session seed then VACUUM: fires until the next ANALYZE or autoanalyze.
   - After a run with `--analyze`, or a setup with ANALYZE or CREATE INDEX, on the table: those refresh the counters in place (root `AGENTS.md`), so later runs miss it. The run itself still reports it: `services/investigation.ts` reads committed table facts before the setups.
 - Statistical params: `domain/param-matching.ts` reads the SQL and picks the values (pure), `infrastructure/param-mapping.ts` resolves columns and `pg_stats` on a `Tx`.
-- A finding's `location` is stamped by the commands (`fileLocation`, `located` in `services/query-input.ts`): the `--file` path as given and `MeasuredQuery.line`, for compare the `--after-file` one on the candidate side. `-e`, stdin and drizzle queries get none.
+- A finding's `location` is stamped by the commands (`fileLocation`, `located` in `services/query-input.ts`): the `--file` path as given and `MeasuredQuery.line`, for compare the `--after-file` one on the candidate side. `-e`, stdin and ORM queries without a call site get none.

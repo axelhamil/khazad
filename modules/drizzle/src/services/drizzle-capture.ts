@@ -1,31 +1,16 @@
 import { resolve } from "node:path";
+import { type CallSite, callSiteTracker } from "@packages/kit/call-sites";
 import { type CommandContext, flagOption, listOption, stringOption } from "@packages/kit/command";
 import { KhazadError, UsageError } from "@packages/kit/errors";
 import { truncate } from "@packages/kit/format";
-import { statementText } from "@packages/kit/sql-text";
+import type { CapturedQuery } from "@packages/kit/query-groups";
+import { importUserFile } from "@packages/kit/repo-modules";
 import { isObject, type JsonObject } from "@packages/kit/values";
-import {
-	DEFAULT_TIMEOUTS,
-	SESSION_CHECK_SQL,
-	type Session,
-	sessionCheckFailure,
-	type TransactionTimeouts,
-	transactionPreamble,
-} from "@packages/pg/connection";
-import { assertLocalDatabase, assertSafeSql } from "@packages/pg/guard";
-import { resolveDatabaseUrl } from "@packages/pg/url";
+import type { Session } from "@packages/pg/connection";
+import { assertSafeSql } from "@packages/pg/guard";
+import { guardedRunUrl, openRawConnection, runRolledBack } from "@packages/pg/repo-driver";
 import type { QueryMeasurer } from "../application/ports/query-measurer.port.ts";
-import type { CallSite } from "../domain/call-site.ts";
-import { callSiteTracker } from "./call-sites.ts";
-import {
-	type CapturedQuery,
-	importUserFile,
-	loadRepoDrizzle,
-	loadSchema,
-	openRawConnection,
-	type RawConnection,
-	type RepoDrizzle,
-} from "./drizzle-runtime.ts";
+import { loadRepoDrizzle, loadSchema, type RepoDrizzle } from "./drizzle-runtime.ts";
 
 /**
  * Loads the repo's Drizzle and runs the snippet in build mode (toSQL on drizzle.mock) or, with --run,
@@ -150,25 +135,13 @@ async function runMode(
 	schema: JsonObject | undefined,
 	snippet: Snippet,
 ): Promise<Captured> {
-	await context.connect();
-
-	const url = resolveDatabaseUrl(stringOption(context.values, "url"), context.cwd).url;
-
-	assertLocalDatabase(url);
-
-	const connection = await openRawConnection(repo, url);
+	const url = await guardedRunUrl(context);
+	const connection = await openRawConnection(repo.driver, repo.packageDir, url, "Drizzle");
 	const queries: CapturedQuery[] = [];
 	const internal = { active: false };
+	const run = { setups: measurer.setups(context), setupSeed: measurer.setupSeed };
 
-	try {
-		for (const statement of transactionPreamble("write", timeoutsOf(context))) await connection.exec(statement);
-
-		const setups = measurer.setups(context);
-
-		if (setups.length > 0) await connection.exec(`SELECT setseed(${measurer.setupSeed})`);
-
-		for (const setup of setups) await runSetup(connection, setup);
-
+	return runRolledBack(connection, context, run, async (): Promise<Captured> => {
 		const sites = callSiteTracker(context.cwd);
 		const drizzle = repo.drizzle({
 			client: connection.client,
@@ -184,38 +157,9 @@ async function runMode(
 			pgCore: repo.pgCore,
 			schema: schema ?? {},
 		});
-		await assertSessionIntact(connection, "the snippet");
 
 		return { mode: "run", queries };
-	} finally {
-		await connection.exec("ROLLBACK").catch(() => undefined);
-		await connection.close();
-	}
-}
-
-function timeoutsOf(context: CommandContext<Session>): TransactionTimeouts {
-	return {
-		statementTimeout: stringOption(context.values, "timeout") ?? DEFAULT_TIMEOUTS.statementTimeout,
-		lockTimeout: stringOption(context.values, "lock-timeout") ?? DEFAULT_TIMEOUTS.lockTimeout,
-	};
-}
-
-async function runSetup(connection: RawConnection, setup: { label: string; sql: string }): Promise<void> {
-	const statements = assertSafeSql(setup.sql, setup.label);
-
-	await assertSessionIntact(connection, setup.label);
-
-	for (const statement of statements) await connection.statement(statementText(setup.sql, statement));
-
-	await assertSessionIntact(connection, setup.label);
-}
-
-async function assertSessionIntact(connection: RawConnection, origin: string): Promise<void> {
-	try {
-		await connection.exec(SESSION_CHECK_SQL);
-	} catch (error) {
-		throw sessionCheckFailure(error, origin);
-	}
+	});
 }
 
 function installSavepointTransactions(db: unknown, repo: RepoDrizzle, internal: { active: boolean }): void {
@@ -273,28 +217,4 @@ function rollback(RollbackError: unknown): never {
 	if (typeof RollbackError === "function") throw Reflect.construct(RollbackError, []);
 
 	throw new KhazadError("rollback");
-}
-
-export interface QueryGroup {
-	sql: string;
-	count: number;
-	first: CapturedQuery;
-}
-
-/**
- * Groups captured queries by normalized SQL (whitespace collapsed): a statement executed K times
- * with different params is the N+1 signature.
- */
-export function groupQueries(queries: CapturedQuery[]): QueryGroup[] {
-	const groups = new Map<string, QueryGroup>();
-
-	for (const query of queries) {
-		const key = query.sql.replace(/\s+/g, " ").trim();
-		const group = groups.get(key);
-
-		if (group) group.count += 1;
-		else groups.set(key, { sql: key, count: 1, first: query });
-	}
-
-	return [...groups.values()];
 }

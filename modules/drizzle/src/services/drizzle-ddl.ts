@@ -1,9 +1,10 @@
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { KhazadError, UsageError } from "@packages/kit/errors";
+import { importObject, tryResolve } from "@packages/kit/repo-modules";
 import { isObject, type JsonObject, str } from "@packages/kit/values";
 import { findDrizzleConfigs, type ResolvedKit, resolveDrizzleKit } from "./drizzle-facts.ts";
-import { importObject, loadRepoOrm, tryResolve } from "./drizzle-runtime.ts";
+import { loadRepoOrm } from "./drizzle-runtime.ts";
 
 const CASINGS = ["snake_case", "camelCase"];
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
@@ -106,7 +107,7 @@ function terminated(statement: string): string {
  * line with the repo's property names (casing of its drizzle config applied).
  * Contract: throws a UsageError when no pgTable matches or a column is not in it.
  */
-export async function renderIndexDdl(input: IndexToRender): Promise<{ ddl: string; drizzleLine: string | null }> {
+export async function renderIndexDdl(input: IndexToRender): Promise<{ ddl: string; line: string | null }> {
 	const casing = resolveCasing(undefined, input.repo);
 	const kit = await loadKitApi(input.repo);
 	const { orm, pgCore } = await loadRepoOrm(input.repo);
@@ -115,7 +116,7 @@ export async function renderIndexDdl(input: IndexToRender): Promise<{ ddl: strin
 	const statements = await migrationStatements(kit, before, withIndex(before, input));
 	const properties = await propertyNames(orm, input.repo, table, casing);
 
-	return { ddl: statements.join("\n"), drizzleLine: drizzleLine(input, properties) };
+	return { ddl: statements.join("\n"), line: drizzleLine(input, properties) };
 }
 
 async function findTable(orm: JsonObject, pgCore: JsonObject, input: IndexToRender): Promise<unknown> {

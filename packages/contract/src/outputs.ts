@@ -343,6 +343,20 @@ const DrizzleOutputSchema = z.union([
 	z.strictObject({ drizzle: DrizzleInfoSchema, groups: z.array(QueryGroupSchema) }),
 ]);
 
+const PrismaInfoSchema = z
+	.object({ version: z.string(), generator: z.string(), mode: z.enum(["record", "run"]) })
+	.meta({ id: "PrismaInfo" });
+
+const PrismaOutputSchema = z.union([
+	z.strictObject({
+		prisma: PrismaInfoSchema,
+		captured: z.number(),
+		groups: z.array(QueryGroupSchema),
+		measurements: z.array(MeasuredStatementSchema),
+	}),
+	z.strictObject({ prisma: PrismaInfoSchema, groups: z.array(QueryGroupSchema) }),
+]);
+
 const InstalledPackageSchema = z
 	.strictObject({ version: z.string(), path: z.string() })
 	.meta({ id: "InstalledPackage" });
@@ -396,6 +410,23 @@ const DrizzleEnvOutputSchema = z.strictObject({
 		kitApi: z.strictObject({ generateDrizzleJson: z.boolean(), generateMigration: z.boolean() }).optional(),
 	}),
 	docs: z.array(z.string()),
+});
+
+const PrismaEnvOutputSchema = z.strictObject({
+	client: InstalledPackageSchema,
+	cli: InstalledPackageSchema.optional(),
+	adapter: InstalledPackageSchema.optional().describe("@prisma/adapter-pg, which prisma --run needs"),
+	pg: InstalledPackageSchema.optional(),
+	provider: z.string().nullable(),
+	schema: z.strictObject({
+		path: z.string(),
+		config: z.string().nullable(),
+		files: z.number(),
+		models: z.number(),
+	}),
+	generator: z.strictObject({ provider: z.string(), output: z.string().nullable(), client: z.string() }),
+	migrations: z.strictObject({ dir: z.string(), count: z.number(), latest: z.string().optional() }),
+	run: z.strictObject({ supported: z.boolean(), reason: z.string() }),
 });
 
 const DrizzleDdlOutputSchema = z.strictObject({
@@ -530,11 +561,17 @@ const AdviseIndexOutputSchema = z.strictObject({
 			candidate: IndexCandidateSchema,
 			ddl: z.string(),
 			drizzleLine: z.string().nullable(),
+			prismaLine: z
+				.string()
+				.optional()
+				.describe("the @@index line on the Prisma model, field names (not @map columns), with --prisma"),
 			verdict: VerdictSchema,
 			renderError: z
 				.string()
 				.optional()
-				.describe("why the repo's drizzle-kit could not render the winner: ddl is then the raw SQL"),
+				.describe(
+					"why the repo's drizzle-kit (or prisma migrate diff with --prisma) could not render the winner: ddl is then the raw SQL",
+				),
 			rollout: z.string().optional().describe("how to create the index without a long lock (partitioned parent)"),
 		})
 		.optional(),
@@ -705,6 +742,8 @@ export const outputSchemas = {
 	"drizzle-env": DrizzleEnvOutputSchema,
 	"drizzle-ddl": DrizzleDdlOutputSchema,
 	security: SecurityOutputSchema,
+	prisma: PrismaOutputSchema,
+	"prisma-env": PrismaEnvOutputSchema,
 	investigate: InvestigateOutputSchema,
 	"advise-index": AdviseIndexOutputSchema,
 	verify: VerifyOutputSchema,
