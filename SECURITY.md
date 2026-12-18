@@ -24,6 +24,11 @@ khazad guards against accidents: SQL written in good faith, and the side effects
 - With `node-postgres` or `postgres-js`, khazad does not wrap the driver client. A text the guard misreads goes in the driver's own protocol, and a commit it hides is only detected: the check after the snippet fails the run (exit 4) once the transaction has ended. What ran before it may be committed.
 - Code that bypasses `db` (`db.$client`, a connection of its own, `psql`) is not checked. Only a commit on khazad's connection is detected afterwards (exit 4).
 
+### Project config
+
+- `khazad.config.ts` is TypeScript that khazad imports and runs with your credentials, like a `--run` snippet: only run khazad in a repository whose config you trust. It is validated by a strict schema (unknown keys refused).
+- The config cannot relax the guard: a literal `database.url` is checked at load (not local: exit 2), and the resolved URL, whatever its source (flag, config, variable, `.env`), goes through the same guard when the session opens (exit 3).
+
 ### Not guaranteed
 
 - Effects outside the transaction, which no rollback undoes. Explicit SQL can still cause them: `dblink_exec`, `COPY ... TO PROGRAM` or `COPY ... TO '<file>'`, replication slots (`pg_create_*_replication_slot`), `pg_terminate_backend` and `pg_cancel_backend`, `setval` and `nextval`, `pg_stat_reset*`, `lo_export`, `pg_reload_conf`. The same goes for planner counters refreshed by `ANALYZE` and `CREATE INDEX`.

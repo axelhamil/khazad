@@ -2190,6 +2190,215 @@
 			},
 			"required": ["schemaVersion", "command", "ok", "error", "result"],
 			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "init"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": "string"
+						},
+						"config": {
+							"type": "object",
+							"properties": {
+								"schemaVersion": {
+									"type": "number",
+									"const": 1
+								},
+								"database": {
+									"anyOf": [
+										{
+											"type": "object",
+											"properties": {
+												"env": {
+													"type": "string",
+													"minLength": 1,
+													"description": "name of the environment variable holding the local URL"
+												}
+											},
+											"required": ["env"],
+											"additionalProperties": false
+										},
+										{
+											"type": "object",
+											"properties": {
+												"url": {
+													"type": "string",
+													"minLength": 1,
+													"description": "literal local URL, checked by the local-only guard"
+												}
+											},
+											"required": ["url"],
+											"additionalProperties": false
+										}
+									]
+								},
+								"drizzle": {
+									"type": "object",
+									"properties": {
+										"repo": {
+											"description": "package dir that depends on drizzle-orm",
+											"type": "string",
+											"minLength": 1
+										},
+										"schema": {
+											"description": "schema modules for db.query.*",
+											"type": "array",
+											"items": {
+												"type": "string",
+												"minLength": 1
+											}
+										}
+									},
+									"additionalProperties": false
+								},
+								"tenantColumns": {
+									"type": "array",
+									"items": {
+										"type": "string",
+										"minLength": 1
+									}
+								},
+								"thresholds": {
+									"type": "object",
+									"properties": {
+										"statementTimeout": {
+											"type": "string",
+											"minLength": 1
+										},
+										"lockTimeout": {
+											"type": "string",
+											"minLength": 1
+										}
+									},
+									"additionalProperties": false
+								},
+								"failOn": {
+									"description": "none, any, or rule ids separated by commas",
+									"type": "string",
+									"minLength": 1
+								},
+								"ignore": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"rule": {
+												"type": "string",
+												"enum": [
+													"seq_scan_selective_filter",
+													"index_filter_removes_most_rows",
+													"estimate_off",
+													"nested_loop_many_inner_loops",
+													"sort_spills_to_disk",
+													"hash_multiple_batches",
+													"bitmap_lossy_blocks",
+													"index_only_scan_heap_fetches",
+													"memoize_low_hit_ratio",
+													"cte_materialized",
+													"jit_on_short_query",
+													"planning_exceeds_execution",
+													"trigger_time",
+													"shared_read_on_warm_runs",
+													"serialize_heavy",
+													"stale_stats",
+													"small_data",
+													"generic_plan_worse",
+													"n_plus_one",
+													"deep_offset"
+												]
+											},
+											"table": {
+												"type": "string",
+												"minLength": 1
+											},
+											"fingerprint": {
+												"type": "string",
+												"minLength": 1
+											}
+										},
+										"required": ["rule"],
+										"additionalProperties": false
+									}
+								}
+							},
+							"required": ["schemaVersion"],
+							"additionalProperties": false
+						},
+						"detected": {
+							"type": "object",
+							"properties": {
+								"drizzleConfig": {
+									"type": ["string", "null"]
+								},
+								"postgresImages": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							},
+							"required": ["drizzleConfig", "postgresImages"],
+							"additionalProperties": false
+						}
+					},
+					"required": ["path", "config", "detected"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "init"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
 		}
 	],
 	"title": "khazad --json output",

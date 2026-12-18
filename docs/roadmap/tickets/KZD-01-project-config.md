@@ -21,11 +21,11 @@ Every setting today is a flag or an env var, so an agent or a CI job must rebuil
 
 ## Acceptance criteria
 
-- [ ] `bun test apps/cli` has a test per precedence level (flag, config, default) for each key.
-- [ ] A config with an unknown key or a non-local URL exits `2` with a typed error code, covered by a test.
-- [ ] `khazad init` in a temp copy of `fixtures/drizzle-app` writes a config that `khazad probe` accepts, covered by a test.
-- [ ] `khazad --help` documents the file and `init`; the agent prompt mentions it (`pnpm check:agents`).
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] `bun test apps/cli` has a test per precedence level (flag, config, default) for each key.
+- [x] A config with an unknown key or a non-local URL exits `2` with a typed error code, covered by a test.
+- [x] `khazad init` in a temp copy of `fixtures/drizzle-app` writes a config that `khazad probe` accepts, covered by a test.
+- [x] `khazad --help` documents the file and `init`; the agent prompt mentions it (`pnpm check:agents`).
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

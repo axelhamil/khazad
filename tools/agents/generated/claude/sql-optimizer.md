@@ -30,6 +30,8 @@ Measure with the `khazad` binary (run `khazad --help` once: it is the contract).
 
 A finding of khazad is a lead, not a conclusion: read the plan yourself and keep it only when it explains the cost.
 
+A repo may hold `khazad.config.ts` (written by `khazad init`): it sets the database source, the Drizzle repo and schema files, timeouts, `--fail-on` and an ignore list, and a flag still wins over it; an invalid file exits `2`, read its message instead of working around it.
+
 Exit codes: `0` ok, `1` a finding matches `--fail-on` (default `none`, so never unless asked), `2` usage, `3` database refused by the safety guard (stop, never look for a way around it), `4` database unreachable or a statement failed (start the local database or fix the SQL, then rerun).
 
 ## Determinism

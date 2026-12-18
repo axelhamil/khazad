@@ -11,6 +11,7 @@ import { createReportCommands } from "@modules/report/report.module";
 import type { Command } from "@packages/kit/command";
 import { readIndexKeys, readPartitionRoots } from "@packages/pg/catalog";
 import type { Session } from "@packages/pg/connection";
+import { initCommand } from "./commands/init.ts";
 import { agentsInstallCommand, installCommand } from "./commands/install.ts";
 import { rulesCommand } from "./commands/rules.ts";
 
@@ -30,6 +31,7 @@ const HELP_ORDER = [
 	"install",
 	"agents",
 	"rules",
+	"init",
 ];
 
 const emittedQueries: EmittedQuerySource = {
@@ -75,6 +77,7 @@ export const COMMANDS: Command<Session>[] = orderForHelp(
 		installCommand,
 		agentsInstallCommand,
 		rulesCommand,
+		initCommand,
 	],
 	HELP_ORDER,
 );
