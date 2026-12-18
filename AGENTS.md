@@ -1,43 +1,91 @@
 # khazad
 
-CLI that measures and optimizes PostgreSQL queries on a local database, used by the `sql-optimizer` agent. Bun + TS strict, pnpm workspaces, turbo. `khazad --help` is the contract.
+CLI that measures and optimizes PostgreSQL queries on a local database, driven by people and by the agents it installs (`sql-optimizer`, `sql-verifier`).
+`khazad --help` is the public contract. From source: `bun apps/cli/src/main.ts --help`.
 
-## Layout
+Each folder's `AGENTS.md` holds the rules of that folder: read it before changing a file there, `modules/AGENTS.md` included for any module.
 
-- `apps/cli`: the `khazad` binary, composition root. `apps/mcp`: the MCP server (stdio) `khazad mcp` starts, see its `AGENTS.md`. `apps/opencode-plugin`: the OpenCode plugin the npm package exports, see its `AGENTS.md`. `bin/khazad`: the shim both harness plugins put on the agent's `PATH` (package bundle, else checkout source, else `bunx` at the pinned release); `.claude-plugin/` makes the repo root the Claude Code plugin, `plugins/khazad-mcp` is the optional one that declares the MCP server.
-- `modules/<name>` (`@modules/<name>`): one feature each (`measure`, `drizzle`, `prisma`, `autopilot`, `health`, `index-advisor`, `migration-lint`, `report`, `security`, `seed`, `state`); common rules in `modules/AGENTS.md`.
-- `packages/<name>` (`@packages/<name>`): technical kit (`kit`, `pg`, `contract`, `agents`, `tui`, `test`, `typescript-config`); no command and no module import, but `pg` holds the catalog readers several modules share (see `packages/pg/AGENTS.md`).
-- `fixtures/`: SQL seeds, ORM snippets, the Drizzle and Prisma fixture apps, the planted defects of `eval/` and the seed and query snippets of the real app eval (`real-app/`) (not workspaces: `bun install` in `fixtures/drizzle-app`, `fixtures/eval/drizzle-app`, `fixtures/eval/vulnerable-drizzle-app` and `fixtures/prisma-app`).
-- `bench/`: planted defects harness. `docs/`: `research/` (source report and notes), `plans/`, `known-limitations.md` (gaps not closed, each with its reason), `rules/<rule_id>.md` (one fiche per `RULE_IDS` entry, served by `khazad rules`, checked by `check:rules`).
-- `infra/`: `checks/` (repo check scripts and their tests, workspace `@infra/checks`), `docker/postgres-hypopg/` (the `pg18` compose image: PostgreSQL 18 + HypoPG). `scripts/`: `install.sh` (the one line installer, its sha256 pinned in `README.md`), `install-smoke.sh` and `action/` (the shell of the composite GitHub Action `action.yml` at the root: `install.sh`, `run.sh`, `comment.sh`, tested with fake `khazad`, `npm` and `gh` in `infra/checks/action-scripts.test.ts`; its default `version` is bumped by release-please, as are `bin/khazad` and `.claude-plugin/plugin.json`, `docs/github-action.md`, proved by `.github/workflows/action.yml`). `tools/agents/`: harness neutral agent sources and their committed generated adapters (see its `AGENTS.md`), installed by `khazad install` (`agents install` kept as alias).
+## Commands
 
-Packages and modules ship TS source (`exports` point at `src/`), nothing builds, so `type-check` depends on the script-less `transit` task, which carries a dependency's source into the cache key of its dependents; a workspace that imports another by relative path names it in its own `turbo.json` (`bench#transit`); a module reaches another module only through a port bound in `apps/cli`.
+Setup, also needed in a new worktree:
 
-Boundaries are enforced by `.dependency-cruiser.cjs` (`check:boundaries`), each rule named and explained there; the module side is in `modules/AGENTS.md`. Packages import no module, `bench` stays outside the product.
+- `pnpm install`
+- `bun install` in each of `fixtures/drizzle-app`, `fixtures/prisma-app`, `fixtures/eval/drizzle-app`, `fixtures/eval/vulnerable-drizzle-app` (not workspaces)
+- `docker compose build pg18` (PostgreSQL 18 + HypoPG)
+
+While working:
+
+- One test file, from its workspace: `cd modules/measure && bun test --isolate src/__TESTS__/verdict.test.ts`
+- One workspace: `pnpm --filter @modules/measure test`, same with `type-check` (the CLI workspace is named `khazad`, not `@apps/cli`)
+- `pnpm fix`: Biome, writes
+- A command on a real server: `docker compose up -d pg18` if it is not running, then `bun apps/cli/src/main.ts probe --url postgres://postgres:khazad@127.0.0.1:55418/khazad`
+- `pnpm bench:run --only <id>`: one planted defect (Docker)
+
+Before a pull request, the chain CI runs:
+
+- `pnpm ci:check`
+- `pnpm turbo run type-check test` (Docker)
+- `pnpm check:boundaries`
+- `pnpm check:duplication`
+- `pnpm check:unused`
+- `pnpm check:kit-jsdoc`
+- `pnpm check:agents`
+- `pnpm check:docs-count`
+- `pnpm check:leaks`
+- `pnpm check:rules`
+- `pnpm check:surfaces`
+- `pnpm docs:build`
+- `pnpm check:package`
+- `pnpm bench:run` (Docker)
+
+What each one proves: `CONTRIBUTING.md`. The pre-push hook runs only lint, types, `check:rules` and `check:surfaces`.
+Tests need Docker in `khazad`, `@apps/mcp`, `@modules/migration-lint` and `bench`, nowhere else.
+
+## Never break
+
+- Local databases only: the URL guard, then the check of the server right after connecting (a local URL can hide a tunnel). No override flag, by design: never add one.
+- Every unit of work is `BEGIN [READ ONLY] ... ROLLBACK` on one reserved connection. khazad never commits; only test and bench fixtures do, in databases they created.
+- User SQL goes one statement per extended-protocol query, so the server refuses a second command the guard missed.
+- No load loops: khazad measures a few runs, it never stresses a server.
+- khazad guards against accidents in good-faith SQL and ORM code, not against adversarial input. `SECURITY.md` lists what is guaranteed and what is not: a change that weakens a guarantee updates it, `--help` and the agent prompts in the same commit.
+- No runtime dependency (Bun.SQL is the driver). Exceptions: Zod in `@packages/contract`, `@packages/agents` and `apps/mcp`; the MCP SDK in `apps/mcp`.
+- No version, tag, `CHANGELOG.md` edit or `npm publish` by hand: release-please and `release.yml` own them (`RELEASING.md`).
+
+## Boundaries that surprise
+
+- A module never imports another module: it declares a port, `apps/cli/src/cli.container.ts` binds it.
+- `packages/*` import no module and hold no command. `bench` drives the `khazad` binary from outside and imports no module or app.
+- One app never imports another: they ship as separate bundles.
+- Packages and modules ship TypeScript source, nothing to build before a test.
+- `type-check` is cached on the sources of a workspace and of its dependencies: a workspace that imports another by relative path names it in its own `turbo.json` (`bench#transit`).
+
+## Done means
+
+- Goldens byte-identical. `UPDATE_GOLDEN=1` only when the contract changes on purpose, then read the diff.
+- A bug fix has a test that fails without it, in the `src/__TESTS__/` of its workspace.
+- A new rule has its fiche in `docs/rules/`, a planted defect and a control: steps in `CONTRIBUTING.md`.
+- A new or changed threshold is in `docs/thresholds.md`.
+- `pnpm bench:run` at 100 %, 0 false alarm, 0 false keep. Fix the code or the fixture, never the expectation.
+- A fix that closes a gap of `docs/known-limitations.md` removes its entry; a gap left open gets one, with its reason.
+- The commit that makes a line of an `AGENTS.md` false fixes or deletes it.
+- Branch from `dev`, pull request to `dev`. `main` only receives releases.
 
 ## Surfaces
 
-A change to a CLI command or option covers every surface in the same PR: CLI and `--help`, MCP tools (`apps/mcp/src/tools.ts`), agent prompts and slash commands (`tools/agents`), plugins, `README.md` and the docs site.
-`check:surfaces` proves it from the real command registry and tool list; what the MCP server leaves out goes in `infra/checks/surface-exclusions.ts` with its reason.
-It cannot read meaning: check the wording, the examples and the demo videos by hand.
+A change to a CLI command or option covers every surface in the same pull request:
 
-## Scripts
+- the CLI and its `--help`
+- the MCP tools (`apps/mcp/src/tools.ts`), or a reason in `infra/checks/surface-exclusions.ts`
+- the agent prompts and slash commands (`tools/agents`)
+- the plugins (`.claude-plugin`, `plugins/khazad-mcp`, `apps/opencode-plugin`)
+- `README.md` and the docs site
 
-`pnpm test` (turbo, `bun test --isolate` per workspace), `pnpm type-check`, `pnpm check` (biome), `pnpm fix`, `pnpm check:boundaries`, `check:duplication` (jscpd), `check:unused` (knip), `check:kit-jsdoc` (JSDoc on every export reachable from a `packages/*` or `modules/*` `exports`), `check:agents` (generated adapters match `tools/agents` sources; `--write` regenerates), `check:docs-count` (counts quoted in docs match the code), `check:leaks` (no personal path, hashed private name, secret or `.env` in tracked files), `check:rules` (every rule id has one fiche in `docs/rules/` with the shared headings, no stray fiche), `check:surfaces` (see Surfaces), `check:package` (`npm pack --dry-run` content, OIDC in `release.yml`, install script pin, Action examples on the released tag), `build:package` (stages `dist/package`, its README pinned to the `v<version>` tag by `infra/checks/npm-readme.ts`), `docs:build` (docs site into `infra/site/dist`, fails on a broken internal link or a rule id without a page), `bench:run` (planted defects eval, see `bench/AGENTS.md`), `eval:real` (khazad on a real app against a hand labeled set) and `eval:agent` (end to end agent run, costs money, on demand), see `docs/eval/real-app.md`. Tests need Docker.
+`check:surfaces` compares names only: read the wording, the examples and the demo videos yourself. Steps for a new command: `CONTRIBUTING.md`.
 
-Hooks (husky): `pre-commit` lint-staged (Biome), `commit-msg` commitlint, `pre-push` lint, types, `check:rules` and `check:surfaces` (no Docker, instant). CI (`.github/workflows/ci.yml`) runs the full chain on pull requests and pushes to `main` and `dev`, its `install-smoke` job installs the packed tarball outside the checkout and drives its MCP server, its `eval` job adds `pnpm bench:run`: run the chain yourself before asking for a merge. `eval-real.yml` runs `pnpm eval:real` on `main` and nightly, `eval-agent.yml` the agent eval on demand only. `release.yml` runs release-please on every push to `dev` with the GitHub App token (`vars.BOT_CLIENT_ID`, `secrets.BOT_PRIVATE_KEY`): merging its `chore: release` PR tags a pre-release, fast-forwards `main` (releases only) and publishes to npm. `CHANGELOG.md` is release-please's only (`RELEASING.md`); `CONTRIBUTING.md` holds setup and how to add a rule or a planted defect.
+## Gotchas
 
-## Safety invariants
-
-- Local databases only (localhost, 127.0.0.0/8 dotted-decimal, `[::1]`, a unix socket, compose service names starting with a letter), prod, staging and cloud names refused, only connection URL parameters allowed (`host` as one socket path, `port`, `user`, `password`, `ssl*`, `application_name`, `connect_timeout`; never `client_encoding`, `options` or another setting), no override flag by design. The server is checked right after connecting too (`packages/pg/src/server-guard.ts`): a standby, a physical replica attached or a provider marker is refused, since a local URL can hide a tunnel.
-- Every unit of work is `BEGIN [READ ONLY] ... ROLLBACK` on one reserved connection: khazad never commits. Only test fixtures on throwaway containers commit.
-- Not transactional, so they persist after the rollback: ANALYZE (`--analyze`, a setup) and CREATE INDEX update `pg_class.reltuples/relpages` in place and reset the analyze counters (`n_mod_since_analyze`, `last_analyze`), which postpones autoanalyze and hides `stale_stats` from later dossiers; investigate reads its table facts before any setup or `--analyze` of the run. Said in `--help`.
-- A measured write runs for real: sequences, dead tuples, WAL, effects of triggers outside the transaction survive its rollback, its row locks are held meanwhile. Said in `--help`, `SECURITY.md` and the agent prompts.
-- No load loops.
-- Threat model (`SECURITY.md`): khazad guards against accidents in good-faith SQL and ORM code, not adversarial input. Guaranteed: the local-only URL guard, the refusal of a recognized live or managed server, every unit of work rolled back, accidental transaction control refused in setups, `--index`, the measured query and `db` statements of a `--run` snippet, one statement per extended query (also a snippet's parameterless `db.execute` with `bun-sql`; with `node-postgres`/`postgres-js` and Prisma's `pg` a commit the guard misses is only detected, exit 4). Not guaranteed: non-transactional effects of explicit SQL (`dblink_exec`, `COPY ... PROGRAM`/file, replication slots, `pg_terminate_backend`, `setval`, `pg_stat_reset`), and a `--run` snippet that opens its own connection. A change that weakens a guarantee updates `SECURITY.md`, `--help` and the agent prompt in the same commit.
-
-## Dependencies
-
-No runtime dependency (Bun.SQL is the driver), except Zod, allowed in `@packages/agents` and `@packages/contract` only, and the MCP SDK (`@modelcontextprotocol/server`) with Zod, allowed in `apps/mcp` only (the SDK needs a Zod schema per tool; its client is a dev dependency of the tests and of `infra`). `@opencode/plugin` is not a dependency: its `Plugin.define` is the identity, the API used is typed in `apps/opencode-plugin/src/opencode.ts`.
-
-The CLI is published to npm by `release.yml` (trusted publishing OIDC, no token; see `RELEASING.md`), as one bundled `khazad.js` plus the bundled `mcp.js` and `opencode-plugin.js`, with the licences of what they bundle, staged by `infra/checks/build-package.ts`: never publish by hand, no release number or tag by hand.
+- `ANALYZE` (`--analyze`, or in a setup) and `CREATE INDEX` update `pg_class` and reset the analyze counters in place: the rollback does not undo it, autoanalyze is postponed and later runs miss `stale_stats`.
+- A measured write runs for real: sequence values, dead tuples, WAL and trigger effects outside the transaction stay after the rollback, and its row locks block other sessions meanwhile.
+- The compose `pg18` server (port 55418) is shared between checkouts and agents: never reset `pg_stat_statements` on it.
+- `pnpm eval:agent` costs money: only when asked. `pnpm eval:real` clones and installs a real app (Docker, network).
+- `check:leaks` refuses home paths, private names and secrets in tracked files, docs and fixtures included: write repo-relative paths.

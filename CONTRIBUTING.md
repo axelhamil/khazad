@@ -1,6 +1,6 @@
 # Contributing
 
-Read `AGENTS.md` first (root and the folder you touch): it holds the layout, the boundaries and the safety invariants.
+Read `AGENTS.md` first (root and the folder you touch): it holds the boundaries, the safety invariants and the traps. `apps/` is what ships, `modules/` one feature each, `packages/` the shared technical kit, `bench/` the planted defects, `infra/` the repo checks and the docs site.
 
 ## Setup
 
@@ -44,6 +44,14 @@ The `install-smoke` job of CI installs the packed tarball outside the checkout, 
 ### Changing a command or an option
 
 A change to a CLI command or option covers every surface in the same pull request: the CLI and its `--help`, the MCP tool (`apps/mcp/src/tools.ts`), the agent prompts and slash commands (`tools/agents`), the plugins, `README.md` and the docs. `pnpm check:surfaces` finds a missing tool, input, table row or a quoted option that no longer exists. What the MCP server leaves out on purpose goes in `infra/checks/surface-exclusions.ts` with its reason. The wording, the examples and the demo videos are yours to check.
+
+### Adding a command
+
+1. Write it in its module (`src/commands/`, returned by `create<Name>Commands`), or in `apps/cli/src/commands/` when it sits on a package.
+2. List it in `HELP_ORDER` of `apps/cli/src/cli.container.ts`, which throws at load without it.
+3. Add its `result` schema to `outputSchemas` in `packages/contract/src/outputs.ts`, then `pnpm --filter @packages/contract schema`.
+4. Expose it as a tool (`apps/mcp/src/tools.ts` and the table of `docs/mcp.md`) or exclude it with a reason, then give it a row in the commands table of `README.md`.
+5. Pin its help and its output: `cd apps/cli && UPDATE_GOLDEN=1 bun test --isolate src/__TESTS__/offline-snapshots.test.ts` (no database) or `output-snapshots.test.ts` (Docker), then read the diff. A new or changed option changes these goldens too.
 
 ### Counts in docs
 
