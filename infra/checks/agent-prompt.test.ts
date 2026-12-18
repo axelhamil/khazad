@@ -39,6 +39,21 @@ describe("agent prompts", () => {
 		expect(prompt).toMatch(/never (traded|trade)/);
 	});
 
+	test.each(AGENTS)("%s stops on exit 3 and never works around the guard", (name) => {
+		expect(promptOf(name)).toContain("never look for a way around");
+	});
+
+	test.each(AGENTS)("%s repeats no paragraph", (name) => {
+		const paragraphs = promptOf(name)
+			.split("\n\n")
+			.filter((paragraph) => paragraph.length > 80);
+
+		expect(paragraphs.filter((paragraph, index) => paragraphs.indexOf(paragraph) !== index)).toEqual([]);
+		const leads = paragraphs.map((paragraph) => paragraph.slice(0, 60));
+
+		expect(leads.filter((lead, index) => leads.indexOf(lead) !== index)).toEqual([]);
+	});
+
 	test("the prompt and every generated adapter stay under the token budget", () => {
 		expect(budgetProblems(generateAll(AGENTS_DIR))).toEqual([]);
 	});
