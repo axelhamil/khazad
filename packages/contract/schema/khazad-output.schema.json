@@ -177,35 +177,176 @@
 					"const": true
 				},
 				"result": {
-					"type": "object",
-					"properties": {
-						"table": {
-							"type": "string"
+					"anyOf": [
+						{
+							"type": "object",
+							"properties": {
+								"table": {
+									"type": "string"
+								},
+								"rows": {
+									"$ref": "#/$defs/StatsRelationRow"
+								},
+								"indexes": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/StatsIndexRow"
+									}
+								},
+								"columns": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/ColumnStatsRow"
+									}
+								},
+								"extended": {
+									"type": "array",
+									"items": {
+										"$ref": "#/$defs/ExtendedStatsRow"
+									}
+								}
+							},
+							"required": ["table", "rows", "indexes", "columns", "extended"],
+							"additionalProperties": false
 						},
-						"rows": {
-							"$ref": "#/$defs/StatsRelationRow"
-						},
-						"indexes": {
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/StatsIndexRow"
-							}
-						},
-						"columns": {
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/ColumnStatsRow"
-							}
-						},
-						"extended": {
-							"type": "array",
-							"items": {
-								"$ref": "#/$defs/ExtendedStatsRow"
-							}
+						{
+							"type": "object",
+							"properties": {
+								"snapshotVersion": {
+									"type": "number",
+									"const": 1
+								},
+								"withMcv": {
+									"type": "boolean",
+									"description": "true when most common values are included: personal data may be in the file"
+								},
+								"tables": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"schema": {
+												"type": "string",
+												"minLength": 1
+											},
+											"name": {
+												"type": "string",
+												"minLength": 1
+											},
+											"rows": {
+												"type": "number",
+												"description": "pg_class.reltuples, -1 when the table was never analyzed"
+											},
+											"columns": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"name": {
+															"type": "string",
+															"minLength": 1
+														},
+														"type": {
+															"type": "string",
+															"minLength": 1,
+															"description": "format_type of the column, as PostgreSQL prints it"
+														},
+														"notNull": {
+															"type": "boolean"
+														},
+														"nullFrac": {
+															"type": "number",
+															"minimum": 0,
+															"maximum": 1
+														},
+														"nDistinct": {
+															"type": "number",
+															"description": "pg_stats.n_distinct: a count, or minus the fraction of rows when negative"
+														},
+														"correlation": {
+															"type": "number",
+															"minimum": -1,
+															"maximum": 1
+														},
+														"mcv": {
+															"anyOf": [
+																{
+																	"type": "object",
+																	"properties": {
+																		"freqs": {
+																			"type": "array",
+																			"items": {
+																				"type": "number",
+																				"minimum": 0,
+																				"maximum": 1
+																			},
+																			"description": "frequency of each most common value, descending"
+																		},
+																		"values": {
+																			"description": "the most common values themselves, real rows content: present only with --with-mcv",
+																			"type": "array",
+																			"items": {
+																				"type": "string"
+																			}
+																		}
+																	},
+																	"required": ["freqs"],
+																	"additionalProperties": false
+																},
+																{
+																	"type": "null"
+																}
+															]
+														}
+													},
+													"required": ["name", "type", "notNull", "nullFrac", "nDistinct", "correlation", "mcv"],
+													"additionalProperties": false
+												}
+											},
+											"foreignKeys": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"columns": {
+															"minItems": 1,
+															"type": "array",
+															"items": {
+																"type": "string",
+																"minLength": 1
+															}
+														},
+														"refSchema": {
+															"type": "string",
+															"minLength": 1
+														},
+														"refTable": {
+															"type": "string",
+															"minLength": 1
+														},
+														"refColumns": {
+															"minItems": 1,
+															"type": "array",
+															"items": {
+																"type": "string",
+																"minLength": 1
+															}
+														}
+													},
+													"required": ["columns", "refSchema", "refTable", "refColumns"],
+													"additionalProperties": false
+												}
+											}
+										},
+										"required": ["schema", "name", "rows", "columns", "foreignKeys"],
+										"additionalProperties": false
+									}
+								}
+							},
+							"required": ["snapshotVersion", "withMcv", "tables"],
+							"additionalProperties": false
 						}
-					},
-					"required": ["table", "rows", "indexes", "columns", "extended"],
-					"additionalProperties": false
+					]
 				}
 			},
 			"required": ["schemaVersion", "command", "ok", "result"],
@@ -2517,6 +2658,27 @@
 									},
 									"additionalProperties": false
 								},
+								"seed": {
+									"type": "object",
+									"properties": {
+										"source": {
+											"description": "snapshot file, or current, as --from-stats",
+											"type": "string",
+											"minLength": 1
+										},
+										"scale": {
+											"description": "row count multiplier, as --scale",
+											"type": "number",
+											"exclusiveMinimum": 0
+										},
+										"seed": {
+											"description": "seed of the generator, as --seed",
+											"type": "string",
+											"minLength": 1
+										}
+									},
+									"additionalProperties": false
+								},
 								"failOn": {
 									"description": "none, any, new, or rule ids separated by commas",
 									"type": "string",
@@ -3366,6 +3528,118 @@
 				"command": {
 					"type": "string",
 					"const": "migrations"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "seed"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"source": {
+							"type": "string",
+							"description": "the snapshot file, or current for the connected database"
+						},
+						"seed": {
+							"type": "string"
+						},
+						"scale": {
+							"type": "number"
+						},
+						"generator": {
+							"type": "integer",
+							"minimum": -9007199254740991,
+							"maximum": 9007199254740991,
+							"description": "version of the generator: the same seed gives the same data only within one"
+						},
+						"tables": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"table": {
+										"type": "string"
+									},
+									"rows": {
+										"type": "integer",
+										"minimum": -9007199254740991,
+										"maximum": 9007199254740991
+									}
+								},
+								"required": ["table", "rows"],
+								"additionalProperties": false
+							},
+							"description": "in insertion order"
+						},
+						"warnings": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"out": {
+							"description": "file the script was written to, null when it is the text output",
+							"type": ["string", "null"]
+						},
+						"script": {
+							"type": "string",
+							"description": "the SQL: INSERT ... SELECT generate_series per table, commits nothing itself"
+						}
+					},
+					"required": ["source", "seed", "scale", "generator", "tables", "warnings", "out", "script"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "seed"
 				},
 				"connection": {
 					"$ref": "#/$defs/Connection"

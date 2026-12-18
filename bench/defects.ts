@@ -15,6 +15,12 @@ export const EVAL_SECURITY = join(EVAL, "security.sql");
 /** Deterministic data for `EVAL_SCHEMA`: `setseed(0.42)`, `random()` and `generate_series`; the runner runs `ANALYZE` after it, from a new connection. */
 export const EVAL_SEED = join(EVAL, "seed.sql");
 
+const SEEDED = join(EVAL, "seed");
+
+function seededSetup(...names: string[]): string[] {
+	return names.flatMap((name) => ["--setup", join(SEEDED, `seeded-orders.${name}.sql`)]);
+}
+
 const EVAL_DRIZZLE_APP = join(EVAL, "drizzle-app");
 const EVAL_DRIZZLE_SCHEMA = ["--repo", EVAL_DRIZZLE_APP, "--schema", join(EVAL_DRIZZLE_APP, "src", "schema.ts")];
 
@@ -192,6 +198,30 @@ export const DEFECTS: readonly Defect[] = [
 		command: "explain",
 		args: ["--file", defectFile("hash-aggregate-spill.sql")],
 		expect: { rules: ["hash_aggregate_spills"] },
+	},
+	{
+		id: "seeded-scale-seq-scan",
+		command: "explain",
+		args: [
+			"--file",
+			defectFile("seeded-scale.sql"),
+			"--params",
+			'["pending"]',
+			...seededSetup("schema", "insert", "analyze"),
+		],
+		expect: { rules: ["seq_scan_selective_filter"] },
+	},
+	{
+		id: "seeded-scale-indexed",
+		command: "explain",
+		args: [
+			"--file",
+			defectFile("seeded-scale.sql"),
+			"--params",
+			'["pending"]',
+			...seededSetup("schema", "insert", "index", "analyze"),
+		],
+		expect: { absentRules: PLANTED_RULES },
 	},
 	{
 		id: "redundant-index",

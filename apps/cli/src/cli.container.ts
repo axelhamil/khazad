@@ -9,6 +9,7 @@ import { createMeasureCommands } from "@modules/measure/measure.module";
 import { queryMeasurer } from "@modules/measure/query-measurer";
 import { createMigrationLintCommands } from "@modules/migration-lint/migration-lint.module";
 import { createReportCommands } from "@modules/report/report.module";
+import { createSeedCommands } from "@modules/seed/seed.module";
 import { createStateCommands } from "@modules/state/state.module";
 import type { Command } from "@packages/kit/command";
 import { readIndexKeys, readPartitionRoots } from "@packages/pg/catalog";
@@ -34,6 +35,7 @@ const HELP_ORDER = [
 	"report",
 	"baseline",
 	"diff",
+	"seed",
 	"install",
 	"agents",
 	"rules",
@@ -82,6 +84,7 @@ export const COMMANDS: Command<Session>[] = orderForHelp(
 		...createMigrationLintCommands(),
 		...createReportCommands(),
 		...createStateCommands(),
+		...createSeedCommands(),
 		installCommand,
 		agentsInstallCommand,
 		rulesCommand,

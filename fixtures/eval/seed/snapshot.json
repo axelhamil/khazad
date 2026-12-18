@@ -1,0 +1,50 @@
+{
+	"snapshotVersion": 1,
+	"withMcv": true,
+	"tables": [
+		{
+			"schema": "public",
+			"name": "seeded_orders",
+			"rows": 300000,
+			"columns": [
+				{
+					"name": "id",
+					"type": "integer",
+					"notNull": true,
+					"nullFrac": 0,
+					"nDistinct": -1,
+					"correlation": 1,
+					"mcv": null
+				},
+				{
+					"name": "tenant_id",
+					"type": "integer",
+					"notNull": true,
+					"nullFrac": 0,
+					"nDistinct": 1000,
+					"correlation": 0,
+					"mcv": null
+				},
+				{
+					"name": "status",
+					"type": "text",
+					"notNull": true,
+					"nullFrac": 0,
+					"nDistinct": 2,
+					"correlation": 0.5,
+					"mcv": { "freqs": [0.9998, 0.0002], "values": ["delivered", "pending"] }
+				},
+				{
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"notNull": true,
+					"nullFrac": 0,
+					"nDistinct": -1,
+					"correlation": 1,
+					"mcv": null
+				}
+			],
+			"foreignKeys": []
+		}
+	]
+}

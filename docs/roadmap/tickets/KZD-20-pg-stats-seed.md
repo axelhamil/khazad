@@ -19,11 +19,11 @@ Planted fixtures are synthetic; a developer's local database is often tiny, so p
 
 ## Acceptance criteria
 
-- [ ] Test: seeding twice with one seed gives identical table hashes.
-- [ ] Test: generated column distinct count and null fraction within a stated tolerance of the snapshot.
-- [ ] A bench defect that only triggers at the seeded scale passes; `pnpm bench:run` 0 false alarm, 0 false keep.
-- [ ] The snapshot file contains no row values beyond MCV values flagged as such (test; privacy note in `SECURITY.md`).
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] Test: seeding twice with one seed gives identical table hashes.
+- [x] Test: generated column distinct count and null fraction within a stated tolerance of the snapshot.
+- [x] A bench defect that only triggers at the seeded scale passes; `pnpm bench:run` 0 false alarm, 0 false keep.
+- [x] The snapshot file contains no row values beyond MCV values flagged as such (test; privacy note in `SECURITY.md`).
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

@@ -113,6 +113,7 @@ export default {
 	state: { dir: ".khazad", record: false }, // see Project state below
 	tenantColumns: ["tenant_id"], // verify adds a largest tenant scenario on these columns
 	security: { appRole: "app", sensitiveColumns: ["password", "token"] }, // audit --security
+	seed: { source: "stats.json", scale: 1, seed: "khazad" }, // defaults of khazad seed, see docs/seed.md
 	ignore: [{ rule: "stale_stats" }], // a rule alone drops its findings from --fail-on and --sarif
 };
 ```
@@ -123,12 +124,18 @@ A flag wins over the config, the config over the default. The URL guard still ru
 
 `--record` (or `state.record: true`) appends one line per run to `.khazad/runs.jsonl`: command, rule ids, finding and statement fingerprints, verdicts, never a query or a value. `khazad baseline accept <fingerprint>|--all-current`, `list` and `prune` keep the accepted findings in `.khazad/baseline.json`, which you commit (`khazad init` prints the `.gitignore` lines that ignore the rest). `khazad diff baseline last` lists the new, fixed and worsened findings between two recorded runs (an id, `last` or `baseline`) without a database, and `--fail-on new` fails a run only on findings the baseline does not hold. Fingerprint recipe, file formats and concurrency rules: [docs/state.md](docs/state.md).
 
+## Realistic data
+
+Measure on data shaped like production without copying it. `khazad stats --snapshot > stats.json` keeps the planner numbers of a database (no row, and no common value unless `--with-mcv`), and `khazad seed --from-stats stats.json --scale 10 --seed khazad` prints deterministic SQL that fills a local database with the same shape. Apply it with `--setup` so it is rolled back, or with a SQL client of your own. Details: [docs/seed.md](docs/seed.md).
+
 ## What it does
 
 | Command | Purpose |
 | --- | --- |
 | `khazad probe` | Server version, EXPLAIN capabilities, key settings, extensions, top tables |
 | `khazad stats <table>` | Indexes and planner statistics of a table, to pick realistic parameters and spot skew |
+| `khazad stats --snapshot` | The planner numbers of the tables as JSON (row estimate, null fraction, n_distinct, correlation, most common value frequencies, foreign keys), never a row; `--with-mcv` adds the values |
+| `khazad seed --from-stats <file\|current>` | SQL that fills tables with data shaped like a snapshot, deterministic per `--seed`, scaled by `--scale`; run it with `--setup`, see [docs/seed.md](docs/seed.md) |
 | `khazad explain` | Measure one query: cold run, warm medians, findings, plan |
 | `khazad compare` | Baseline vs candidate (rewrite, index, setup) with a keep or reject verdict |
 | `khazad advise-index` | Btree candidates from the plan, screened by HypoPG, measured for real, one winner |

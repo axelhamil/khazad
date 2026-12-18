@@ -37,6 +37,11 @@ khazad guards against accidents: SQL written in good faith, and the side effects
 - What stays unguaranteed is the same as for the CLI: effects outside the transaction that explicit SQL can still cause (`dblink_exec`, `setval`, `pg_terminate_backend`, `pg_stat_reset`, see below). A client can send such a query: run the server only against a database where that does not matter, and only for clients you trust with the credentials of the resolved URL.
 - No HTTP transport: the server is a local process of the client.
 
+### Statistics snapshots and seeds
+
+- `khazad stats --snapshot` reads `pg_class` and `pg_stats` only: numbers (row estimate, null fraction, n_distinct, correlation, frequencies) and foreign keys, never a table row. The most common values are row content and may be personal data, so they are left out unless you pass `--with-mcv`; the file then says `withMcv: true`. Review a snapshot before you commit or share it.
+- `khazad seed` only prints or writes SQL and commits nothing: apply it with `--setup` (rolled back) or a SQL client of your own. Its output is numbers and, from a `--with-mcv` snapshot, those values as literals.
+
 ### Not guaranteed
 
 - Effects outside the transaction, which no rollback undoes. Explicit SQL can still cause them: `dblink_exec`, `COPY ... TO PROGRAM` or `COPY ... TO '<file>'`, replication slots (`pg_create_*_replication_slot`), `pg_terminate_backend` and `pg_cancel_backend`, `setval` and `nextval`, `pg_stat_reset*`, `lo_export`, `pg_reload_conf`. The same goes for planner counters refreshed by `ANALYZE` and `CREATE INDEX`.
