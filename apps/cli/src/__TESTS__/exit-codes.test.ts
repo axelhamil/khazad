@@ -2,11 +2,11 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { parseEnvelope } from "@packages/contract/envelope";
 import { RULE_IDS } from "@packages/contract/rule-ids";
+import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
 import { at, containerUrl, FIXTURES, listAt, startContainers, stopContainers } from "@packages/test/helpers";
 
 const TIMEOUT = 60_000;
 const CONTAINERS_UP_TIMEOUT = 600_000;
-const CONTAINERS_DOWN_TIMEOUT = 60_000;
 const MAIN = join(import.meta.dir, "..", "main.ts");
 const EVENTS_SEED = join(FIXTURES, "seed-events.sql");
 const TENANT_QUERY = "SELECT id, created_at FROM events WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 20";
@@ -59,7 +59,7 @@ beforeAll(() => {
 
 afterAll(() => {
 	stopContainers();
-}, CONTAINERS_DOWN_TIMEOUT);
+}, CONTAINER_STOP_TIMEOUT);
 
 describe("exit codes", () => {
 	test(

@@ -7,6 +7,7 @@ import { isObject } from "@packages/kit/values";
 import { readIndexKeys } from "@packages/pg/catalog";
 import { openSession } from "@packages/pg/connection";
 import { assertMeasurableQuery } from "@packages/pg/guard";
+import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
 import { commitSql, FIXTURES } from "@packages/test/helpers";
 import { type HypopgServer, startHypopgContainer } from "@packages/test/hypopg-server";
 import { silentProgress } from "@packages/tui/progress";
@@ -121,7 +122,7 @@ beforeAll(async () => {
 
 afterAll(() => {
 	server?.stop();
-});
+}, CONTAINER_STOP_TIMEOUT);
 
 describe("advise-index on PostgreSQL 18 with hypopg", () => {
 	test(

@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CommandResult, outputSchemas } from "@packages/contract/outputs";
+import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
 import { commitSql, FIXTURES } from "@packages/test/helpers";
 import { type HypopgServer, startHypopgContainer } from "@packages/test/hypopg-server";
 import { SQL } from "bun";
@@ -29,7 +30,7 @@ beforeAll(async () => {
 
 afterAll(() => {
 	server?.stop();
-});
+}, CONTAINER_STOP_TIMEOUT);
 
 async function verify(args: string[]): Promise<CommandResult<"verify">> {
 	return outputSchemas.verify.parse(await runJson(verifyCommand, ["--url", url, "--runs", "3", ...args]));

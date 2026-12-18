@@ -7,6 +7,7 @@ import { isObject, type JsonObject } from "@packages/kit/values";
 import { readColumns } from "@packages/pg/catalog";
 import { openSession } from "@packages/pg/connection";
 import { assertLocalDatabase } from "@packages/pg/guard";
+import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
 import { at, commitSql, containerUrl, FIXTURES, listAt, startContainers, stopContainers } from "@packages/test/helpers";
 import { SQL } from "bun";
 import { runCommand } from "../main.ts";
@@ -28,7 +29,6 @@ const TENANT_QUERY = "SELECT id, created_at FROM events WHERE tenant_id = $1 ORD
 let url18 = "";
 
 const CONTAINERS_UP_TIMEOUT = 600_000;
-const CONTAINERS_DOWN_TIMEOUT = 60_000;
 
 beforeAll(() => {
 	startContainers();
@@ -37,7 +37,7 @@ beforeAll(() => {
 
 afterAll(() => {
 	stopContainers();
-}, CONTAINERS_DOWN_TIMEOUT);
+}, CONTAINER_STOP_TIMEOUT);
 
 function rules(measurement: unknown): string[] {
 	return listAt(measurement, "findings").map((finding) => String(at(finding, "rule")));

@@ -2,12 +2,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
 import { commitSql, containerUrl, startContainers, stopContainers } from "@packages/test/helpers";
 import { SQL } from "bun";
 import { main } from "../main.ts";
 
 const CONTAINERS_UP_TIMEOUT = 600_000;
-const CONTAINERS_DOWN_TIMEOUT = 60_000;
 const TIMEOUT = 180_000;
 const SECRET = "needle@secret.example";
 const ROWS = 40_000;
@@ -43,7 +43,7 @@ beforeAll(async () => {
 
 afterAll(() => {
 	stopContainers();
-}, CONTAINERS_DOWN_TIMEOUT);
+}, CONTAINER_STOP_TIMEOUT);
 
 beforeEach(() => {
 	dir = mkdtempSync(join(tmpdir(), "khazad-seed-"));

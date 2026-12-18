@@ -2,6 +2,12 @@ import { checkoutContainer } from "./checkout.ts";
 
 const READY_ATTEMPTS = 120;
 
+/**
+ * Timeout of an `afterAll` that calls `PgServer.stop`: `docker rm -f` of a running server can take
+ * longer than bun's 5 s hook default on a loaded CI runner, which fails the suite after it passed.
+ */
+export const CONTAINER_STOP_TIMEOUT = 60_000;
+
 /** A throwaway PostgreSQL server in a container: its admin URL and how to remove it. */
 export interface PgServer {
 	url: string;

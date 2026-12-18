@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CommandResult, outputSchemas } from "@packages/contract/outputs";
 import { LEDGER_FILE, parseLedgerLine } from "@packages/contract/state";
+import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
 import { commitSql, FIXTURES } from "@packages/test/helpers";
 import { startPgContainer } from "@packages/test/pg-server";
 import { SQL } from "bun";
@@ -45,7 +46,7 @@ function observerUrl(): string {
 
 afterAll(() => {
 	server?.stop();
-});
+}, CONTAINER_STOP_TIMEOUT);
 
 interface Commits {
 	xactCommit: number;
