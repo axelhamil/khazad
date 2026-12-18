@@ -5,12 +5,12 @@ import { reportText } from "../commands/security.ts";
 import type { SecurityReport } from "../services/security-scan.ts";
 
 const REPORT: SecurityReport = {
-	repo: "/home/someone/projects/a-fairly-long-repository-name/packages/application",
+	repo: "/srv/projects/a-fairly-long-repository-name/packages/application",
 	drizzleOrm: { version: "0.45.2", path: "/x" },
 	typescript: { version: "5.9.3", path: "/y" },
 	files: 120,
 	findings: [],
-	migrations: { dir: "/home/someone/projects/a-fairly-long-repository-name/drizzle", files: 14 },
+	migrations: { dir: "/srv/projects/a-fairly-long-repository-name/drizzle", files: 14 },
 	catalog: { appRole: "postgres" },
 	notChecked: [],
 };
