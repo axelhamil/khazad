@@ -4,12 +4,13 @@ import { type Analysis, AUTOPILOT_FILES, parseAnalysis, parseVerdict } from "@pa
 import type { StateParse } from "@packages/contract/state";
 import type { VerifierVerdict } from "@packages/contract/verifier";
 import { UsageError } from "@packages/kit/errors";
+import { writeJson } from "@packages/kit/files";
 import { truncate } from "@packages/kit/format";
 import type { Progress } from "@packages/tui/progress";
 import type { AgentCli, AgentReply } from "../application/ports/agent-cli.port.ts";
 import type { AgentHooks } from "../application/ports/agent-hooks.port.ts";
 import { analysisPrompt, answerJson, verdictPrompt } from "../domain/agent-request.ts";
-import { appendAgentCall, type RunDir, writeJson } from "../infrastructure/run-files.ts";
+import { appendAgentCall, type RunDir } from "../infrastructure/run-files.ts";
 
 export interface HookContext {
 	files: AgentHooks;

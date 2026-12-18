@@ -10,6 +10,7 @@ import {
 	stringOption,
 } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
+import { planlessFinding } from "@packages/kit/planless-finding";
 import type { Session } from "@packages/pg/connection";
 import type { DdlRenderer } from "../application/ports/ddl-renderer.port.ts";
 import { auditFindings } from "../domain/audit-rules.ts";
@@ -92,5 +93,5 @@ function securityInput(context: CommandContext<Session>): SecurityInput {
 }
 
 function toJson({ rule, node, hint, numbers, fix }: FixedFinding) {
-	return { rule, node, path: "", costMs: 0, buffers: 0, numbers, hint, ...(fix ? { fix } : {}) };
+	return { ...planlessFinding(rule, node, hint, numbers), ...(fix ? { fix } : {}) };
 }

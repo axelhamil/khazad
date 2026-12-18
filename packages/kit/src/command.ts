@@ -1,7 +1,7 @@
 import type { ParseArgsConfig } from "node:util";
 import type { Progress } from "@packages/tui/progress";
 import type { Ui } from "@packages/tui/ui";
-import { KhazadError } from "./errors.ts";
+import { KhazadError, UsageError } from "./errors.ts";
 
 /** Options of a command, in the shape `node:util` parseArgs expects. */
 export type OptionSpec = NonNullable<ParseArgsConfig["options"]>;
@@ -101,4 +101,17 @@ export function csvOption(values: OptionValues, key: string): string[] {
 		.flatMap((item) => item.split(","))
 		.map((item) => item.trim())
 		.filter((item) => item !== "");
+}
+
+/**
+ * Whole number option, `fallback` when absent (none for an option whose spec sets a `default`).
+ * Contract: throws a UsageError naming the option and its range unless it is an integer from 1 to `max`.
+ */
+export function boundedIntOption(values: OptionValues, key: string, max: number, fallback?: number): number {
+	const value = Number(stringOption(values, key) ?? fallback);
+
+	if (!Number.isInteger(value) || value < 1 || value > max)
+		throw new UsageError(`--${key} expects an integer between 1 and ${max}.`);
+
+	return value;
 }

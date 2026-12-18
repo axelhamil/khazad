@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { successEnvelope } from "@packages/contract/envelope";
 import type { CommandResult } from "@packages/contract/outputs";
@@ -128,11 +128,7 @@ function checkOutPath(path: string | undefined, cwd: string): string | undefined
 	if (!path) return undefined;
 
 	const target = resolve(cwd, path);
-	let existing = dirname(target);
-
-	while (!existsSync(existing) && dirname(existing) !== existing) existing = dirname(existing);
-
-	const repo = findGitRoot(existing);
+	const repo = findGitRoot(dirname(target));
 
 	if (repo)
 		throw new UsageError(

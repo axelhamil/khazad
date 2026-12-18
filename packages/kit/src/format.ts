@@ -69,6 +69,11 @@ export function age(seconds: number | undefined): string {
 	return `${Math.round(seconds / 86400)}d`;
 }
 
+/** How long ago, from an age in seconds (`3h ago`), "never" when undefined. */
+export function ago(seconds: number | undefined): string {
+	return seconds === undefined ? "never" : `${age(seconds)} ago`;
+}
+
 /** Shortens a value to `max` characters with an ellipsis, collapsing whitespace. */
 export function truncate(value: string, max: number): string {
 	const flat = value.replace(/\s+/g, " ").trim();

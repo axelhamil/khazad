@@ -1,4 +1,4 @@
-import { age, bytes, int, pct } from "@packages/kit/format";
+import { age, ago, bytes, int, pct } from "@packages/kit/format";
 import { type JsonObject, num, optNum, str } from "@packages/kit/values";
 import type { Ui } from "@packages/tui/ui";
 import {
@@ -136,14 +136,10 @@ function deadSection(rows: JsonObject[]): AuditSection {
 			int(num(row, "dead")),
 			pct(optNum(row, "dead_ratio")),
 			row.never_analyzed === true ? "yes" : "no",
-			vacuumedText(optNum(row, "vacuum_age")),
+			ago(optNum(row, "vacuum_age")),
 		]),
 		proposal: "ANALYZE now; tune autovacuum_vacuum_scale_factor / analyze thresholds on these tables",
 	};
-}
-
-function vacuumedText(seconds: number | undefined): string {
-	return seconds === undefined ? "never" : `${age(seconds)} ago`;
 }
 
 function cacheSection(rows: JsonObject[]): AuditSection {

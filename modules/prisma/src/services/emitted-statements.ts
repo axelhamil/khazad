@@ -12,9 +12,5 @@ export async function capturePrismaStatements(
 ): Promise<{ sql: string; params: unknown[]; count: number }[]> {
 	const { captured } = await capturePrisma(measurer, input);
 
-	return groupQueries(captured.queries).map((group) => ({
-		sql: group.first.sql,
-		params: group.first.params,
-		count: group.count,
-	}));
+	return groupQueries(captured.queries).map(({ first: { sql, params }, count }) => ({ sql, params, count }));
 }

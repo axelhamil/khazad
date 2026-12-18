@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
 	BASELINE_FILE,
@@ -10,6 +10,7 @@ import {
 	STATE_VERSION,
 } from "@packages/contract/state";
 import { KhazadError } from "@packages/kit/errors";
+import { writeJson } from "@packages/kit/files";
 
 export interface Ledger {
 	runs: LedgerLine[];
@@ -35,13 +36,7 @@ export function readBaseline(dir: string): Baseline {
 }
 
 export function writeBaseline(dir: string, baseline: Baseline): void {
-	mkdirSync(dir, { recursive: true });
-
-	const path = join(dir, BASELINE_FILE);
-	const temp = `${path}.${process.pid}.tmp`;
-
-	writeFileSync(temp, `${JSON.stringify(baseline, null, "\t")}\n`);
-	renameSync(temp, path);
+	writeJson(join(dir, BASELINE_FILE), baseline);
 }
 
 export function readLedger(dir: string): Ledger {

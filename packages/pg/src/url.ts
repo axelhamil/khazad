@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { UsageError } from "@packages/kit/errors";
+import { ancestors } from "@packages/kit/files";
 
 /** A database URL and where it was found (`--url`, env `DATABASE_URL`, or the file path). */
 export interface ResolvedUrl {
@@ -42,18 +43,6 @@ function findInEnvFiles(cwd: string): ResolvedUrl | undefined {
 	}
 
 	return undefined;
-}
-
-function ancestors(from: string, stop?: string): string[] {
-	const list = [from];
-	let current = from;
-
-	while (current !== stop && dirname(current) !== current) {
-		current = dirname(current);
-		list.push(current);
-	}
-
-	return list;
 }
 
 /**

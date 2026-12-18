@@ -3,7 +3,7 @@ import {
 	dependencyNames,
 	importObject,
 	importUserFile,
-	packageRoot,
+	installedPackage,
 	resolveFrom as resolveFromRepo,
 } from "@packages/kit/repo-modules";
 import type { JsonObject } from "@packages/kit/values";
@@ -26,7 +26,7 @@ export async function loadRepoOrm(packageDir: string): Promise<RepoOrm> {
 	const entryPath = resolveFrom("drizzle-orm", packageDir);
 
 	return {
-		version: packageRoot(entryPath, "drizzle-orm")?.version ?? "unknown",
+		version: installedPackage("drizzle-orm", packageDir)?.version ?? "unknown",
 		orm: await importObject(entryPath),
 		pgCore: await importObject(resolveFrom("drizzle-orm/pg-core", packageDir)),
 	};

@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import type { CommandResult } from "@packages/contract/outputs";
 import {
+	boundedIntOption,
 	type Command,
 	type CommandContext,
 	flagOption,
@@ -112,8 +113,8 @@ async function adviceInput(context: CommandContext<Session>, deps: AdviseIndexDe
 	return {
 		query: { context, query, params },
 		alsoParams: deps.measurer.readAlsoParams(context),
-		maxKeyColumns: boundedInt(context.values, "max-columns", DEFAULT_MAX_COLUMNS, MAX_COLUMNS),
-		top: boundedInt(context.values, "top", DEFAULT_TOP, MAX_TOP),
+		maxKeyColumns: boundedIntOption(context.values, "max-columns", MAX_COLUMNS, DEFAULT_MAX_COLUMNS),
+		top: boundedIntOption(context.values, "top", MAX_TOP, DEFAULT_TOP),
 		render: renderTarget(context.cwd, repo, source?.orm ?? "drizzle", schema),
 	};
 }
@@ -157,15 +158,6 @@ async function snippetQuery(
 		query: assertMeasurableQuery(statement.sql, input.orm, flagOption(context.values, "write")),
 		params: statement.params,
 	};
-}
-
-function boundedInt(values: OptionValues, key: string, fallback: number, max: number): number {
-	const value = Number(stringOption(values, key) ?? fallback);
-
-	if (!Number.isInteger(value) || value < 1 || value > max)
-		throw new UsageError(`--${key} expects an integer between 1 and ${max}.`);
-
-	return value;
 }
 
 function adviceText(input: AdviceInput, result: AdviceResult, ui: Ui): string {

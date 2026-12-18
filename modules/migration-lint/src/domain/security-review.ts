@@ -1,6 +1,6 @@
 import { EXTERNAL_ACCESS_EXTENSIONS, type SecurityRuleId } from "@packages/contract/rule-ids";
-import { type Token, tokenize } from "@packages/kit/sql-text";
-import { indexAtDepthZero, isWord, keywordAt, readName, skipWords, textOf, word } from "./sql-cursor.ts";
+import { isWord, type Token, tokenize } from "@packages/kit/sql-text";
+import { indexAtDepthZero, keywordAt, readName, skipWords, textOf, word } from "./sql-cursor.ts";
 import type { Statement } from "./statement.ts";
 
 export interface SecurityFlag {

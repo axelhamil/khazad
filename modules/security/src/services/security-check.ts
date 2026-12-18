@@ -10,14 +10,12 @@ import { compareText } from "@packages/kit/values";
 import type { Session } from "@packages/pg/connection";
 import type { CatalogSecurity, CatalogSecurityInput } from "../application/ports/catalog-security.port.ts";
 import type { MigrationSecurity } from "../application/ports/migration-security.port.ts";
-import type { RepoPackages } from "../application/ports/repo-packages.port.ts";
 import { type SecurityReport, type SecurityScanInput, scanSecurity } from "./security-scan.ts";
 
 type Finding = SecurityReport["findings"][number];
 type NotChecked = SecurityReport["notChecked"][number];
 
 export interface SecurityCheckDeps {
-	packages: RepoPackages;
 	migrations: MigrationSecurity;
 	catalog: CatalogSecurity;
 }
@@ -49,7 +47,7 @@ const OFFLINE: Part = {
 };
 
 export async function checkSecurity(deps: SecurityCheckDeps, input: SecurityCheckInput): Promise<SecurityReport> {
-	const code = await scanSecurity(deps.packages, input);
+	const code = await scanSecurity(input);
 	const migrations = migrationsPart(deps.migrations, input);
 	const catalog = input.catalog ? await catalogPart(deps.catalog, input.catalog) : OFFLINE;
 

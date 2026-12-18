@@ -1,6 +1,5 @@
 import { type AutopilotDeps, createAutopilotCommands } from "@modules/autopilot/autopilot.module";
 import { createDrizzleCommands } from "@modules/drizzle/drizzle.module";
-import { installedPackage } from "@modules/drizzle/installed-packages";
 import { renderIndexDdl } from "@modules/drizzle/services/drizzle-ddl";
 import { captureStatements, drizzleSummary } from "@modules/drizzle/services/emitted-statements";
 import { catalogSecurity } from "@modules/health/catalog-security";
@@ -125,11 +124,7 @@ export const COMMANDS: Command<Session>[] = orderForHelp(
 		...createHealthCommands({ renderer: { render: renderIndexDdl } }),
 		...createMeasureCommands({ emittedQueries }),
 		...createDrizzleCommands({ measurer: queryMeasurer }),
-		...createSecurityCommands({
-			packages: { resolve: installedPackage },
-			migrations: migrationSecurity,
-			catalog: catalogSecurity,
-		}),
+		...createSecurityCommands({ migrations: migrationSecurity, catalog: catalogSecurity }),
 		...createPrismaCommands({ measurer: queryMeasurer }),
 		...createIndexAdvisorCommands(indexAdvisor),
 		...createAutopilotCommands(autopilot),

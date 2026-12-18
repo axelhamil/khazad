@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
+	boundedIntOption,
 	type CommandContext,
 	csvOption,
-	defaultedOption,
 	flagOption,
 	listOption,
 	type OptionSpec,
@@ -14,10 +14,13 @@ import { UsageError } from "@packages/kit/errors";
 import { findingFingerprint, statementFingerprint } from "@packages/kit/fingerprint";
 import type { Session } from "@packages/pg/connection";
 import { assertMeasurableQuery, type MeasuredQuery } from "@packages/pg/guard";
+import type { RunSetup } from "@packages/pg/repo-driver";
 import type { Measurement, PlanMode } from "../domain/measurement.ts";
 import type { Finding, SourceLocation } from "../domain/plan-analysis.ts";
-import type { MeasureInput, SetupScript } from "../infrastructure/measure.ts";
+import type { MeasureInput } from "../infrastructure/measure.ts";
 import type { CandidateChange } from "./comparison.ts";
+
+const MAX_RUNS = 50;
 
 export const READ_MEASURE_OPTIONS: OptionSpec = {
 	params: { type: "string" },
@@ -137,24 +140,15 @@ function parseJson(key: string, raw: string): unknown {
 	}
 }
 
-export function readSetups(values: OptionValues, key: string, cwd: string): SetupScript[] {
+export function readSetups(values: OptionValues, key: string, cwd: string): RunSetup[] {
 	return setupScripts(listOption(values, key), key, cwd);
 }
 
-export function setupScripts(paths: string[], key: string, cwd: string): SetupScript[] {
+export function setupScripts(paths: string[], key: string, cwd: string): RunSetup[] {
 	return paths.map((path) => ({
 		label: `--${key} ${path}`,
 		sql: readText(path, cwd),
 	}));
-}
-
-function readRuns(values: OptionValues): number {
-	const runs = Number(defaultedOption(values, "runs"));
-
-	if (!Number.isInteger(runs) || runs < 1 || runs > 50)
-		throw new UsageError("--runs expects an integer between 1 and 50.");
-
-	return runs;
 }
 
 export type MeasureSettings = Omit<MeasureInput, "query" | "params" | "mode">;
@@ -167,7 +161,7 @@ export function measureSettings({ values, cwd, progress }: MeasureContext): Meas
 		setups: readSetups(values, "setup", cwd),
 		indexes: [],
 		analyzeTables: csvOption(values, "analyze"),
-		runs: readRuns(values),
+		runs: boundedIntOption(values, "runs", MAX_RUNS),
 		write: flagOption(values, "write"),
 		checkResults: flagOption(values, "check-results"),
 		full: flagOption(values, "full"),

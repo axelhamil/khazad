@@ -42,12 +42,12 @@ export async function captureStatements(
 
 	const source = captured.mode === "run" ? "drizzle --run (first call)" : "drizzle snippet (toSQL)";
 
-	return groupQueries(captured.queries).map((group) => ({
-		sql: group.first.sql,
-		params: group.first.params,
-		count: group.count,
+	return groupQueries(captured.queries).map(({ first: { sql, params, location }, count }) => ({
+		sql,
+		params,
+		count,
 		source,
-		location: group.first.location,
+		location,
 	}));
 }
 

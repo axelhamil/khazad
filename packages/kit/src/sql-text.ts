@@ -185,7 +185,8 @@ export function splitStatements(tokens: Token[]): Token[][] {
 	return [...statements, current].filter((statement) => statement.length > 0);
 }
 
-function parenStep(item: Token): number {
+/** Parenthesis depth change of a token: 1 for `(`, -1 for `)`, else 0. */
+export function parenStep(item: Token): number {
 	if (item.kind !== "symbol") return 0;
 
 	if (item.text === "(") return 1;
@@ -197,7 +198,7 @@ function blockStep(statement: Token[], blocks: number, next: Token | undefined):
 	const item = statement[statement.length - 1];
 	const previous = statement[statement.length - 2];
 
-	if (item?.kind !== "word" || isName(previous)) return 0;
+	if (item?.kind !== "word" || namesWhatFollows(previous)) return 0;
 
 	const word = item.text.toUpperCase();
 
@@ -210,7 +211,7 @@ function blockStep(statement: Token[], blocks: number, next: Token | undefined):
 	return word === "END" ? -1 : 0;
 }
 
-function isName(previous: Token | undefined): boolean {
+function namesWhatFollows(previous: Token | undefined): boolean {
 	return previous?.text === "." || (previous?.kind === "word" && previous.text.toUpperCase() === "AS");
 }
 
@@ -264,6 +265,31 @@ export function quoteIdentifier(name: string): string {
  */
 export function unquoteIdentifier(text: string): string {
 	return text.startsWith('"') ? text.slice(1, -1).replaceAll('""', '"') : text;
+}
+
+/** `'value'` with every `'` doubled: a literal PostgreSQL reads back exactly with `standard_conforming_strings` on. */
+export function quoteLiteral(value: string): string {
+	return `'${value.replaceAll("'", "''")}'`;
+}
+
+/** True for a token that can name something: a bare word or a quoted identifier. */
+export function isName(token: Token | undefined): token is Token {
+	return token?.kind === "word" || token?.kind === "identifier";
+}
+
+/** The name a token stands for, as PostgreSQL folds it: quoted as written, unquoted in lower case. */
+export function identifierName(token: Token): string {
+	return token.kind === "identifier" ? unquoteIdentifier(token.text) : token.text.toLowerCase();
+}
+
+/** True when the token is one of the keywords, given uppercased; a quoted identifier never is. */
+export function isWord(token: Token | undefined, ...words: string[]): boolean {
+	return token?.kind === "word" && words.includes(token.text.toUpperCase());
+}
+
+/** 1-based line of an offset in a SQL text. */
+export function lineAt(sql: string, offset: number): number {
+	return sql.slice(0, offset).split("\n").length;
 }
 
 /** What a statement does to rows: `write` changes them, `lock` only locks them (`FOR UPDATE`, `FOR SHARE`), `read` neither. */

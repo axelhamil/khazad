@@ -2,6 +2,7 @@ import { type CommandContext, listOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
 import { findingFingerprint, statementFingerprint } from "@packages/kit/fingerprint";
 import { truncate } from "@packages/kit/format";
+import { planlessFinding } from "@packages/kit/planless-finding";
 import { groupQueries, type QueryGroup } from "@packages/kit/query-groups";
 import type { Session } from "@packages/pg/connection";
 import type { RunSetup } from "@packages/pg/repo-driver";
@@ -85,13 +86,12 @@ export function scalingFindings(statements: ScaledStatement[]) {
 		const node = truncate(statement.sql, 60);
 
 		return {
-			rule: "n_plus_one_scaling" as const,
-			node,
-			path: "",
-			costMs: 0,
-			buffers: 0,
-			numbers: Object.fromEntries(statement.counts.map((count, scale) => [`calls_scale_${scale + 1}`, count])),
-			hint: `the statement runs ${statement.counts.join(", ")} times as the data grows: fetch every row at once (inArray on the keys, a join, or db.query with relations)${statement.location ? ` instead of the loop at ${statement.location.file}:${statement.location.line}` : ""}`,
+			...planlessFinding(
+				"n_plus_one_scaling",
+				node,
+				`the statement runs ${statement.counts.join(", ")} times as the data grows: fetch every row at once (inArray on the keys, a join, or db.query with relations)${statement.location ? ` instead of the loop at ${statement.location.file}:${statement.location.line}` : ""}`,
+				Object.fromEntries(statement.counts.map((count, scale) => [`calls_scale_${scale + 1}`, count])),
+			),
 			location: statement.location,
 			statement: statement.fingerprint,
 			fingerprint: findingFingerprint("n_plus_one_scaling", statement.fingerprint, node),

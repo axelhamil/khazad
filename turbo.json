@@ -16,7 +16,13 @@
 			"cache": false,
 			"outputs": []
 		},
+		"transit": {
+			"dependsOn": ["^transit"],
+			"inputs": ["src/**", "*.ts", "*.json"],
+			"outputs": []
+		},
 		"type-check": {
+			"dependsOn": ["transit"],
 			"inputs": ["src/**", "package.json", "tsconfig*.json"],
 			"outputs": []
 		}

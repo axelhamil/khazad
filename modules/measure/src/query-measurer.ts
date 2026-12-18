@@ -1,6 +1,7 @@
 import type { CommandContext, OptionSpec } from "@packages/kit/command";
 import type { CapturedQuery } from "@packages/kit/query-groups";
 import type { Session } from "@packages/pg/connection";
+import type { RunSetup } from "@packages/pg/repo-driver";
 import type { Ui } from "@packages/tui/ui";
 import {
 	type CapturedMeasurement,
@@ -9,7 +10,7 @@ import {
 	measureCaptured,
 	type StatementGroup,
 } from "./captured-measurer.ts";
-import { SETUP_SEED, type SetupScript } from "./infrastructure/measure.ts";
+import { SETUP_SEED } from "./infrastructure/measure.ts";
 import { MEASURE_OPTIONS, readSetups, setupScripts } from "./services/query-input.ts";
 
 /**
@@ -21,8 +22,8 @@ import { MEASURE_OPTIONS, readSetups, setupScripts } from "./services/query-inpu
 export interface QueryMeasurer {
 	readonly options: OptionSpec;
 	readonly setupSeed: number;
-	setups(context: CommandContext<Session>): SetupScript[];
-	scripts(paths: string[], key: string, context: CommandContext<Session>): SetupScript[];
+	setups(context: CommandContext<Session>): RunSetup[];
+	scripts(paths: string[], key: string, context: CommandContext<Session>): RunSetup[];
 	measureCaptured(
 		context: CommandContext<Session>,
 		input: { orm: string; queries: CapturedQuery[]; listed: boolean },

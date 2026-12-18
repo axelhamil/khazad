@@ -1,4 +1,4 @@
-import { quoteIdentifier } from "@packages/kit/sql-text";
+import { quoteIdentifier, quoteLiteral } from "@packages/kit/sql-text";
 import type { ColumnPlan, PoolKey } from "./column-plan.ts";
 import { valueSql } from "./column-type.ts";
 
@@ -7,10 +7,6 @@ export interface TableInsert {
 	name: string;
 	rows: number;
 	columns: ColumnPlan[];
-}
-
-function quoteLiteral(value: string): string {
-	return `'${value.replaceAll("'", "''")}'`;
 }
 
 export function insertSql(table: TableInsert): string {

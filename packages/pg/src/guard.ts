@@ -1,5 +1,6 @@
 import { UnsafeTargetError, UsageError } from "@packages/kit/errors";
 import {
+	lineAt,
 	maxParamIndex,
 	type StatementEffect,
 	splitStatements,
@@ -286,8 +287,4 @@ function assertMeasuredKind(statement: Token[], origin: string): void {
 		throw new UsageError(
 			`${origin}: the measured query must be SELECT, WITH, VALUES, TABLE, INSERT, UPDATE, DELETE or MERGE (got ${first}). Put DDL in --setup.`,
 		);
-}
-
-function lineAt(text: string, offset: number): number {
-	return text.slice(0, offset).split("\n").length;
 }
