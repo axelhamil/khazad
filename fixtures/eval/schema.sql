@@ -36,3 +36,30 @@ CREATE TABLE events (
 	kind text NOT NULL,
 	created_at timestamptz NOT NULL
 );
+
+-- unused-index: nothing reads events by kind, so events_kind_idx is never scanned. The audit defects
+-- run before any query defect, while every counter is still zero (users_email_idx is scanned once by the seed).
+CREATE INDEX events_kind_idx ON events (kind);
+
+-- duplicate-index: accounts_handle_idx repeats the index of the unique constraint accounts_handle_key,
+-- which must stay unreported (control audit-controls), though it is never scanned.
+CREATE TABLE accounts (
+	id int PRIMARY KEY,
+	handle text NOT NULL,
+	CONSTRAINT accounts_handle_key UNIQUE (handle)
+);
+CREATE INDEX accounts_handle_idx ON accounts (handle);
+
+-- invalid-index: what a failed CREATE INDEX CONCURRENTLY leaves behind, set by hand since it cannot fail here.
+CREATE TABLE tokens (
+	id int PRIMARY KEY,
+	value text NOT NULL
+);
+CREATE INDEX tokens_value_idx ON tokens (value);
+UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'tokens_value_idx'::regclass;
+
+-- bloat: autovacuum is off, so the rows the seed deletes stay dead.
+CREATE TABLE sessions (
+	id int PRIMARY KEY,
+	token text NOT NULL
+) WITH (autovacuum_enabled = false);

@@ -19,8 +19,9 @@ const EVAL_DRIZZLE_SCHEMA = ["--repo", EVAL_DRIZZLE_APP, "--schema", join(EVAL_D
  * that the runner adds (paths are absolute, the working directory does not matter), and what the run
  * must show: rule ids present or absent, a non-empty audit section, a compare or verify verdict, the verify
  * checks that must fail (`failedChecks`), an advisor winner whose key columns are exactly `winnerColumns` and
- * whose verdict is `keep`, or no advisor winner (`noWinner`), or a finding of `location.rule` at
- * `location.file` (absolute) and `location.line`.
+ * whose verdict is `keep`, or no advisor winner (`noWinner`),  or a finding of `location.rule` at
+ * `location.file` (absolute) and `location.line`, findings on each of `nodes` (an index, constraint or table name)
+ * and none on `absentNodes`, an audit finding on `fix.node` whose Drizzle fix is `fix.line`.
  */
 export interface Defect {
 	id: string;
@@ -35,6 +36,9 @@ export interface Defect {
 		winnerColumns?: string[];
 		noWinner?: boolean;
 		location?: { rule: RuleId; file: string; line: number };
+		nodes?: string[];
+		absentNodes?: string[];
+		fix?: { node: string; line: string };
 	};
 }
 
@@ -71,8 +75,37 @@ export const DEFECTS: readonly Defect[] = [
 	{
 		id: "fk-no-index",
 		command: "audit",
+		args: EVAL_DRIZZLE_SCHEMA,
+		expect: {
+			rules: ["fk_without_index"],
+			auditSection: "unindexedForeignKeys",
+			nodes: ["orders_user_id_fkey"],
+			fix: { node: "orders_user_id_fkey", line: 'index("orders_user_id_idx").on(table.userId)' },
+		},
+	},
+	{
+		id: "unused-index",
+		command: "audit",
 		args: [],
-		expect: { auditSection: "unindexedForeignKeys" },
+		expect: { rules: ["unused_index"], auditSection: "unused", nodes: ["events_kind_idx"] },
+	},
+	{
+		id: "duplicate-index",
+		command: "audit",
+		args: [],
+		expect: { rules: ["duplicate_index"], auditSection: "duplicates", nodes: ["accounts_handle_idx"] },
+	},
+	{
+		id: "invalid-index",
+		command: "audit",
+		args: [],
+		expect: { rules: ["invalid_index"], auditSection: "invalid", nodes: ["tokens_value_idx"] },
+	},
+	{
+		id: "bloat",
+		command: "audit",
+		args: [],
+		expect: { rules: ["bloat"], auditSection: "deadOrUnanalyzed", nodes: ["public.sessions"] },
 	},
 	{
 		id: "non-sargable",
@@ -106,7 +139,15 @@ export const DEFECTS: readonly Defect[] = [
 		id: "redundant-index",
 		command: "audit",
 		args: [],
-		expect: { auditSection: "redundant" },
+		expect: { rules: ["redundant_index"], auditSection: "redundant", nodes: ["invoices_user_id_idx"] },
+	},
+	{
+		id: "audit-controls",
+		command: "audit",
+		args: [],
+		expect: {
+			absentNodes: ["users_email_idx", "users_pkey", "orders_pkey", "accounts_handle_key", "accounts_pkey"],
+		},
 	},
 	{
 		id: "good-index",

@@ -72,7 +72,7 @@ export function orderForHelp<TSession>(commands: Command<TSession>[], order: rea
 /** Every command with its ports bound, in the order `khazad --help` lists them. */
 export const COMMANDS: Command<Session>[] = orderForHelp(
 	[
-		...createHealthCommands(),
+		...createHealthCommands({ renderer: { render: renderIndexDdl } }),
 		...createMeasureCommands({ emittedQueries }),
 		...createDrizzleCommands({ measurer: queryMeasurer }),
 		...createIndexAdvisorCommands(indexAdvisor),

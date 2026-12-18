@@ -43,7 +43,7 @@ export async function runDefect(defect: Defect, url: string): Promise<DefectResu
 }
 
 /**
- * Judges one run on rule ids, finding locations, audit sections and verdicts only, never timings or
+ * Judges one run on rule ids, finding locations and nodes, audit fixes, audit sections and verdicts only, never timings or
  * buffer counts: it passes when khazad exited `0` with a valid success envelope that meets every
  * expectation. A location is resolved from the repo root, the working directory of `runDefect`.
  */
@@ -52,6 +52,7 @@ export function judge(defect: Defect, exitCode: number, stdout: string): DefectR
 	const result = envelope?.ok === true ? envelope.result : undefined;
 	const findings = findingsIn(result);
 	const found = [...new Set(findings.map((finding) => finding.rule))].sort();
+	const nodes = [...new Set(findings.map((finding) => finding.node))].sort();
 	const verdict = verdictIn(result);
 	const failedChecks = failedChecksIn(result);
 	const winner = winnerIn(result);
@@ -62,11 +63,14 @@ export function judge(defect: Defect, exitCode: number, stdout: string): DefectR
 		...(result === undefined ? [] : checkReasons(defect, failedChecks)),
 		...(result === undefined ? [] : advisorReasons(defect, result, winner)),
 		...(result === undefined ? [] : locationReasons(defect, findings)),
+		...(result === undefined ? [] : nodeReasons(defect, nodes)),
+		...(result === undefined ? [] : fixReasons(defect, result)),
 	];
 
 	return {
 		id: defect.id,
 		found,
+		nodes,
 		fingerprints: fingerprintsIn(findings),
 		failedChecks,
 		verdict,
@@ -168,6 +172,28 @@ function locationReasons(defect: Defect, findings: Finding[]): string[] {
 	);
 
 	return located ? [] : [`no ${expected.rule} finding at ${relative(ROOT, expected.file)}:${expected.line}`];
+}
+
+function nodeReasons(defect: Defect, nodes: string[]): string[] {
+	const { nodes: expected = [], absentNodes = [] } = defect.expect;
+
+	return [
+		...expected.filter((node) => !nodes.includes(node)).map((node) => `no finding on ${node}`),
+		...absentNodes.filter((node) => nodes.includes(node)).map((node) => `unexpected finding on ${node}`),
+	];
+}
+
+function fixReasons(defect: Defect, result: unknown): string[] {
+	const expected = defect.expect.fix;
+
+	if (!expected) return [];
+
+	const audit = outputSchemas.audit.safeParse(result);
+	const found = audit.success ? audit.data.findings?.find((finding) => finding.node === expected.node) : undefined;
+
+	return found?.fix === expected.line
+		? []
+		: [`${expected.node} fix is ${found?.fix ?? "missing"}, not ${expected.line}`];
 }
 
 function fingerprintsIn(findings: Finding[]): string[] {

@@ -173,6 +173,12 @@ export const FindingSchema = z
 	})
 	.meta({ id: "Finding" });
 
+/**
+ * One schema health finding of `audit`: a `Finding` whose `node` is the index, constraint or table it
+ * names, `numbers` its evidence (size, counters age), and `fix` the Drizzle schema change, never SQL for an index.
+ */
+export const AuditFindingSchema = FindingSchema.extend({ fix: z.string().optional() }).meta({ id: "AuditFinding" });
+
 /** Keep or reject decision of `compare`, with the rule that decided and the relative buffer and time changes. */
 export const VerdictSchema = z
 	.object({
@@ -280,6 +286,7 @@ const AuditOutputSchema = z.strictObject({
 	lowCacheHit: z.array(CacheHitRowSchema),
 	sequences: z.array(SequenceRowSchema),
 	lowHot: z.array(HotTableRowSchema),
+	findings: z.array(AuditFindingSchema).optional(),
 });
 
 const StatementsOutputSchema = z.strictObject({

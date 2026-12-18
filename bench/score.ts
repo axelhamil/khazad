@@ -14,6 +14,7 @@ export interface AdvisorWinner {
 export interface DefectResult {
 	id: string;
 	found: RuleId[];
+	nodes?: string[];
 	fingerprints?: string[];
 	verdict?: string;
 	failedChecks?: string[];
@@ -23,7 +24,7 @@ export interface DefectResult {
 	reasons: string[];
 }
 
-/** The eval score: planted defects detected out of the planted ones, rules a control forbids, wrong keeps. */
+/** The eval score: planted defects detected out of the planted ones, rules and finding nodes a control forbids, wrong keeps. */
 export interface Score {
 	detected: number;
 	total: number;
@@ -33,7 +34,8 @@ export interface Score {
 
 /**
  * Scores a run of the manifest: a planted defect (one expecting rules, failed verify checks, an audit
- * section or an advisor winner) counts as detected when it passed; every rule found that its defect lists in `absentRules` is a
+ * section or an advisor winner) counts as detected when it passed; every rule found that its defect lists
+ * in `absentRules`, and every node it lists in `absentNodes`, is a
  * false alarm; a `keep` verdict where a `reject` was expected, or an advisor winner where none should win,
  * is a false keep (the reverse is a plain failure).
  */
@@ -68,8 +70,12 @@ function defectOf(result: DefectResult, defects: readonly Defect[]): Defect {
 
 function falseAlarmsOf(result: DefectResult, defect: Defect): number {
 	const absent = defect.expect.absentRules ?? [];
+	const absentNodes = defect.expect.absentNodes ?? [];
 
-	return result.found.filter((rule) => absent.includes(rule)).length;
+	return (
+		result.found.filter((rule) => absent.includes(rule)).length +
+		(result.nodes ?? []).filter((node) => absentNodes.includes(node)).length
+	);
 }
 
 function isFalseKeep(result: DefectResult, defect: Defect): boolean {

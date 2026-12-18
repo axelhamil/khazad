@@ -19,10 +19,10 @@ Epic E8 Coverage. Size M. Phase 2.
 
 ## Acceptance criteria
 
-- [ ] Each audit defect in `bench/` (the existing planted schema) now expects its rule id; plus controls (used index, index backing a unique constraint) expect none; `pnpm bench:run` 0 false alarm, 0 false keep.
-- [ ] SARIF and JSON validate, new ids have fiches (`pnpm check:rules`).
-- [ ] Test: a unique-constraint index is never reported unused or duplicate.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] Each audit defect in `bench/` (the existing planted schema) now expects its rule id; plus controls (used index, index backing a unique constraint) expect none; `pnpm bench:run` 0 false alarm, 0 false keep.
+- [x] SARIF and JSON validate, new ids have fiches (`pnpm check:rules`).
+- [x] Test: a unique-constraint index is never reported unused or duplicate.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 
