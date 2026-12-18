@@ -19,10 +19,10 @@ BugHunter has a docs site (gap 10). khazad's value is partly knowledge (rules, t
 
 ## Acceptance criteria
 
-- [ ] `pnpm docs:build` succeeds in CI and outputs one page per rule id (count asserted against `RULE_IDS`).
-- [ ] Link checker fails on a seeded broken link (tested).
-- [ ] Pages workflow deploys on a test branch dry run (artifact upload step green).
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] `pnpm docs:build` succeeds in CI and outputs one page per rule id (count asserted against `RULE_IDS`).
+- [x] Link checker fails on a seeded broken link (tested).
+- [x] Pages workflow deploys on a test branch dry run (artifact upload step green).
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

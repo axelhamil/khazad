@@ -29,8 +29,13 @@ The `pre-push` hook runs lint, types and `check:rules`; the `checks` job of CI (
 | `pnpm check:docs-count` | counts quoted in docs match the code |
 | `pnpm check:leaks` | no personal path, private name, secret or `.env` in tracked files |
 | `pnpm check:rules` | one fiche per rule id in `docs/rules/`, same headings, no stray fiche |
+| `pnpm docs:build` | docs site builds, one page per rule id, no broken internal link or anchor |
 
 The `eval` job of CI adds `pnpm bench:run` (planted defects, see `bench/AGENTS.md`). A failing check is fixed at its cause, never silenced.
+
+### Docs site
+
+`pnpm docs:build` renders `README.md`, the root docs, `docs/` and the rule fiches into `infra/site/dist` (open it with any static server). A finding's fiche lives at `rules/<rule_id>.html`. Write links between docs as relative markdown links (`docs/rules/n_plus_one.md`): the build rewrites them and fails on one that goes nowhere.
 
 ### Counts in docs
 

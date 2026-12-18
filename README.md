@@ -207,6 +207,7 @@ khazad guards against accidents in good-faith SQL and ORM code, not against adve
 | Read | When you want to |
 |---|---|
 | `khazad --help` | every command, option, finding threshold, verdict rule and exit code: the contract |
+| [docs site](https://axelhamil.github.io/khazad/) | the same docs, with each rule fiche at `rules/<rule_id>.html` |
 | [SECURITY.md](SECURITY.md) | the threat model: what is guaranteed, what is not, how to report a vulnerability |
 | [known limitations](docs/known-limitations.md) | the gaps khazad knows about, each with its reason |
 | [roadmap](docs/roadmap/ROADMAP.md) | what comes next: project config and baseline, rule catalog, `verify`, GitHub Action, npm, MCP, Prisma |

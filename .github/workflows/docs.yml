@@ -1,0 +1,64 @@
+name: Docs
+
+# Builds the docs site on every change to its sources and uploads the Pages artifact (the dry run);
+# deploys only when a release is published or by hand from main.
+on:
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - "README.md"
+      - "SECURITY.md"
+      - "CONTRIBUTING.md"
+      - "RELEASING.md"
+      - "docs/**"
+      - "infra/site/**"
+      - ".github/workflows/docs.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm docs:build
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: infra/site/dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

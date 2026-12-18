@@ -1,6 +1,6 @@
 # infra
 
-Workspace `@infra/checks`: repo check scripts (`checks/`) and the `pg18` compose image (`docker/postgres-hypopg/`).
+Workspace `@infra/checks`: repo check scripts (`checks/`), the docs site generator (`site/`) and the `pg18` compose image (`docker/postgres-hypopg/`).
 
 - `checks/boundaries.test.ts` runs the real `depcruise` and `.dependency-cruiser.cjs` on `checks/__fixtures__/boundaries/`, copied to a temp dir where `node_modules/@modules/alpha` is symlinked, so `exports` resolution is the real one. Every rule gets a fixture case there.
 - `checks/__fixtures__/` is data: excluded from the infra tsconfig, knip and jscpd.
@@ -8,3 +8,4 @@ Workspace `@infra/checks`: repo check scripts (`checks/`) and the `pg18` compose
 - `check-leaks.ts` scans `git ls-files`: private names live only as salted hashes in `checks/leaks.sha256` (`--hash <term>`), and its test assembles seeded leaks at runtime so the test file passes the check itself.
 - `check-rules.ts` reads `docs/rules/` and runs `ficheProblems` from `@packages/contract/rule-fiches`; its test builds temp directories (fake id, stray fiche), never edits the real catalog.
 - `check-docs-count.ts` imports `COMMANDS` from `apps/cli` and `RULE_IDS`, `HARNESSES` from their packages: the counts come from the code, never a copy.
+- `site/` builds the docs site (`pnpm docs:build`, output `site/dist`, gitignored) with `Bun.markdown`, no dependency. `buildSite(root, cliHelp, ruleIds)` is pure and deterministic; `build.ts` only feeds it `khazad --help` and `RULE_IDS` and writes files. Pages come from `README.md`, root docs, `docs/` and one per rule id; a repo link to an unpublished file points at GitHub, a link to nothing, a missing anchor or a rule id without a page fails the build. Links are relative so the site works under `/khazad/`. `.github/workflows/docs.yml` uploads the Pages artifact on pull requests and deploys on release.

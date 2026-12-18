@@ -18,6 +18,7 @@
 		"check:docs-count": "bun infra/checks/check-docs-count.ts",
 		"check:leaks": "bun infra/checks/check-leaks.ts",
 		"check:rules": "bun infra/checks/check-rules.ts",
+		"docs:build": "bun infra/site/build.ts",
 		"bench:run": "bun bench/run.ts",
 		"prepare": "husky"
 	},
