@@ -7,10 +7,7 @@
 
 <h3 align="center">Speak, friend, and EXPLAIN.</h3>
 
-<p align="center">Measure, audit and secure PostgreSQL from your SQL and your ORM code, on a local database, with numbers instead of guesses. Real <code>EXPLAIN ANALYZE</code> plans, Drizzle and Prisma read down to the line, security checks on code, migrations and catalog, every change rolled back. Built for AI agents, fine by hand.</p>
-
-> [!WARNING]
-> **Work in progress.** khazad is in `0.x`. Commands, options and the JSON contract may still change.
+<p align="center"><b>Your AI agent's SQL, measured before it ships.</b><br>khazad runs your queries, indexes and Drizzle or Prisma code for real on a local PostgreSQL, keeps a fix only when the plan reads fewer buffers for the same rows, then rolls everything back.</p>
 
 <div align="center">
 
@@ -20,7 +17,7 @@
     <td>
       <a href="https://github.com/axelhamil/khazad/actions/workflows/ci.yml"><img alt="ci" src="https://img.shields.io/github/actions/workflow/status/axelhamil/khazad/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=ci"></a>
       <a href="bench/AGENTS.md"><img alt="planted defects" src="https://img.shields.io/badge/planted%20defects-0%20false%20alarm-3F4D66?style=flat-square&logo=postgresql&logoColor=white"></a>
-      <a href="docs/eval/real-app.md"><img alt="real app eval" src="https://img.shields.io/badge/real%20app-16%2F18%20detected%2C%206%20false%20alarms-3F4D66?style=flat-square&logo=postgresql&logoColor=white"></a>
+      <a href="docs/eval/real-app.md"><img alt="real app eval" src="https://img.shields.io/badge/real%20app-16%2F18%20detected%2C%201%20false%20alarm-3F4D66?style=flat-square&logo=postgresql&logoColor=white"></a>
     </td>
   </tr>
   <tr>
@@ -36,36 +33,62 @@
   <tr>
     <td>Project</td>
     <td>
-      <a href="https://github.com/axelhamil/khazad/releases"><img alt="latest release" src="https://img.shields.io/github/v/release/axelhamil/khazad?include_prereleases&sort=semver&style=flat-square&color=6B7A90&label=release"></a>
+      <a href="https://www.npmjs.com/package/khazad"><img alt="npm" src="https://img.shields.io/npm/v/khazad?style=flat-square&color=6B7A90&logo=npm&logoColor=white"></a>
+      <a href="https://axelhamil.github.io/khazad/"><img alt="docs" src="https://img.shields.io/badge/docs-axelhamil.github.io%2Fkhazad-6B7A90?style=flat-square"></a>
       <a href="LICENSE"><img alt="license" src="https://img.shields.io/github/license/axelhamil/khazad?style=flat-square&color=6B7A90"></a>
       <a href="https://www.conventionalcommits.org"><img alt="Conventional Commits" src="https://img.shields.io/badge/Conventional%20Commits-1.0.0-6B7A90?style=flat-square&logo=conventionalcommits&logoColor=white"></a>
       <a href="https://github.com/googleapis/release-please"><img alt="release-please" src="https://img.shields.io/badge/release--please-6B7A90?style=flat-square"></a>
-      <a href="https://github.com/axelhamil/khazad/commits/dev"><img alt="commit activity" src="https://img.shields.io/github/commit-activity/w/axelhamil/khazad/dev?style=flat-square&color=6B7A90"></a>
     </td>
   </tr>
 </table>
 
 </div>
 
-khazad is a CLI for developers and their AI agents who want proof before they touch a PostgreSQL schema or query: it runs everything for real on a local database and rolls it all back.
+- **Finds what review misses.** On a real open source SaaS app, 16 of the 18 defects labeled by hand, with 1 false alarm ([eval](docs/eval/real-app.md)).
+- **Proves the fix, not the guess.** Each index is built and measured for real: the app's activity feed went from 9,864 buffers to 14, and an index an agent guessed was rejected.
+- **Reads your ORM.** The SQL Drizzle or Prisma really sends, the N+1 that grows with the data, each at its `file:line`, the fix in your schema's syntax.
+- **Leaves no trace.** Local databases only, every unit of work in `BEGIN ... ROLLBACK`: khazad never commits.
 
-## What it does
+```sh
+npx khazad probe    # Bun 1.4.4 or later, DATABASE_URL on a local PostgreSQL 13 to 19
+```
 
-- **Measure a query or a fix.** Cold and warm runs, buffers, plan, keep or reject: `explain`, `compare`, `verify`, `investigate`.
-- **Read your ORM code.** The SQL Drizzle or Prisma really sends, N+1 that grows with the data, each at its `file:line`: `drizzle`, `prisma`.
-- **Find and prove indexes.** Candidates from the plan, screened by HypoPG, built and measured for real: `advise-index`.
-- **Audit database health.** Unused, duplicate, redundant and invalid indexes, unindexed foreign keys, bloat: `audit`, `statements`.
-- **Check security.** Injection routes and footguns in Drizzle code, migrations, the catalog, tenant and RLS gaps, drizzle-orm CVEs: `security`.
-- **Lint migrations.** The lock each change takes, table rewrites, the safer SQL, no database: `migrations lint`.
-- **Gate CI.** A GitHub Action, SARIF for code scanning, a PR comment, a baseline so only new findings fail: `diff`, `baseline`, `report`, `--fail-on`.
-- **Work with AI agents.** An optimizer agent, an adversarial verifier, slash commands, a resumable pipeline and an MCP server: `install`, `autopilot`.
+<!-- Demo slot: the first video of this file is also the demo of the docs site home. -->
 
 https://github.com/user-attachments/assets/a640febe-9622-4063-8aa1-b76e5f1722dd
 
 <sub>A 60 second tour in three real runs: a Drizzle N+1, the security findings of reviewed code, advise-index keeping the measured winner. Video not playing? The <a href="docs/assets/demo.png">final frame</a> or the <a href="https://axelhamil.github.io/khazad/demos.html#tour">demos page</a>.</sub>
 
 > [!TIP]
-> Already using Claude Code, Codex or OpenCode? Run `khazad install --harness claude` (or `codex`, `opencode`), then ask the `sql-optimizer` agent about a slow query or type `/khazad-slow`. On Claude Code the plugin works too: `claude plugin marketplace add axelhamil/khazad`, then `claude plugin install khazad@khazad`.
+> Using Claude Code, Codex or OpenCode? `khazad install --harness claude` (or `codex`, `opencode`) adds the `sql-optimizer` and `sql-verifier` agents and the `/khazad-*` commands. Then ask about a slow query, or type `/khazad-slow`.
+
+> [!WARNING]
+> **Work in progress.** khazad is in `0.x`: commands, options and the JSON contract may still change.
+
+## Why khazad
+
+Indexes and ORM queries are mostly guessed. An agent sees `WHERE lower(email) = $1`, proposes an index on `users (name)` and says the query is faster. A repository method reads well and sends one query per user. A migration passes review and blocks writes on deploy. The plan would have said so; nobody ran it.
+
+khazad runs it. It builds the change in a transaction it rolls back, runs the query cold and warm, and decides on buffers, which do not drift between runs the way time does:
+
+```text
+$ khazad verify --file fixtures/eval/defects/non-sargable.sql \
+    --params '["user123456@example.com"]' --index "CREATE INDEX ON users (name)"
+REJECT: no scenario drops shared hit + read by the compare keep rule
+
+$ khazad verify ... --index "CREATE INDEX ON users (lower(email))"
+KEEP: wins on given, no check failed on any scenario
+```
+
+The guessed index is rejected; the expression index takes the query from 10,080 buffers to 4.
+
+### Philosophy
+
+- **Measured, never guessed.** Buffers decide; time only counts when the gap is large. Same input, same verdict.
+- **Real plans, real data shape.** Custom and generic plans, cold apart from warm, hot and cold parameters from `pg_stats`.
+- **Leaves no trace.** Everything it builds is rolled back.
+- **Speaks your ORM.** It reads the SQL your code really sends and answers in your schema's syntax.
+- **The agent proposes, khazad disposes.** An LLM may suggest anything; only a measured `keep` ships, and the stored verdict is the verifier's.
 
 ## Quick start
 
@@ -80,9 +103,12 @@ npx khazad probe        # or bunx khazad, or bun add --global khazad
 npx khazad explain -e "SELECT * FROM pg_class WHERE relname = \$1" --params '["pg_type"]'
 ```
 
-`--url` or a `DATABASE_URL` in `.env` works too. `CREATE EXTENSION hypopg` adds the fast hypothetical index pass; the repo's `docker compose up -d pg18` ships PostgreSQL 18 with HypoPG on port 55418.
+`--url` or a `DATABASE_URL` in `.env` works too. `CREATE EXTENSION hypopg` adds the fast hypothetical index pass; `docker compose up -d pg18` in this repo starts PostgreSQL 18 with HypoPG on port 55418.
 
-The install script adds the package and the agent files in one go (22 lines, read it first, the sha256 pins it):
+<details>
+<summary>The install script: package and agent files in one go</summary>
+
+22 lines, read it first; the sha256 pins it:
 
 ```sh
 curl -fsSL -o install.sh \
@@ -91,17 +117,15 @@ echo "b13baf9e19b7b89281061565ed44a3b7cec0ba1cdc87d6688fcff9bb4ea1cf53  install.
   | sha256sum -c - && sh install.sh --harness claude
 ```
 
-Each section below starts from a real problem planted in `fixtures/eval` (the same defects the bench checks, each next to its control), runs khazad on it from a clone of this repo and ends on the measured fix. The measurements ran on a throwaway local database with `fixtures/eval/schema.sql` and `seed.sql` applied, as the bench does; numbers will vary on yours, verdicts should not.
+</details>
+
+Each section below starts from a real defect planted in `fixtures/eval` (the ones the bench checks, each next to its control), runs khazad on it from a clone of this repo and ends on the measured fix. Numbers come from a throwaway database with `fixtures/eval/schema.sql` and `seed.sql` applied; yours will vary, the verdicts should not.
 
 ## Measure
 
-**The problem.** Page 7,501 of a list looks like any other page, but `OFFSET` reads every row before it:
+**Problem.** Page 7,501 of a list looks like any other page, but `OFFSET 150000` reads every row before it.
 
-```sql
-SELECT id, user_id, status, created_at FROM orders ORDER BY id LIMIT 20 OFFSET 150000;
-```
-
-**With khazad.** `explain` measures it and names the cause; `compare` measures the rewrite against it and checks the rows are the same:
+**khazad.** `explain` measures it and names the cause:
 
 ```text
 $ khazad explain --file fixtures/eval/defects/deep-offset.sql
@@ -109,7 +133,7 @@ $ khazad explain --file fixtures/eval/defects/deep-offset.sql
   OFFSET reads 150000 rows to throw them away before returning 20: keyset pagination ...
 ```
 
-**The fix.** Keyset pagination, `WHERE id > 150000 ORDER BY id LIMIT 20`, proved by `compare --after-file keyset.sql --check-results`: same 20 rows, buffers 1,663 to 5.
+**Fix.** Keyset pagination, `WHERE id > 150000 ORDER BY id LIMIT 20`, proved by `compare --after-file keyset.sql --check-results`: same 20 rows, buffers 1,663 to 5.
 
 ```text
 KEEP: buffers -99.7 %, time -99.8 %
@@ -119,7 +143,7 @@ KEEP: buffers -99.7 %, time -99.8 %
 
 ## ORM code
 
-**The problem.** This repository method reads well, and runs one query per user:
+**Problem.** This repository method reads well, and runs one query per user:
 
 ```ts
 for (const userId of userIds) {
@@ -127,7 +151,7 @@ for (const userId of userIds) {
 }
 ```
 
-**With khazad.** `drizzle --run` executes your code on a rolled-back connection; `--scale-setup` runs it at two data sizes and flags the statement whose count grows, at the line that loops:
+**khazad.** `drizzle --run` executes your code on a rolled back connection; `--scale-setup` runs it at two data sizes and flags the statement whose count grows, at the line that loops:
 
 ```text
 $ cd fixtures/eval
@@ -138,7 +162,7 @@ $ khazad drizzle defects/n-plus-one-scaling.ts --repo drizzle-app --run \
 N+1 scales with the data
 ```
 
-**The fix.** One `inArray` query, rerun the same way: 100 queries become 1, and khazad prints `no statement scales with the data`.
+**Fix.** One `inArray` query, rerun the same way: 100 queries become 1, and khazad prints `no statement scales with the data`.
 
 ```ts
 await db.select().from(orders).where(inArray(orders.userId, userIds));
@@ -148,16 +172,16 @@ Prisma 6.16 or later works the same with `khazad prisma`; `--sql-only` prints th
 
 ## Indexes
 
-**The problem.** An agent guesses `CREATE INDEX ON orders (status)` for `WHERE customer_id = $1 AND status = 'refunded'`. It looks right.
+**Problem.** An agent guesses `CREATE INDEX ON orders (status)` for `WHERE customer_id = $1 AND status = 'refunded'`. It looks right.
 
-**With khazad.** `compare --index` builds it for real and measures it: buffers barely move, and the plan shows why.
+**khazad.** `compare --index` builds it for real and measures it: buffers barely move, and the plan shows why.
 
 ```text
 KEEP (TIME ONLY): buffers -4.1 %, time -68.5 %
 - index_filter_removes_most_rows: Bitmap Heap Scan on orders [0] removed=1797 returned=30
 ```
 
-**The fix.** `advise-index` takes the candidates from the plan, screens them with HypoPG, builds each one and keeps the measured winner (with `--drizzle` or `--prisma`, the line for your schema too):
+**Fix.** `advise-index` takes the candidates from the plan, screens them with HypoPG, builds each one and keeps the measured winner (with `--drizzle` or `--prisma`, the line for your schema too):
 
 ```text
 $ khazad advise-index --setup fixtures/seed-orders.sql \
@@ -168,20 +192,23 @@ CREATE INDEX "khazad_adv_orders_customer_id_status"
 KEEP: buffers -94.8 %, time -98.2 %
 ```
 
-A skewed column wins on its rare values only: `--also-params` measures each candidate there too, and keeps it when no other params grow by more than 10 %. A table never vacuumed hides an index only scan's gain: the verdict then names the `VACUUM (ANALYZE)` to run first.
+On a skewed column, `--also-params` measures each candidate on the rare values too, and keeps it only when no other params grow by more than 10 %:
 
 ```text
 $ khazad advise-index --setup fixtures/seed-users.sql \
-    -e 'SELECT id, email FROM users WHERE city = $1' --params '["paris"]' --also-params '["lyon"]'
+    -e 'SELECT id, email FROM users WHERE city = $1' \
+    --params '["paris"]' --also-params '["lyon"]'
 CREATE INDEX "khazad_adv_users_city" ON "public"."users" ("city")
 KEEP: on ["lyon"], no other params grow beyond 10 %: buffers -75.9 %, time -98.3 %
 ```
 
+A table never vacuumed hides the gain of an index only scan: the verdict then names the `VACUUM (ANALYZE)` to run first.
+
 ## Health audit
 
-**The problem.** A foreign key with no index on its column: every join and every delete on the parent scans the whole child table. Nothing fails, it is just slow.
+**Problem.** A foreign key with no index on its column: every join and every delete on the parent scans the whole child table. Nothing fails, it is just slow.
 
-**With khazad.** `audit` reads the catalog (here the eval schema, `fixtures/eval/schema.sql`) and lists it with unused, duplicate, redundant and invalid indexes and bloat. It proposes, never applies.
+**khazad.** `audit` reads the catalog and lists it with unused, duplicate, redundant and invalid indexes and bloat. It proposes, never applies.
 
 ```text
 $ khazad audit
@@ -190,7 +217,7 @@ constraint           table          columns  references
 orders_user_id_fkey  public.orders  user_id  users
 ```
 
-**The fix.** The DDL khazad proposes, measured with `compare` on `SELECT id, total FROM orders WHERE user_id = $1`:
+**Fix.** The DDL khazad proposes, measured with `compare` on `SELECT id, total FROM orders WHERE user_id = $1`:
 
 ```text
 CREATE INDEX ON public.orders (user_id);
@@ -201,7 +228,7 @@ With `--repo`, each finding also gets its Drizzle fix. `statements` lists the co
 
 ## Security
 
-**The problem.** A search endpoint with optional filters. When no filter is set, `and()` returns `undefined`, the `where` vanishes and the query returns every row, every tenant's included:
+**Problem.** A search endpoint with optional filters. When no filter is set, `and()` returns `undefined`, the `where` vanishes and the query returns every row, every tenant's included:
 
 ```ts
 .where(and(
@@ -210,7 +237,7 @@ With `--repo`, each finding also gets its Drizzle fix. `statements` lists the co
 ))
 ```
 
-**With khazad.** `security` reads the code with your repo's TypeScript, plus the migrations, the catalog and the installed drizzle-orm against a CVE table:
+**khazad.** `security` reads the code with your repo's TypeScript, plus the migrations, the catalog and the installed drizzle-orm against a CVE table:
 
 ```text
 $ cd fixtures/eval && khazad security --repo drizzle-app --offline \
@@ -220,7 +247,7 @@ severity  at                                          rule                    ob
 high      drizzle-app/src/security/lost-filter.ts:14  where_may_be_undefined  db .select()...
 ```
 
-**The fix.** Reject an empty filter set before the query, as `lost-filter-safe.ts` does: the same run reports nothing on that file.
+**Fix.** Reject an empty filter set before the query, as `lost-filter-safe.ts` does: the same run reports nothing on that file.
 
 ```ts
 const condition = and(/* same filters */);
@@ -248,13 +275,18 @@ tenant_table_without_rls  schema  public.projects (tenant_id): a tenant table wi
 rls_policy_tenant_drift   schema  public.invoices (tenant_id; policies own_rows): no ...
 ```
 
-A condition ANDed at the top of the `where` (never inside `or()` or `not()`) on a joined parent counts, so does one on the table's own `user_id` column (the signed-in user's own rows; a join on users does not) and a write on the row a query of the same table just read; a query on a view is not reported, and a query meant to cross tenants opts out with `// khazad-ignore tenant_predicate_missing` on its line or above its statement. `audit --security` also reports RLS enabled without any policy, on every table, and a permissive policy (`USING (true)`, a subquery not tied to the row) next to the tenant one.
+<details>
+<summary>What counts as a tenant predicate</summary>
+
+A condition ANDed at the top of the `where` (never inside `or()` or `not()`) on a joined parent counts, so does one on the table's own `user_id` column (the signed in user's own rows; a join on users does not) and a write on the row a query of the same table just read. A query on a view is not reported, and a query meant to cross tenants opts out with `// khazad-ignore tenant_predicate_missing` on its line or above its statement. `audit --security` also reports RLS enabled without any policy, on every table, and a permissive policy (`USING (true)`, a subquery not tied to the row) next to the tenant one.
+
+</details>
 
 ## Migrations
 
-**The problem.** drizzle-kit generates `CREATE INDEX "users_email_idx" ON "users" ...`. On a big table, that blocks every write until the index is built.
+**Problem.** drizzle-kit generates `CREATE INDEX "users_email_idx" ON "users" ...`. On a big table, that blocks every write until the index is built.
 
-**With khazad.** `migrations lint` reads the SQL files with no database and reports the lock, the rewrite and the full read of each statement, plus security regressions such as RLS disabled:
+**khazad.** `migrations lint` reads the SQL files with no database and reports the lock, the rewrite and the full read of each statement, plus security regressions such as RLS disabled:
 
 ```text
 $ cd fixtures/eval && khazad migrations lint migrations/index-not-concurrent
@@ -262,7 +294,7 @@ index_not_concurrent  migrations/index-not-concurrent/0001_add_email_index.sql:1
   ShareLock on users while it reads every row: writes wait until it ends
 ```
 
-**The fix.** The safer SQL it prints, run as its own step; the control folder `migrations/index-concurrent` lints with 0 findings.
+**Fix.** The safer SQL it prints, run as its own step; the control folder `migrations/index-concurrent` lints with 0 findings.
 
 ```sql
 CREATE INDEX CONCURRENTLY "users_email_idx" ON "users" USING btree ("email");
@@ -270,9 +302,9 @@ CREATE INDEX CONCURRENTLY "users_email_idx" ON "users" USING btree ("email");
 
 ## CI
 
-**The problem.** A pull request adds a query or a migration that is fine on a laptop and slow in production, and nobody measured it.
+**Problem.** A pull request adds a query or a migration that is fine on a laptop and slow in production, and nobody measured it.
 
-**With khazad.** The GitHub Action runs khazad on the pull request against the service Postgres of your job, uploads SARIF to code scanning and keeps one comment up to date. Inputs and a full workflow: [docs/github-action.md](docs/github-action.md).
+**khazad.** The GitHub Action runs khazad on the pull request against the service Postgres of your job, uploads SARIF to code scanning and keeps one comment up to date. Inputs and a full workflow: [docs/github-action.md](docs/github-action.md).
 
 ```yaml
 - uses: axelhamil/khazad@v1
@@ -281,36 +313,13 @@ CREATE INDEX CONCURRENTLY "users_email_idx" ON "users" USING btree ("email");
     snippets: khazad/orders-list.ts
 ```
 
-**The fix.** Old debt does not block new work: `baseline accept` keeps known findings in a committed `.khazad/baseline.json`, and `--fail-on new` fails only on what it does not hold. `--record`, `diff` and `report` cover the same outside the Action.
-
-| Exit code | Meaning |
-| --- | --- |
-| `0` | Success, no finding matches `--fail-on` |
-| `1` | A finding matches `--fail-on` |
-| `2` | Usage error: unknown command, bad option, SQL khazad cannot run |
-| `3` | Unsafe target: the URL guard refused the database, no connection opened |
-| `4` | Database or runtime error, even with `--fail-on` |
+**Fix.** Old debt does not block new work: `baseline accept` keeps known findings in a committed `.khazad/baseline.json`, and `--fail-on new` fails only on what it does not hold. `--record`, `diff` and `report` cover the same outside the Action. Exit codes are in the [commands](#commands) reference.
 
 ## AI agents
 
-**The problem.** An agent sees `WHERE lower(email) = $1`, proposes `CREATE INDEX ON users (name)` and says it is faster.
+`khazad install --harness claude` (or `codex`, `opencode`) installs the loop of [Why khazad](#why-khazad) for your agent: `sql-optimizer` measures and proposes, `sql-verifier` is read only and tries to break the proposal, and the stored verdict is the verifier's. Five commands come with them: `/khazad-audit`, `/khazad-pr`, `/khazad-security`, `/khazad-slow` and `/khazad-autopilot` (skills named `$khazad-audit` and so on in Codex).
 
-**With khazad.** `verify` checks a proposal before anyone ships it: same rows, buffers, generic plan, write cost.
-
-```text
-$ khazad verify --file fixtures/eval/defects/non-sargable.sql \
-    --params '["user123456@example.com"]' --index "CREATE INDEX ON users (name)"
-REJECT: no scenario drops shared hit + read by the compare keep rule
-```
-
-**The fix.** The expression index, verified the same way: buffers 10,080 to 4.
-
-```text
-$ khazad verify ... --index "CREATE INDEX ON users (lower(email))"
-KEEP: wins on given, no check failed on any scenario
-```
-
-`khazad install --harness claude` (or `codex`, `opencode`) installs this loop for your agent: `sql-optimizer` measures and proposes, `sql-verifier` is read only and tries to break the proposal, and the stored verdict is the verifier's. Five commands come with them: `/khazad-audit`, `/khazad-pr`, `/khazad-security`, `/khazad-slow` and `/khazad-autopilot` (skills named `$khazad-audit` and so on on Codex). `apps/mcp` also exposes `probe`, `investigate`, `advise-index`, `audit` and `rules` to any MCP client over stdio, read only:
+On Claude Code the plugin works too: `claude plugin marketplace add axelhamil/khazad`, then `claude plugin install khazad@khazad`. `apps/mcp` also exposes `probe`, `investigate`, `advise-index`, `audit` and `rules` to any MCP client over stdio, read only:
 
 ```sh
 claude mcp add khazad -- bun /path/to/khazad/apps/mcp/src/main.ts    # or: codex mcp add
@@ -318,16 +327,16 @@ claude mcp add khazad -- bun /path/to/khazad/apps/mcp/src/main.ts    # or: codex
 
 ## Autopilot
 
-**The problem.** A real app, [nextjs/saas-starter](https://github.com/nextjs/saas-starter), seeded at mid-size SaaS scale: its 5 costliest statements are team and activity lookups that read the whole table. Which index fixes each one, and does it hold on the parameters nobody tried?
+**Problem.** A real app, [nextjs/saas-starter](https://github.com/nextjs/saas-starter), seeded at mid size SaaS scale: its 5 costliest statements are team and activity lookups that read the whole table. Which index fixes each one, and does it hold on the parameters nobody tried?
 
-**With khazad.** `khazad autopilot` runs a fixed pipeline on the top statements and stops where judgment is needed:
+**khazad.** `khazad autopilot` runs a fixed pipeline on the top statements and stops where judgment is needed:
 
 1. **statements**: the top reads of `pg_stat_statements`
 2. **investigate**: one dossier per statement, hot and cold parameters from `pg_stats`
 3. **advise-index**: the measured index candidates, on the hot and the cold parameters
 4. **propose**: an agent (or you) writes `analysis.json`: indexes, a rewrite or `no_fix`
 5. **verify**: khazad runs `verify` on the proposal
-6. **verdict**: the read-only `sql-verifier` writes `verdict.json`, then khazad writes `report.md`
+6. **verdict**: the read only `sql-verifier` writes `verdict.json`, then khazad writes `report.md`
 
 Every step lands under `.khazad/autopilot/<run>/`, so `khazad autopilot --resume` continues after each hook, skips what is done and retries what failed. khazad never applies a fix.
 
@@ -335,7 +344,7 @@ https://github.com/user-attachments/assets/cb7cfa1d-13e9-4574-94bb-3405a478447c
 
 <sub>Video not playing? The <a href="docs/assets/autopilot-cli.png">final frame</a> or the <a href="https://axelhamil.github.io/khazad/demos.html#autopilot-in-the-terminal">demos page</a>.</sub>
 
-**In your agent.** `khazad install --harness claude`, then `/khazad-autopilot 5`: the session hands each dossier to `sql-optimizer`, writes its proposal, resumes, hands each `verify.json` to `sql-verifier`, writes its verdict unchanged and resumes to the report. The agent eval runs exactly that on saas-starter (`pnpm eval:agent --model claude-sonnet-5-5 --top 5`); last run, Claude Code with Sonnet:
+**In your agent.** `/khazad-autopilot 5` hands each dossier to `sql-optimizer`, writes its proposal, resumes, hands each `verify.json` to `sql-verifier`, writes its verdict unchanged and resumes to the report. The agent eval runs exactly that on saas-starter (`pnpm eval:agent --model claude-sonnet-5-5 --top 5`); last run, Claude Code with Sonnet:
 
 | Query | Proposal | `verify` | `sql-verifier` | Label |
 | --- | --- | --- | --- | --- |
@@ -345,11 +354,11 @@ https://github.com/user-attachments/assets/cb7cfa1d-13e9-4574-94bb-3405a478447c
 | invite-existing-member | `team_members (team_id)` | keep | confirmed | missed |
 | get-team-for-user | `team_members (team_id, user_id)` | keep | rejected | not judged |
 
-**The fix.** `CREATE INDEX ON activity_logs (user_id, "timestamp" DESC)` for the activity feed: buffers 9,864.5 (median) to 14 on the hot user in `verify`, and the verifier's attacks (absent user, largest tenant, a huge `LIMIT`, a `NULL` id) kept the same rows.
+**Fix.** `CREATE INDEX ON activity_logs (user_id, "timestamp" DESC)` for the activity feed: buffers 9,864.5 (median) to 14 on the hot user in `verify`, and the verifier's attacks (absent user, largest tenant, a huge `LIMIT`, a `NULL` id) kept the same rows.
 
 Not everything passed. `verify` kept `team_members (team_id, user_id)` for get-team-for-user (buffers 3,303 to 628), but the verifier tried the user with the most memberships, a scenario `verify` had not run, found the rows came back in another order and rejected it: that verdict is the one stored. `invite-existing-member` was confirmed on `team_members (team_id)` where the hand label wants `user_id` first, a miss. Precision 0.75 (3 of the 4 kept), 531,495 tokens and $0.34 per query: [agent-eval.md](docs/eval/agent-eval.md).
 
-Here is that loop in a real Claude Code session (Sonnet, one run on the seeded `users` table, idle waiting cut): `sql-optimizer` proposes an index per statement, `verify` keeps all three, then `sql-verifier` downgrades the `score` index (its 99.7 % buffer drop needs an index-only scan; without one the gain is 9.8 %, under the keep rule), confirms the `city` index and downgrades it for the `LIMIT` query (+10.2 % buffers under a generic plan with a huge `LIMIT`).
+The same loop in a real Claude Code session (Sonnet, one run on the seeded `users` table, idle waiting cut): `sql-optimizer` proposes an index per statement and `verify` keeps all three. Then `sql-verifier` downgrades the `score` index (its 99.7 % buffer drop needs an index only scan; without one the gain is 9.8 %, under the keep rule), confirms the `city` index, and downgrades it for the `LIMIT` query (+10.2 % buffers under a generic plan with a huge `LIMIT`).
 
 https://github.com/user-attachments/assets/f5d78c2e-cdbb-43c5-acae-58ffdb69cf2b
 
@@ -357,36 +366,11 @@ https://github.com/user-attachments/assets/f5d78c2e-cdbb-43c5-acae-58ffdb69cf2b
 
 On Codex the same loop is the `$khazad-autopilot` skill; on OpenCode, the `/khazad-autopilot` command. Both come from `khazad install --harness codex` or `opencode`.
 
-## Config and realistic data
-
-`khazad init` writes a `khazad.config.ts` at the git root from your drizzle config and compose file: the database variable, the Drizzle repo and migrations, timeouts, `failOn`, tenant columns, security settings and ignored rules. A flag wins over the config, the config over the default, and an unknown key is an error.
-
-To measure on data shaped like production without copying it, `khazad stats --snapshot > stats.json` keeps the planner numbers of a database (never a row), and `khazad seed --from-stats stats.json --scale 10` prints deterministic SQL that recreates that shape. Details: [docs/seed.md](docs/seed.md), [docs/state.md](docs/state.md).
-
-## Eval on a real app
-
-Planted defects prove the rules fire; a real codebase shows what they miss and where they cry wolf. khazad is measured on [nextjs/saas-starter](https://github.com/nextjs/saas-starter) (MIT), cloned at a pinned commit, never vendored, seeded at mid-size SaaS scale (1,000,000 activity rows), against a set labeled by hand from its code: 18 defects (6 foreign keys without an index, 8 whole-table reads among its 13 read queries, 3 tenant tables without row level security, a drizzle-orm version inside a CVE).
-
-```text
-$ pnpm eval:real
-MISS sign-in:Seq Scan on team_members
-  (known: the Limit stops the scan after the user's row (4,242 rows, 33 pages) ...)
-MISS invite-existing-invitation:Seq Scan on invitations
-  (known: 582 pages, under SEQ_SCAN_MIN_PAGES (1,000) ...)
-score: detected 16/18, falseAlarms 1 (known 1, new 0), precision 0.94
-```
-
-The one false alarm left is `tenant_predicate_missing` on the sign up invitation read by id and email from the form, kept on purpose: by shape it is a read by email that leaks across tenants. The first run had 6; reads scoped to the signed-in user (`user_id`), a write on the row just read and a scan a `LIMIT` cut short are no longer reported. CI (`eval-real.yml`, on `main` and nightly, no secret) fails on any finding the labels do not explain and on any lost detection.
-
-The agent eval (`pnpm eval:agent`, on demand, it costs money) runs `/khazad-autopilot` in Claude Code with a pinned model on the same app. Last run, `claude-sonnet-5-5`: 5/5 statements got a proposal, `sql-verifier` rejected one (not judged), and 3 of the 4 kept match the labels, so precision 0.75; the miss is `invite-existing-member`, kept on `team_members (team_id)` where the label wants `user_id` first. It cost 531,495 tokens and $0.34 per query ([results](docs/eval/agent-eval.md)). Method, labels and how to reproduce: [docs/eval/real-app.md](docs/eval/real-app.md).
-
-To reproduce: `pnpm install`, Docker running, then `pnpm eval:real` (clones into the system temp dir, or `--dir`; `--url` for your own local server).
-
 ## Safety
 
 - **Rollback only.** Every unit of work is `BEGIN ... ROLLBACK` on one reserved connection: seeds, candidate indexes and `--write` queries all vanish.
 - **Local only.** Production, staging and cloud hosts are refused, with no override flag.
-- **Honest limits.** khazad guards against accidents in good-faith SQL and ORM code, not adversarial input. Some effects survive a rollback by PostgreSQL design (`ANALYZE` statistics, sequences, `dblink_exec`). [SECURITY.md](SECURITY.md) lists what is and is not guaranteed.
+- **Honest limits.** khazad guards against accidents in good faith SQL and ORM code, not adversarial input. Some effects survive a rollback by PostgreSQL design (`ANALYZE` statistics, sequences, `dblink_exec`). [SECURITY.md](SECURITY.md) lists what is and is not guaranteed.
 
 ## Commands
 
@@ -417,29 +401,50 @@ To reproduce: `pnpm install`, Docker running, then `pnpm eval:real` (clones into
 | `install` | The agents and slash commands for Claude Code, Codex or OpenCode |
 | `init` | Write `khazad.config.ts` from the repo |
 
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Success, no finding matches `--fail-on` |
+| `1` | A finding matches `--fail-on` |
+| `2` | Usage error: unknown command, bad option, SQL khazad cannot run |
+| `3` | Unsafe target: the URL guard refused the database, no connection opened |
+| `4` | Database or runtime error, even with `--fail-on` |
+
 `khazad --help` is the full contract: every option, finding threshold, verdict rule and exit code.
+
+## Config and realistic data
+
+`khazad init` writes a `khazad.config.ts` at the git root from your drizzle config and compose file: the database variable, the Drizzle repo and migrations, timeouts, `failOn`, tenant columns, security settings and ignored rules. A flag wins over the config, the config over the default, and an unknown key is an error.
+
+To measure on data shaped like production without copying it, `khazad stats --snapshot > stats.json` keeps the planner numbers of a database (never a row), and `khazad seed --from-stats stats.json --scale 10` prints deterministic SQL that recreates that shape. Details: [docs/seed.md](docs/seed.md), [docs/state.md](docs/state.md).
+
+## Eval on a real app
+
+Planted defects prove the rules fire; a real codebase shows what they miss and where they cry wolf. khazad is measured on [nextjs/saas-starter](https://github.com/nextjs/saas-starter) (MIT), cloned at a pinned commit, never vendored, seeded at mid size SaaS scale (1,000,000 activity rows), against a set labeled by hand from its code: 18 defects (6 foreign keys without an index, 8 whole table reads among its 13 read queries, 3 tenant tables without row level security, a drizzle-orm version inside a CVE).
+
+```text
+$ pnpm eval:real
+MISS sign-in:Seq Scan on team_members
+  (known: the Limit stops the scan after the user's row (4,242 rows, 33 pages) ...)
+MISS invite-existing-invitation:Seq Scan on invitations
+  (known: 582 pages, under SEQ_SCAN_MIN_PAGES (1,000) ...)
+score: detected 16/18, falseAlarms 1 (known 1, new 0), precision 0.94
+```
+
+The one false alarm left is `tenant_predicate_missing` on the sign up invitation read by id and email from the form, kept on purpose: by shape it is a read by email that leaks across tenants. CI (`eval-real.yml`, on `main` and nightly, no secret) fails on any finding the labels do not explain and on any lost detection. Method, labels, the agent eval and how to reproduce (`pnpm eval:real`, Docker running): [docs/eval/real-app.md](docs/eval/real-app.md).
 
 ## Docs
 
 | Read | When you want |
 | --- | --- |
+| [docs site](https://axelhamil.github.io/khazad/) | this guide, the CLI reference and a page per rule |
 | `khazad --help` | every command, option, threshold and exit code |
-| [docs site](https://axelhamil.github.io/khazad/) | the same docs, with a page per rule |
 | [SECURITY.md](SECURITY.md) | the threat model and how to report a vulnerability |
 | [known limitations](docs/known-limitations.md) | the gaps khazad knows about, with their reason |
 | [GitHub Action](docs/github-action.md) | inputs, SARIF, the PR comment, fork limits |
-| [real app eval](docs/eval/real-app.md) | how khazad scores on a real open-source Drizzle app: misses, false alarms, agent precision 0.75 |
+| [real app eval](docs/eval/real-app.md) | misses, false alarms and agent precision on a real open source Drizzle app |
 | [roadmap](docs/roadmap/ROADMAP.md) | every ticket is done; the gaps the real app eval found are in the known limitations or closed by KZD-34 |
 | [research](docs/research/report.md) | why khazad exists and how it compares with other tools |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | setup, the checks, adding a rule or a planted defect |
-
-## Philosophy
-
-- **Measured, never guessed.** Buffers decide; time only counts when the gap is large. Same input, same verdict.
-- **Real plans, real data shape.** Custom and generic plans, cold apart from warm, hot and cold parameters from `pg_stats`.
-- **Leaves no trace.** Everything it builds is rolled back.
-- **Speaks your ORM.** It reads the SQL your code really sends and answers in your schema's syntax.
-- **The agent proposes, khazad disposes.** An LLM may suggest anything; only a measured `keep` ships, and the stored verdict is the verifier's.
 
 ## Contributing
 
