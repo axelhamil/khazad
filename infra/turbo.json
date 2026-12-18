@@ -3,7 +3,7 @@
 	"extends": ["//"],
 	"tasks": {
 		"type-check": {
-			"inputs": ["checks/**", "package.json", "tsconfig*.json"]
+			"inputs": ["checks/**", "site/**", "package.json", "tsconfig*.json"]
 		}
 	}
 }

@@ -10,6 +10,10 @@ Versions, tags and `CHANGELOG.md` are written by [release-please](https://github
 - Versioning: `bump-minor-pre-major` keeps breaking changes on the minor while in `0.x`; the first release is `0.1.0`.
 - Merging the release pull request creates the tag `v<version>` and the GitHub release.
 
+## Docs site
+
+`.github/workflows/docs.yml` builds the site with `pnpm docs:build` and deploys it to GitHub Pages when a release is published (or by hand from `main`). Pull requests that touch docs only build it and upload the artifact, a dry run. Pages must be set to the "GitHub Actions" source once in the repository settings.
+
 ## Flow
 
 1. Work lands on `dev` through squashed pull requests (see `CONTRIBUTING.md`).

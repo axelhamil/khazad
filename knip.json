@@ -18,8 +18,8 @@
 			"project": ["src/**/*.ts"]
 		},
 		"infra": {
-			"entry": ["checks/check-*.ts", "checks/*.test.ts"],
-			"project": ["checks/**/*.ts"]
+			"entry": ["checks/check-*.ts", "checks/*.test.ts", "site/*.test.ts"],
+			"project": ["checks/**/*.ts", "site/**/*.ts"]
 		}
 	},
 	"ignore": ["fixtures/**", "infra/checks/__fixtures__/**"],

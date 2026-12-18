@@ -8,6 +8,7 @@
 		"includes": [
 			"**",
 			"!**/node_modules",
+			"!**/dist",
 			"!**/bun.lock",
 			"!**/.turbo",
 			"!.superpowers",

@@ -41,7 +41,7 @@ Phases P0 (done) then waves 1 to 5. 32 tickets in `tickets/`, each gets its own 
 | KZD-10 | [GitHub Action: PR check against a service Postgres](tickets/KZD-10-github-action.md) | E5 | M | KZD-03, KZD-09, KZD-12 | 4 | todo |
 | KZD-11 | [Claude Code plugin marketplace manifest](tickets/KZD-11-claude-plugin-marketplace.md) | E6 | S | KZD-06 | 2 | done |
 | KZD-12 | [npm trusted publishing of the CLI, npx and install script](tickets/KZD-12-npm-publish.md) | E6 | M | KZD-23 | 2 | todo |
-| KZD-13 | [Docs site (GitHub Pages) from docs/ and the rule catalog](tickets/KZD-13-docs-site.md) | E6 | M | KZD-04, KZD-23 | 2 | todo |
+| KZD-13 | [Docs site (GitHub Pages) from docs/ and the rule catalog](tickets/KZD-13-docs-site.md) | E6 | M | KZD-04, KZD-23 | 2 | done |
 | KZD-14 | [apps/mcp: thin read-only MCP server](tickets/KZD-14-mcp-server.md) | E7 | M | KZD-01, KZD-04 | 2 | done |
 | KZD-15 | [modules/migration-lint: drizzle-kit migration lint and lock table](tickets/KZD-15-migration-lint.md) | E8 | L | KZD-01, KZD-04 | 2 | todo |
 | KZD-16 | [Schema health as contract findings with Drizzle fixes](tickets/KZD-16-schema-health-findings.md) | E8 | M | KZD-04 | 2 | done |

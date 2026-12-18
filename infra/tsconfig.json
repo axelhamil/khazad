@@ -1,5 +1,5 @@
 {
 	"extends": "@packages/typescript-config/base.json",
-	"include": ["checks/**/*.ts"],
+	"include": ["checks/**/*.ts", "site/**/*.ts"],
 	"exclude": ["checks/__fixtures__"]
 }
