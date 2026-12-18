@@ -60,9 +60,9 @@ khazad is a CLI for developers and their AI agents who want proof before they to
 - **Gate CI.** A GitHub Action, SARIF for code scanning, a PR comment, a baseline so only new findings fail: `diff`, `baseline`, `report`, `--fail-on`.
 - **Work with AI agents.** An optimizer agent, an adversarial verifier, slash commands, a resumable pipeline that drives Claude Code or OpenCode to the report by itself, and an MCP server: `install`, `autopilot`.
 
-https://github.com/user-attachments/assets/662e2d4b-1e82-49b8-908e-ea80b3f82f71
+https://github.com/user-attachments/assets/606a3230-e66a-4bbe-9a64-ef39df23c8bd
 
-<sub>55 seconds, every number from a real khazad run: a Drizzle N+1, a lost <code>where</code> filter, a guessed index rejected, the measured winner kept. Video not playing? The <a href="docs/assets/khazad-intro.png">poster</a> or the <a href="https://axelhamil.github.io/khazad/demos.html">demos page</a>.</sub>
+<sub>65 seconds, every number from a real run: <code>/khazad-autopilot</code> in a Claude Code session, the <code>sql-verifier</code> downgrading a claim, a fix kept on a real app. Reads fully muted. Video not playing? The <a href="docs/assets/khazad-intro.png">poster</a> or the <a href="https://axelhamil.github.io/khazad/demos.html">demos page</a>.</sub>
 
 > [!TIP]
 > Already using Claude Code, Codex or OpenCode? Run `khazad install --harness claude` (or `codex`, `opencode`), then ask the `sql-optimizer` agent about a slow query or type `/khazad-slow`. On Claude Code the plugin works too: `claude plugin marketplace add axelhamil/khazad`, then `claude plugin install khazad@khazad`.
