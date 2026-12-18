@@ -1,9 +1,10 @@
 import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, type CommandContext, type CommandOutput, flagOption } from "@packages/kit/command";
 import { statementFingerprint } from "@packages/kit/fingerprint";
-import { int, ms, section, table, truncate } from "@packages/kit/format";
+import { int, ms } from "@packages/kit/format";
 import type { Session } from "@packages/pg/connection";
 import type { MeasuredQuery } from "@packages/pg/guard";
+import type { Ui } from "@packages/tui/ui";
 import type { Measurement } from "../domain/measurement.ts";
 import type { SourceLocation } from "../domain/plan-analysis.ts";
 import { measure } from "../infrastructure/measure.ts";
@@ -16,7 +17,7 @@ import {
 	readParams,
 	readQuery,
 } from "../services/query-input.ts";
-import { measurementJson, measurementText } from "./report.ts";
+import { measurementJson, measurementRecap, measurementText, queryHeader } from "./report.ts";
 
 export const explainCommand: Command<Session> = {
 	name: "explain",
@@ -55,13 +56,13 @@ export async function explainQuery(
 	location?: SourceLocation,
 ): Promise<CommandOutput & { json: CommandResult<"explain"> }> {
 	const custom = located(
-		await measure(await context.connect(), measureInput(context.values, context.cwd, query, params, "custom")),
+		await measure(await context.connect(), measureInput(context, query, params, "custom")),
 		query.text,
 		location,
 	);
 	const generic = flagOption(context.values, "generic")
 		? located(
-				await measure(await context.connect(), measureInput(context.values, context.cwd, query, params, "generic")),
+				await measure(await context.connect(), measureInput(context, query, params, "generic")),
 				query.text,
 				location,
 			)
@@ -71,20 +72,22 @@ export async function explainQuery(
 }
 
 function explainOutput(
-	context: Pick<CommandContext<Session>, "values">,
+	context: Pick<CommandContext<Session>, "values" | "ui">,
 	query: MeasuredQuery,
 	params: unknown[],
 	custom: Measurement,
 	generic: Measurement | undefined,
 ) {
+	const { ui } = context;
 	const full = flagOption(context.values, "full");
-	const header = `query: ${truncate(query.text, 300)}\nparams: ${JSON.stringify(params)}`;
-	const parts = [header, measurementText(custom, "Custom plan (real parameter values)")];
+	const parts = [queryHeader(ui, query, params), measurementText(custom, "Custom plan (real parameter values)", ui)];
 
-	if (generic) parts.push(genericComparison(custom, generic), measurementText(generic, "Generic plan"));
+	if (generic) parts.push(genericComparison(custom, generic, ui), measurementText(generic, "Generic plan", ui));
+
+	const recap = ui.recap(measurementRecap(custom, ui));
 
 	return {
-		text: parts.join("\n"),
+		text: `${parts.join("\n")}${recap}`,
 		json: {
 			query: query.text,
 			params,
@@ -97,7 +100,7 @@ function explainOutput(
 	};
 }
 
-function genericComparison(custom: Measurement, generic: Measurement): string {
+function genericComparison(custom: Measurement, generic: Measurement, ui: Ui): string {
 	const differs = custom.planShape !== generic.planShape;
 	const verdict = differs
 		? "generic plan DIFFERS from the custom plan: a prepared statement (Drizzle .prepare(), named statements) switches to it after 5 executions"
@@ -112,5 +115,10 @@ function genericComparison(custom: Measurement, generic: Measurement): string {
 		],
 	];
 
-	return section("Custom vs generic", `${verdict}\n${table(["median", "custom", "generic"], rows)}`);
+	const tone = differs ? "warn" : "muted";
+
+	return ui.section(
+		"Custom vs generic",
+		`${ui.tone(verdict, tone)}\n${ui.table(["median", "custom", "generic"], rows)}`,
+	);
 }

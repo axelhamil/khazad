@@ -1,11 +1,12 @@
 import { outputSchemas } from "@packages/contract/outputs";
 import { type Command, stringOption } from "@packages/kit/command";
-import { age, bytes, int, pct, section, table } from "@packages/kit/format";
+import { age, bytes, int, pct } from "@packages/kit/format";
 import { type JsonObject, num, optNum, optStr, str } from "@packages/kit/values";
 import { EXPLAIN_OPTIONS } from "@packages/pg/capabilities";
 import { readExtensions, readSettings } from "@packages/pg/catalog";
 import type { Session } from "@packages/pg/connection";
 import { findPostgresImages, type ImageRef, resolveRepo } from "@packages/pg/repo-images";
+import type { Ui } from "@packages/tui/ui";
 import { readTopTables, TOP_TABLES } from "../infrastructure/top-tables.ts";
 
 export const probeCommand: Command<Session> = {
@@ -26,7 +27,7 @@ export const probeCommand: Command<Session> = {
 		const mismatches = images.filter((image) => image.major !== undefined && image.major !== capabilities.major);
 		const json = { server: capabilities, repo, images, mismatches, ...data };
 
-		return { text: probeText(json), json: outputSchemas.probe.parse(json) };
+		return { text: probeText(json, context.ui), json: outputSchemas.probe.parse(json) };
 	},
 };
 
@@ -48,7 +49,7 @@ interface ProbeJson {
 	tables: JsonObject[];
 }
 
-function probeText(probe: ProbeJson): string {
+function probeText(probe: ProbeJson, ui: Ui): string {
 	const server = probe.server;
 	const refused =
 		server.expectedButRefused.length > 0
@@ -62,22 +63,22 @@ function probeText(probe: ProbeJson): string {
 		`PostgreSQL ${server.version} (server_version_num ${server.versionNum})`,
 		`EXPLAIN options: ${server.explainOptions.join(", ") || "none beyond ANALYZE, BUFFERS, SETTINGS"}${refused}`,
 		`absent: ${absent || "none"}${server.buffersImplied ? "; BUFFERS implied by ANALYZE" : ""}`,
-		section(
+		ui.section(
 			"Planner features available",
 			server.plannerFeatures
 				.map((feature) => `- ${feature.feature} (${feature.since}+): ${feature.consequence}`)
 				.join("\n"),
 		),
-		section("Repo images", imagesText(probe)),
-		section(
+		ui.section("Repo images", imagesText(probe)),
+		ui.section(
 			"Settings",
-			table(
+			ui.table(
 				["setting", "value", "source"],
 				probe.settings.map((row) => [str(row, "name"), str(row, "value"), str(row, "source")]),
 			),
 		),
-		section("Extensions", extensionsText(probe.extensions)),
-		section(`Top ${TOP_TABLES} tables by size`, tablesText(probe.tables)),
+		ui.section("Extensions", extensionsText(probe.extensions, ui)),
+		ui.section(`Top ${TOP_TABLES} tables by size`, tablesText(probe.tables, ui)),
 	].join("\n");
 }
 
@@ -98,17 +99,17 @@ function imagesText(probe: ProbeJson): string {
 	return lines.join("\n");
 }
 
-function extensionsText(extensions: JsonObject[]): string {
-	return table(
+function extensionsText(extensions: JsonObject[], ui: Ui): string {
+	return ui.table(
 		["extension", "available", "installed"],
 		extensions.map((row) => [str(row, "name"), optStr(row, "available") ?? "no", optStr(row, "installed") ?? "no"]),
 	);
 }
 
-function tablesText(tables: JsonObject[]): string {
+function tablesText(tables: JsonObject[], ui: Ui): string {
 	if (tables.length === 0) return "no user tables";
 
-	return table(
+	return ui.table(
 		["table", "size", "reltuples", "pages", "dead", "analyzed", "vacuumed", "hot upd", "seq_scan", "idx_scan"],
 		tables.map((row) => [
 			str(row, "table_name"),

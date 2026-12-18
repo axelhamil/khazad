@@ -9,9 +9,10 @@ import {
 	stringOption,
 } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
-import { pct, section, table, truncate } from "@packages/kit/format";
+import { pct, truncate } from "@packages/kit/format";
 import type { Session } from "@packages/pg/connection";
 import { assertMeasurableQuery, type MeasuredQuery } from "@packages/pg/guard";
+import type { Ui } from "@packages/tui/ui";
 import type { EmittedQuerySource } from "../application/ports/emitted-query-source.port.ts";
 import { type AdviceDeps, type AdviceInput, type AdviceResult, adviseIndex } from "../services/index-advice.ts";
 
@@ -59,7 +60,7 @@ export function createAdviseIndexCommand(deps: AdviseIndexDeps): Command<Session
 			const result = await adviseIndex(deps, await context.connect(), input);
 
 			return {
-				text: adviceText(input, result),
+				text: adviceText(input, result, context.ui),
 				json: {
 					query: input.query.query.text,
 					params: input.query.params,
@@ -125,41 +126,46 @@ function boundedInt(values: OptionValues, key: string, fallback: number, max: nu
 	return value;
 }
 
-function adviceText(input: AdviceInput, result: AdviceResult): string {
+function adviceText(input: AdviceInput, result: AdviceResult, ui: Ui): string {
 	const screening =
 		result.method === "hypopg"
 			? "hypopg: candidates the planner uses, by hypothetical cost"
 			: "all: hypopg not installed, candidates in generated order";
 	const tried = result.tried.map(({ ddl, verdict }) => [
 		ddl,
-		verdict.decision,
-		pct(verdict.bufferChange),
+		ui.decision(verdict.decision),
+		ui.change(pct(verdict.bufferChange)),
 		verdict.rule,
 	]);
 	const parts = [
-		`query: ${truncate(input.query.query.text, 300)}\nparams: ${JSON.stringify(input.query.params)}`,
-		`screening: ${screening}, top ${input.top}`,
-		section(
+		[
+			ui.field("query", truncate(input.query.query.text, 300)),
+			ui.field("params", JSON.stringify(input.query.params)),
+			ui.field("screening", `${screening}, top ${input.top}`),
+		].join("\n"),
+		ui.section(
 			"Tried",
-			tried.length > 0 ? table(["index", "verdict", "buffers", "rule"], tried) : "no candidate to measure",
+			tried.length > 0 ? ui.table(["index", "verdict", "buffers", "rule"], tried) : "no candidate to measure",
 		),
-		section("Winner", winnerText(result)),
+		ui.section("Winner", winnerText(result, ui)),
 	];
 
 	return parts.join("\n");
 }
 
-function winnerText(result: AdviceResult): string {
+function winnerText(result: AdviceResult, ui: Ui): string {
 	const winner = result.winner;
 
-	if (!winner) return result.reason ?? "";
+	if (!winner) return ui.tone(result.reason ?? "", "muted");
 
-	return [
-		winner.ddl,
-		...(winner.drizzleLine ? [`drizzle: ${winner.drizzleLine}`] : []),
-		...(winner.renderError ? [`drizzle: not rendered (${winner.renderError})`] : []),
-		...(winner.rollout ? [`rollout: ${winner.rollout}`] : []),
-		`${winner.verdict.decision.toUpperCase()}: ${winner.verdict.reason}`,
-		`rule: ${winner.verdict.rule}`,
-	].join("\n");
+	return ui.box(
+		[
+			ui.tone(winner.ddl, "accent"),
+			...(winner.drizzleLine ? [ui.field("drizzle", winner.drizzleLine)] : []),
+			...(winner.renderError ? [ui.field("drizzle", `not rendered (${winner.renderError})`)] : []),
+			...(winner.rollout ? [ui.field("rollout", winner.rollout)] : []),
+			ui.verdict(winner.verdict.decision, winner.verdict.reason),
+			ui.field("rule", winner.verdict.rule),
+		].join("\n"),
+	);
 }

@@ -78,6 +78,8 @@ async function candidatesOf(
 	session: Session,
 	input: AdviceInput,
 ): Promise<{ candidates: Candidate[]; partitioned: Set<string> }> {
+	input.query.context.progress.step("reading the plan");
+
 	const planUses = columnUses(await deps.measurer.verbosePlan(session, input.query));
 	const roots = await partitionRoots(deps.catalog, session, planUses);
 	const uses = planUses.map((use) => ({ ...use, table: roots.get(use.table) ?? use.table }));
@@ -108,6 +110,8 @@ async function screen(
 	input: AdviceInput,
 	candidates: Candidate[],
 ): Promise<{ method: AdviceResult["method"]; candidates: Candidate[] }> {
+	input.query.context.progress.step(`screening ${candidates.length} candidates`);
+
 	const hypothetical = await measurer.hypothetical(session, input.query, candidates.map(indexDdl));
 
 	if (hypothetical.method === "unavailable") return { method: "all", candidates: candidates.slice(0, input.top) };
@@ -132,14 +136,22 @@ async function measureEach(
 ): Promise<Measured[]> {
 	const measured: Measured[] = [];
 
-	for (const candidate of candidates) {
+	for (const [position, candidate] of candidates.entries()) {
 		const ddl = indexDdl(candidate);
-		const { verdict, indexSizeBytes } = await measurer.withIndexes(session, query, [ddl]);
+		const scoped = withinCandidate(query, candidate, `${position + 1}/${candidates.length}`);
+		const { verdict, indexSizeBytes } = await measurer.withIndexes(session, scoped, [ddl]);
 
 		measured.push({ candidate, ddl, verdict, indexSizeBytes });
 	}
 
 	return measured;
+}
+
+function withinCandidate(query: AdviceQuery, candidate: Candidate, rank: string): AdviceQuery {
+	const columns = candidate.columns.map(({ name, order }) => (order === "desc" ? `${name} desc` : name)).join(", ");
+	const progress = query.context.progress.within(`candidate ${rank} (${columns})`);
+
+	return { ...query, context: { ...query.context, progress } };
 }
 
 function bestKeep(measured: Measured[]): Measured | undefined {

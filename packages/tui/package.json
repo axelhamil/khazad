@@ -1,0 +1,21 @@
+{
+	"name": "@packages/tui",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./ansi": "./src/ansi.ts",
+		"./progress": "./src/progress.ts",
+		"./terminal": "./src/terminal.ts",
+		"./ui": "./src/ui.ts"
+	},
+	"scripts": {
+		"type-check": "tsc --noEmit",
+		"test": "bun test --isolate"
+	},
+	"devDependencies": {
+		"@packages/typescript-config": "workspace:*",
+		"@types/bun": "^1.4.4",
+		"typescript": "^5"
+	}
+}

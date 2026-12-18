@@ -2,8 +2,9 @@ import { resolve } from "node:path";
 import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
-import { section, table } from "@packages/kit/format";
+
 import type { Session } from "@packages/pg/connection";
+import type { Ui } from "@packages/tui/ui";
 import { type DrizzleConfigFacts, type DrizzleEnv, readDrizzleEnv } from "../services/drizzle-facts.ts";
 
 export const drizzleEnvCommand: Command<Session> = {
@@ -27,13 +28,13 @@ export const drizzleEnvCommand: Command<Session> = {
 
 		const env = await readDrizzleEnv(resolve(context.cwd, repoDir));
 
-		return { text: envText(env), json: env satisfies CommandResult<"drizzle-env"> };
+		return { text: envText(env, context.ui), json: env satisfies CommandResult<"drizzle-env"> };
 	},
 };
 
-function envText(env: DrizzleEnv): string {
+function envText(env: DrizzleEnv, ui: Ui): string {
 	const kit = env.drizzleKit ? `${env.drizzleKit.version} (${env.drizzleKit.path})` : "not installed";
-	const packages = table(
+	const packages = ui.table(
 		["package", "version"],
 		[
 			["drizzle-orm", `${env.drizzleOrm.version}, line ${env.drizzleOrm.line} (${env.drizzleOrm.path})`],
@@ -47,12 +48,12 @@ function envText(env: DrizzleEnv): string {
 	const relations = `${env.relations.api} (defineRelations( x${env.relations.defineRelations}, relations( x${env.relations.relations})`;
 
 	return [
-		section("Packages", packages),
-		section("Drizzle config", env.configs.length > 0 ? env.configs.map(configText).join("\n") : "none found"),
-		section("Migrations", migrations),
-		section("Relations API", relations),
-		section("Capabilities (read from installed files)", capabilitiesText(env)),
-		section("Docs", env.docs.join("\n")),
+		ui.section("Packages", packages),
+		ui.section("Drizzle config", env.configs.length > 0 ? env.configs.map(configText).join("\n") : "none found"),
+		ui.section("Migrations", migrations),
+		ui.section("Relations API", relations),
+		ui.section("Capabilities (read from installed files)", capabilitiesText(env)),
+		ui.section("Docs", env.docs.join("\n")),
 	].join("\n");
 }
 

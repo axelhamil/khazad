@@ -1,6 +1,6 @@
 # @packages/kit
 
-Command contract, option helpers, `KhazadError`, value readers, text formatting, SQL tokenizer, VERBOSE plan column references. Depends on nothing, so a module's pure `domain/` can use all of it.
+Command contract, option helpers, `KhazadError`, value readers, number formatting, SQL tokenizer, VERBOSE plan column references. Depends only on the `Ui` and `Progress` types of `@packages/tui` (in `CommandContext`), so a module's pure `domain/` can use all of it; tables and sections are drawn by the `Ui`.
 
 - `Command<TSession>` is generic so the kit does not import `@packages/pg` (which depends on the kit); modules write `Command<Session>`.
 - Every export has a JSDoc stating its contract.

@@ -1,6 +1,7 @@
 import { type Command, defaultedOption, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
-import { section, table, truncate } from "@packages/kit/format";
+import { truncate } from "@packages/kit/format";
+import type { Ui } from "@packages/tui/ui";
 import { PG_VERSIONS } from "../domain/lock-table.ts";
 import { lintMigrations, type MigrationsLint } from "../services/migration-lint.ts";
 
@@ -33,7 +34,7 @@ export const migrationsCommand: Command<unknown> = {
 		"                   so a CONCURRENTLY step runs as its own step outside it",
 		"  no database: nothing is measured or opened",
 	].join("\n"),
-	run: async ({ values, positionals, cwd }) => {
+	run: async ({ values, positionals, cwd, ui }) => {
 		const [subcommand, dirArgument, ...extra] = positionals;
 
 		if (subcommand !== "lint" || extra.length > 0) throw new UsageError(`usage: khazad ${migrationsCommand.usage}`);
@@ -41,16 +42,16 @@ export const migrationsCommand: Command<unknown> = {
 		const dir = dirArgument ?? stringOption(values, "migrations") ?? DEFAULT_DIR;
 		const lint = lintMigrations({ dir, cwd, pgVersion: parseVersion(defaultedOption(values, "pg-version")) });
 
-		return { text: render(lint), json: lint, findings: lint.findings };
+		return { text: render(lint, ui), json: lint, findings: lint.findings };
 	},
 };
 
-function render(lint: MigrationsLint): string {
+function render(lint: MigrationsLint, ui: Ui): string {
 	const header = `migrations in ${lint.dir}, PostgreSQL ${lint.pgVersion}: ${lint.findings.length} finding(s)`;
 	const files = lint.migrations.map(({ file, changes }) =>
-		section(
+		ui.section(
 			file,
-			table(
+			ui.table(
 				["line", "lock", "rewrite", "scan", "change"],
 				changes.map((change) => [
 					String(change.line),
@@ -63,7 +64,7 @@ function render(lint: MigrationsLint): string {
 		),
 	);
 
-	return [header, ...files, ...findingsText(lint)].join("\n");
+	return [header, ...files, ...findingsText(lint, ui)].join("\n");
 }
 
 function flag(value: boolean | null): string {
@@ -72,7 +73,7 @@ function flag(value: boolean | null): string {
 	return value ? "yes" : "no";
 }
 
-function findingsText(lint: MigrationsLint): string[] {
+function findingsText(lint: MigrationsLint, ui: Ui): string[] {
 	if (lint.findings.length === 0) return [];
 
 	const lines = lint.findings.flatMap((finding) => {
@@ -81,7 +82,7 @@ function findingsText(lint: MigrationsLint): string[] {
 		return [`${finding.rule}  ${where}`, `  ${finding.hint}`, ...fixOf(lint, finding).map((line) => `    ${line}`)];
 	});
 
-	return [section("findings", lines.join("\n"))];
+	return [ui.section("findings", lines.join("\n"))];
 }
 
 function fixOf(lint: MigrationsLint, finding: MigrationsLint["findings"][number]): string[] {

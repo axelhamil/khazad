@@ -9,6 +9,7 @@ import type { Session } from "@packages/pg/connection";
 import { assertMeasurableQuery } from "@packages/pg/guard";
 import { resolveRepo } from "@packages/pg/repo-images";
 import { findGitRoot } from "@packages/pg/url";
+import { plainUi } from "@packages/tui/ui";
 import type { EmittedQuerySource } from "../application/ports/emitted-query-source.port.ts";
 import { FINDING_THRESHOLDS } from "../domain/plan-analysis.ts";
 import {
@@ -21,6 +22,7 @@ import {
 import {
 	fileLocation,
 	MEASURE_OPTIONS,
+	type MeasureSettings,
 	measureSettings,
 	QUERY_SOURCE_OPTIONS,
 	readParams,
@@ -67,18 +69,25 @@ export function createInvestigateCommand(emittedQueries: EmittedQuerySource): Co
 			const out = checkOutPath(stringOption(context.values, "out"), context.cwd);
 			const statements = await statementSources(context, emittedQueries);
 			const session = await context.connect();
+
+			context.progress.step("reading the environment");
+
 			const environment = await environmentFacts(session, repoOf(context), await drizzleOf(context, emittedQueries));
-			const settings = measureSettings(context.values, context.cwd);
+			const settings = measureSettings(context);
 			const investigated: InvestigatedStatement[] = [];
 
 			for (const [index, source] of statements.entries())
-				investigated.push(await investigateStatement(session, settings, source, index + 1));
+				investigated.push(
+					await investigateStatement(session, statementSettings(settings, index, statements.length), source, index + 1),
+				);
 
 			const dossier = { environment, statements: investigated };
 			const statementFingerprints = statements.map((source) => statementFingerprint(source.query.text));
-			const text = investigationText(dossier, flagOption(context.values, "run"));
+			const grouped = flagOption(context.values, "run");
+			const text = investigationText(dossier, grouped, context.ui);
+			const fileText = investigationText(dossier, grouped, plainUi);
 
-			if (out) writeFileSync(out, dossierFile(dossier, text, flagOption(context.values, "json"), session));
+			if (out) writeFileSync(out, dossierFile(dossier, fileText, flagOption(context.values, "json"), session));
 
 			return {
 				text: out ? `dossier written to ${out}\n${text}` : text,
@@ -88,6 +97,12 @@ export function createInvestigateCommand(emittedQueries: EmittedQuerySource): Co
 			};
 		},
 	};
+}
+
+function statementSettings(settings: MeasureSettings, index: number, total: number): MeasureSettings {
+	if (total === 1) return settings;
+
+	return { ...settings, progress: settings.progress.within(`statement ${index + 1}/${total}`) };
 }
 
 function dossierFile(dossier: CommandResult<"investigate">, text: string, json: boolean, session: Session): string {

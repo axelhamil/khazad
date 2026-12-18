@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
+	type CommandContext,
 	csvOption,
 	defaultedOption,
 	flagOption,
@@ -11,6 +12,7 @@ import {
 } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
 import { findingFingerprint, statementFingerprint } from "@packages/kit/fingerprint";
+import type { Session } from "@packages/pg/connection";
 import { assertMeasurableQuery, type MeasuredQuery } from "@packages/pg/guard";
 import type { Measurement, PlanMode } from "../domain/measurement.ts";
 import type { Finding, SourceLocation } from "../domain/plan-analysis.ts";
@@ -146,11 +148,15 @@ function readRuns(values: OptionValues): number {
 /** Everything of a measurement input that comes from the options, whatever the query. */
 export type MeasureSettings = Omit<MeasureInput, "query" | "params" | "mode">;
 
+/** What a measurement reads from its command context: the options, the directory and the progress. */
+export type MeasureContext = Pick<CommandContext<Session>, "values" | "cwd" | "progress">;
+
 /**
  * Reads the measurement options once (setups, --analyze, --runs, --write, --check-results, --full).
  */
-export function measureSettings(values: OptionValues, cwd: string): MeasureSettings {
+export function measureSettings({ values, cwd, progress }: MeasureContext): MeasureSettings {
 	return {
+		progress,
 		setups: readSetups(values, "setup", cwd),
 		indexes: [],
 		analyzeTables: csvOption(values, "analyze"),
@@ -165,11 +171,10 @@ export function measureSettings(values: OptionValues, cwd: string): MeasureSetti
  * Builds the measurement input shared by explain, compare and drizzle from the parsed options.
  */
 export function measureInput(
-	values: OptionValues,
-	cwd: string,
+	context: MeasureContext,
 	query: MeasuredQuery,
 	params: unknown[],
 	mode: PlanMode,
 ): MeasureInput {
-	return { ...measureSettings(values, cwd), query, params, mode };
+	return { ...measureSettings(context), query, params, mode };
 }

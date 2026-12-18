@@ -1,9 +1,10 @@
 import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, listOption, type OptionSpec, type OptionValues, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
-import { bytes, int, section, table, truncate } from "@packages/kit/format";
+import { bytes, int, truncate } from "@packages/kit/format";
 import type { Session } from "@packages/pg/connection";
 import { assertMeasurableQuery } from "@packages/pg/guard";
+import type { Ui } from "@packages/tui/ui";
 import type { VerifyCheck } from "../domain/verification.ts";
 import type { VerifyScenario } from "../infrastructure/param-mapping.ts";
 import {
@@ -49,11 +50,11 @@ export const verifyCommand: Command<Session> = {
 	].join("\n"),
 	run: async (context) => {
 		const proposal = await readProposal(context.values, context.cwd);
-		const settings = measureSettings(context.values, context.cwd);
+		const settings = measureSettings(context);
 		const verification = await verifyProposal(await context.connect(), settings, proposal);
 
 		return {
-			text: verificationText(proposal, verification),
+			text: verificationText(proposal, verification, context.ui),
 			json: {
 				query: proposal.query.text,
 				candidateQuery: proposal.candidate.query.text,
@@ -90,39 +91,47 @@ async function readProposal(values: OptionValues, cwd: string): Promise<Proposal
 	};
 }
 
-function verificationText(proposal: Proposal, verification: Verification): string {
+function verificationText(proposal: Proposal, verification: Verification, ui: Ui): string {
 	const rewrite =
 		proposal.candidate.query === proposal.query
-			? ""
-			: `\ncandidate query: ${truncate(proposal.candidate.query.text, 300)}`;
-	const indexes = proposal.candidate.indexes.map((ddl) => `\ncandidate index: ${ddl}`).join("");
+			? []
+			: [ui.field("candidate query", truncate(proposal.candidate.query.text, 300))];
+	const indexes = proposal.candidate.indexes.map((ddl) => ui.field("candidate index", ddl));
 	const { verdict } = verification;
 
-	return [
-		`query: ${truncate(proposal.query.text, 300)}${rewrite}${indexes}`,
-		section("Scenarios", scenariosText(verification.scenarios)),
-		section("Checks", checksText(verification.checks)),
-		section("Verdict", `${verdict.decision.toUpperCase()}: ${verdict.reason}`),
+	const text = [
+		[ui.field("query", truncate(proposal.query.text, 300)), ...rewrite, ...indexes].join("\n"),
+		ui.section("Scenarios", scenariosText(verification.scenarios, ui)),
+		ui.section("Checks", checksText(verification.checks, ui)),
+		ui.section("Verdict", ui.box(ui.verdict(verdict.decision, verdict.reason))),
 	].join("\n");
+
+	return `${text}${ui.recap(`${ui.badge(verdict.decision)}  ${verdict.reason}`)}`;
 }
 
-function scenariosText(scenarios: VerifyScenario[]): string {
+function scenariosText(scenarios: VerifyScenario[], ui: Ui): string {
 	const rows = scenarios.map((scenario) => [
 		scenario.name,
 		JSON.stringify(scenario.params),
 		scenario.values.map((value) => `$${value.param} ${value.column}: ${value.rule}`).join("; ") || "--params",
 	]);
 
-	return table(["scenario", "params", "picked by"], rows);
+	return ui.table(["scenario", "params", "picked by"], rows);
 }
 
-function checksText(checks: VerifyCheck[]): string {
-	const rows = checks.map((check) => [check.check, check.scenario ?? "", check.status, detailOf(check)]);
+function checksText(checks: VerifyCheck[], ui: Ui): string {
+	const rows = checks.map((check) => [check.check, check.scenario ?? "", statusOf(check, ui), detailOf(check)]);
 	const notes = checks
 		.filter((check) => check.status !== "pass" || check.check === "write_cost")
 		.map((check) => `${check.check} ${check.scenario ?? check.index ?? ""}: ${check.reason}`);
 
-	return [table(["check", "scenario", "status", "measured"], rows), ...notes].join("\n");
+	return [ui.table(["check", "scenario", "status", "measured"], rows), ...notes].join("\n");
+}
+
+function statusOf({ status }: VerifyCheck, ui: Ui): string {
+	if (status === "pass") return ui.tone(status, "good");
+
+	return ui.tone(status, status === "fail" ? "bad" : "warn");
 }
 
 function detailOf(check: VerifyCheck): string {

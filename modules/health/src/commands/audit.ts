@@ -60,7 +60,7 @@ export function createAuditCommand(renderer: DdlRenderer): Command<Session> {
 			const json = outputSchemas.audit.parse({ ...rows, findings: findings.map(toJson) });
 
 			return {
-				text: auditText(rows),
+				text: auditText(rows, context.ui),
 				json,
 				findings: [...findings.map(({ rule, hint }) => ({ rule, hint })), ...(json.security?.findings ?? [])],
 			};

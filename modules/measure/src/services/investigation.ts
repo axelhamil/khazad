@@ -239,13 +239,25 @@ async function measureScenarios(
 	const measured: ScenarioRun[] = [];
 
 	for (const scenario of scenarios) {
-		const custom: MeasureInput = { ...settings, query, params: scenario.params, mode: "custom" };
+		const custom: MeasureInput = {
+			...settings,
+			query,
+			params: scenario.params,
+			mode: "custom",
+			progress: settings.progress.within(`${scenario.name} custom`),
+		};
 
 		measured.push({ scenario: scenario.name, mode: "custom", measurement: await measure(session, custom) });
 
 		if (query.paramCount === 0) continue;
 
-		const generic: MeasureInput = { ...settings, query, params: scenario.params, mode: "generic" };
+		const generic: MeasureInput = {
+			...settings,
+			query,
+			params: scenario.params,
+			mode: "generic",
+			progress: settings.progress.within(`${scenario.name} generic`),
+		};
 
 		measured.push({ scenario: scenario.name, mode: "generic", measurement: await measure(session, generic) });
 	}

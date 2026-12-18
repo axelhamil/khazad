@@ -1,9 +1,10 @@
 import { outputSchemas } from "@packages/contract/outputs";
 import { type Command, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
-import { age, int, ms, table, truncate } from "@packages/kit/format";
+import { age, int, ms, truncate } from "@packages/kit/format";
 import { type JsonObject, num, optNum, optStr, str } from "@packages/kit/values";
 import type { Session } from "@packages/pg/connection";
+import type { Ui } from "@packages/tui/ui";
 import { sqlCommentTags } from "../domain/sql-comment-tags.ts";
 import { readStatements, type StatementsData } from "../infrastructure/statements.ts";
 
@@ -42,7 +43,7 @@ export const statementsCommand: Command<Session> = {
 		const read = await (await context.connect()).transaction("read", (tx) => readStatements(tx, orderColumn, limit));
 		const data = { ...read, rows: read.rows.map(withTags) };
 
-		return { text: statementsText(data), json: outputSchemas.statements.parse(data) };
+		return { text: statementsText(data, context.ui), json: outputSchemas.statements.parse(data) };
 	},
 };
 
@@ -62,7 +63,7 @@ function tagsText(row: JsonObject): string {
 		.join(",")}] `;
 }
 
-function statementsText(data: StatementsData): string {
+function statementsText(data: StatementsData, ui: Ui): string {
 	if (!data.available) return data.message;
 
 	const since =
@@ -79,5 +80,5 @@ function statementsText(data: StatementsData): string {
 		truncate(`${tagsText(row)}${str(row, "query")}`, QUERY_WIDTH),
 	]);
 
-	return `counters since ${since}\n${table(["calls", "total", "mean", "max", "rows/call", "hit", "read", "temp", "query"], rows)}`;
+	return `${ui.tone(`counters since ${since}`, "muted")}\n${ui.table(["calls", "total", "mean", "max", "rows/call", "hit", "read", "temp", "query"], rows)}`;
 }

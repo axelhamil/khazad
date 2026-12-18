@@ -19,6 +19,15 @@ import {
 import { describeError, errorKind, UsageError } from "@packages/kit/errors";
 import { openSession, type Session } from "@packages/pg/connection";
 import { findGitRoot } from "@packages/pg/url";
+import { type LiveProgress, liveProgress, type Progress, silentProgress } from "@packages/tui/progress";
+import {
+	detectTerminal,
+	type Environment,
+	type OutputStream,
+	PLAIN_TERMINAL,
+	type Terminal,
+} from "@packages/tui/terminal";
+import { plainUi, richUi, type Ui } from "@packages/tui/ui";
 import packageJson from "../package.json" with { type: "json" };
 import { COMMANDS } from "./cli.container.ts";
 import { closeAfter } from "./close-after.ts";
@@ -81,65 +90,114 @@ const SAFETY = [
 ].join("\n");
 
 /**
- * Full help text: every command with its usage and options.
+ * Full help text: every command with its usage and options, drawn by `ui` (plain by default).
  */
-export function helpText(): string {
+export function helpText(ui: Ui = plainUi): string {
 	const commands = COMMANDS.map((command) => `khazad ${command.usage}\n  ${command.summary}\n${command.help}`).join(
 		"\n\n",
 	);
 
-	return `khazad: measure and optimize PostgreSQL queries on a local database (13 to 19)\n\n${commands}\n\nGlobal options:\n${GLOBAL_HELP}\n\n${EXIT_CODES}\n\n${SAFETY}\n`;
+	return ui.help(
+		`khazad: measure and optimize PostgreSQL queries on a local database (13 to 19)\n\n${commands}\n\nGlobal options:\n${GLOBAL_HELP}\n\n${EXIT_CODES}\n\n${SAFETY}\n`,
+	);
 }
+
+/** The streams and environment a run reads and writes; the tests pass fakes. */
+export interface Io {
+	stdout: OutputStream;
+	stderr: OutputStream;
+	env: Environment;
+}
+
+const PROCESS_IO: Io = { stdout: process.stdout, stderr: process.stderr, env: process.env };
+
+const MACHINE_FORMATS = ["--json", "--sarif"];
+const SIGINT_EXIT = 130;
 
 /**
  * Parses argv, runs the command on a guarded session and prints its output.
  * Contract: never throws; returns the exit code of `EXIT`: 0 ok, 1 a finding matches `--fail-on`,
  * 2 usage, 3 unsafe target, 4 database or runtime error. With `--json`, stdout holds exactly one
- * envelope, the failure one on error, and the human message goes to stderr only.
+ * envelope, the failure one on error, and the human message goes to stderr only. Human text is styled
+ * only on a color terminal (`detectTerminal`); live progress goes to stderr only, never with `--json` or
+ * `--sarif`, and is erased before anything else is printed, on success and on failure.
  */
-export async function main(argv: string[], cwd = process.cwd()): Promise<ExitCode> {
+export async function main(argv: string[], cwd = process.cwd(), io: Io = PROCESS_IO): Promise<ExitCode> {
 	const [name, ...rest] = argv;
 	const command = COMMANDS.find((candidate) => candidate.name === name);
+	const terminal = detectTerminal(io.env, io.stdout, io.stderr);
+	const ui = uiFor(terminal);
 
 	if (!name) {
-		process.stderr.write(helpText());
+		io.stderr.write(helpText());
 
 		return EXIT.usage;
 	}
 
 	if (name === "help" || name === "--help" || name === "-h") {
-		process.stdout.write(helpText());
+		io.stdout.write(helpText(ui));
 
 		return EXIT.ok;
 	}
 
 	if (!command) {
-		process.stderr.write(
+		io.stderr.write(
 			`khazad: unknown command "${name}". Commands: ${COMMANDS.map((item) => item.name).join(", ")}. See khazad --help.\n`,
 		);
 
 		return EXIT.usage;
 	}
 
-	try {
-		const run = await execute(command, rest, cwd);
+	const machine = rest.some((arg) => MACHINE_FORMATS.includes(arg));
+	const progress = terminal.animate && !machine ? liveProgress(io.stderr, terminal) : silentProgress;
 
-		printLine(process.stdout, run.printed);
+	try {
+		const run = await withProgress(progress, () => execute(command, rest, cwd, { ui, progress }));
+
+		printLine(io.stdout, run.printed);
 
 		return run.exitCode;
 	} catch (error) {
-		return reportFailure(command.name, error, rest.includes("--json"));
+		return reportFailure(io, command.name, error, rest.includes("--json"));
 	}
 }
 
 /**
- * Runs one command and returns what it prints, whatever `--fail-on` decides; used by the tests.
+ * Runs one command and returns what it prints, whatever `--fail-on` decides; used by the tests. The text
+ * is styled for `terminal` (plain by default); progress is silent.
  * Contract: throws what the command throws.
  */
-export async function runCommand(command: Command<Session>, args: string[], cwd: string): Promise<string> {
-	const run = await execute(command, args, cwd);
+export async function runCommand(
+	command: Command<Session>,
+	args: string[],
+	cwd: string,
+	terminal: Terminal = PLAIN_TERMINAL,
+): Promise<string> {
+	const run = await execute(command, args, cwd, { ui: uiFor(terminal), progress: silentProgress });
 
 	return run.printed;
+}
+
+function uiFor(terminal: Terminal): Ui {
+	return terminal.color ? richUi(terminal) : plainUi;
+}
+
+async function withProgress<T>(progress: LiveProgress, work: () => Promise<T>): Promise<T> {
+	if (progress === silentProgress) return work();
+
+	const interrupted = () => {
+		progress.stop();
+		process.exit(SIGINT_EXIT);
+	};
+
+	process.once("SIGINT", interrupted);
+
+	try {
+		return await work();
+	} finally {
+		process.off("SIGINT", interrupted);
+		progress.stop();
+	}
 }
 
 interface Run {
@@ -147,12 +205,19 @@ interface Run {
 	exitCode: typeof EXIT.ok | typeof EXIT.findings;
 }
 
-async function execute(command: Command<Session>, args: string[], cwd: string): Promise<Run> {
+interface Display {
+	ui: Ui;
+	progress: Progress;
+}
+
+async function execute(command: Command<Session>, args: string[], cwd: string, display: Display): Promise<Run> {
 	const { values: flags, positionals } = parse(command, args);
 
 	if (flags.help === true)
 		return {
-			printed: `khazad ${command.usage}\n  ${command.summary}\n${command.help}\n\nGlobal options:\n${GLOBAL_HELP}`,
+			printed: display.ui.help(
+				`khazad ${command.usage}\n  ${command.summary}\n${command.help}\n\nGlobal options:\n${GLOBAL_HELP}`,
+			),
 			exitCode: EXIT.ok,
 		};
 
@@ -168,6 +233,8 @@ async function execute(command: Command<Session>, args: string[], cwd: string): 
 
 	let session: Session | undefined;
 	const connect = async () => {
+		if (!session) display.progress.step("connecting");
+
 		session ??= await openSession({
 			resolved: resolveUrl(stringOption(values, "url"), config, cwd),
 			statementTimeout: defaultedOption(values, "timeout"),
@@ -178,7 +245,7 @@ async function execute(command: Command<Session>, args: string[], cwd: string): 
 	};
 
 	const output = await closeAfter(
-		() => command.run({ connect, values, positionals, cwd }),
+		() => command.run({ connect, values, positionals, cwd, ...display }),
 		async () => session?.close(),
 	);
 
@@ -191,7 +258,7 @@ async function execute(command: Command<Session>, args: string[], cwd: string): 
 	if (failed && failOnMode === "new") nameRegressions(regressionsOf(stateDir, findings));
 
 	return {
-		printed: render(command.name, output, { findings, session, values, cwd }),
+		printed: render(command.name, output, { findings, session, values, cwd, ui: display.ui }),
 		exitCode: failed ? EXIT.findings : EXIT.ok,
 	};
 }
@@ -237,18 +304,17 @@ function parse(command: Command<Session>, args: string[]): { values: OptionValue
 	}
 }
 
-function reportFailure(name: string, error: unknown, json: boolean): ExitCode {
+function reportFailure(io: Io, name: string, error: unknown, json: boolean): ExitCode {
 	const message = describeError(error);
 
-	process.stderr.write(`khazad ${name}: ${message}\n`);
+	io.stderr.write(`khazad ${name}: ${message}\n`);
 
-	if (json)
-		printLine(process.stdout, JSON.stringify(failureEnvelope(name, { code: errorKind(error), message }), null, 2));
+	if (json) printLine(io.stdout, JSON.stringify(failureEnvelope(name, { code: errorKind(error), message }), null, 2));
 
 	return exitCodeOf(error);
 }
 
-function printLine(stream: NodeJS.WriteStream, text: string): void {
+function printLine(stream: OutputStream, text: string): void {
 	stream.write(text.endsWith("\n") ? text : `${text}\n`);
 }
 
@@ -257,16 +323,23 @@ interface Rendering {
 	session: Session | undefined;
 	values: OptionValues;
 	cwd: string;
+	ui: Ui;
 }
 
-function render(name: string, output: CommandOutput, { findings, session, values, cwd }: Rendering): string {
+function render(name: string, output: CommandOutput, { findings, session, values, cwd, ui }: Rendering): string {
 	if (values.json === true) return JSON.stringify(successEnvelope(name, output.json, session), null, 2);
 
 	if (values.sarif === true) return JSON.stringify(sarifLog(findings, cwd), null, 2);
 
 	if (!session) return output.text;
 
-	return `db: ${session.origin.url} (from ${session.origin.source}) · PostgreSQL ${session.capabilities.version}\n${output.text}`;
+	const connection = ui.connection({
+		url: session.origin.url,
+		source: session.origin.source,
+		version: session.capabilities.version,
+	});
+
+	return `${connection}\n${output.text}`;
 }
 
 function sarifLog(findings: readonly CommandFinding[], cwd: string) {

@@ -20,11 +20,11 @@ Owner request after open sourcing: the human output is plain text. A first-time 
 
 ## Acceptance criteria
 
-- [ ] `--json` and `--sarif` output byte-identical to before (snapshot tests); piped or `NO_COLOR` human output has no ANSI escape (test).
-- [ ] TTY output rendered in tests through a fake TTY: colors, badges and tables asserted on a stripped and a raw snapshot.
-- [ ] Spinner and progress never write to stdout and leave no residue on a failure (test with a failing setup).
-- [ ] Visual proof: recordings (asciinema cast or GIF from a VHS tape) of `explain`, `compare` and `advise-index`, the GIF embedded in the README.
-- [ ] Full chain green; the agent prompt still parses `--json` only.
+- [x] `--json` and `--sarif` output byte-identical to before (snapshot tests); piped or `NO_COLOR` human output has no ANSI escape (test).
+- [x] TTY output rendered in tests through a fake TTY: colors, badges and tables asserted on a stripped and a raw snapshot.
+- [x] Spinner and progress never write to stdout and leave no residue on a failure (test with a failing setup).
+- [x] Visual proof: recordings (asciinema cast or GIF from a VHS tape) of `explain`, `compare` and `advise-index`, the GIF embedded in the README.
+- [x] Full chain green; the agent prompt still parses `--json` only.
 
 ## Depends on
 

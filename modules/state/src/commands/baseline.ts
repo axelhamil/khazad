@@ -1,6 +1,7 @@
 import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, flagOption, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
+import type { Ui } from "@packages/tui/ui";
 import { resolveStateDir } from "../infrastructure/state-dir.ts";
 import { acceptInBaseline, type BaselineResult, listBaseline, pruneInBaseline } from "../services/baseline-service.ts";
 
@@ -28,7 +29,7 @@ export const baselineCommand: Command<unknown> = {
 		"  baseline.json holds fingerprints and rule ids only: commit it, ignore the rest of .khazad/ (init suggests the lines)",
 		"  no database: nothing is measured or opened",
 	].join("\n"),
-	run: async ({ values, positionals, cwd }) => {
+	run: async ({ values, positionals, cwd, ui }) => {
 		const action = actionOf(positionals[0]);
 		const dir = resolveStateDir(cwd, stringOption(values, "state-dir"));
 		const result = runAction(action, dir, positionals[1], flagOption(values, "all-current"));
@@ -40,7 +41,7 @@ export const baselineCommand: Command<unknown> = {
 			warnings: result.warnings,
 		} satisfies CommandResult<"baseline">;
 
-		return { text: baselineText(json), json };
+		return { text: baselineText(json, ui), json };
 	},
 };
 
@@ -65,10 +66,10 @@ function runAction(action: Action, dir: string, fingerprint: string | undefined,
 	return acceptInBaseline(dir, fingerprint, new Date().toISOString());
 }
 
-function baselineText(result: CommandResult<"baseline">): string {
+function baselineText(result: CommandResult<"baseline">, ui: Ui): string {
 	const { baseline } = result;
 	const lines = [
-		...result.warnings.map((warning) => `warning: ${warning}`),
+		...result.warnings.map((warning) => ui.tone(`warning: ${warning}`, "warn")),
 		`baseline ${result.dir}: ${baseline.findings.length} accepted findings, ${baseline.fine.length} statements checked fine${result.action === "list" ? "" : ` (${result.changed} changed)`}`,
 		...baseline.findings.map((entry) => `  finding ${entry.fingerprint} ${entry.rule} (accepted ${entry.acceptedAt})`),
 		...baseline.fine.map((entry) => `  fine    ${entry.fingerprint} (checked ${entry.checkedAt})`),

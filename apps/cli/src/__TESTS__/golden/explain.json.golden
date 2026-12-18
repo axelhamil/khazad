@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "command": "explain",
+  "ok": true,
+  "connection": {
+  "url": "postgres://postgres:***@127.0.0.1:PORT/khazad_test",
+  "source": "--url"
+  },
+  "server": {
+  "version": V,
+  "versionNum": V
+  },
+  "result": {
+  "query": "SELECT id, created_at FROM events\nWHERE tenant_id = 8\nORDER BY created_at DESC LIMIT 20",
+  "params": [],
+  "custom": {
+  "mode": "custom",
+  "explainOptions": [
+  "ANALYZE",
+  "BUFFERS",
+  "SETTINGS",
+  "SERIALIZE",
+  "MEMORY"
+  ],
+  "cold": {
+  "executionMs": T,
+  "planningMs": T,
+  "sharedHit": 1112,
+  "sharedRead": T,
+  "sharedDirtied": 0,
+  "sharedWritten": 0,
+  "tempRead": 0,
+  "tempWritten": 0,
+  "serializeMs": T,
+  "serializeKb": 1,
+  "rows": 20
+  },
+  "median": {
+  "executionMs": T,
+  "planningMs": T,
+  "sharedHit": 1112,
+  "sharedRead": T,
+  "sharedDirtied": 0,
+  "sharedWritten": 0,
+  "tempRead": 0,
+  "tempWritten": 0,
+  "serializeMs": T,
+  "serializeKb": 1,
+  "rows": 20
+  },
+  "runs": [
+  {
+  "executionMs": T,
+  "planningMs": T,
+  "sharedHit": 1112,
+  "sharedRead": T,
+  "sharedDirtied": 0,
+  "sharedWritten": 0,
+  "tempRead": 0,
+  "tempWritten": 0,
+  "serializeMs": T,
+  "serializeKb": 1,
+  "rows": 20
+  },
+  {
+  "executionMs": T,
+  "planningMs": T,
+  "sharedHit": 1112,
+  "sharedRead": T,
+  "sharedDirtied": 0,
+  "sharedWritten": 0,
+  "tempRead": 0,
+  "tempWritten": 0,
+  "serializeMs": T,
+  "serializeKb": 1,
+  "rows": 20
+  },
+  {
+  "executionMs": T,
+  "planningMs": T,
+  "sharedHit": 1112,
+  "sharedRead": T,
+  "sharedDirtied": 0,
+  "sharedWritten": 0,
+  "tempRead": 0,
+  "tempWritten": 0,
+  "serializeMs": T,
+  "serializeKb": 1,
+  "rows": 20
+  }
+  ],
+  "findings": [
+  {
+  "rule": "seq_scan_selective_filter",
+  "node": "Seq Scan on events",
+  "path": "0.0.0",
+  "costMs": T,
+  "buffers": 1112,
+  "numbers": {
+  "pages": 1112,
+  "rows_per_loop": 200,
+  "removed_per_loop": 29800,
+  "filtered_pct": 99.33,
+  "ms": T
+  },
+  "hint": "seq scan reads 1112 pages to keep D of rows: an index on the filter columns ((tenant_id = 8)) should serve it",
+  "location": {
+  "file": "../apps/cli/src/__TESTS__/golden/events-tenant.sql",
+  "line": 1
+  },
+  "fingerprint": "f1:2c2757dfc15bb2e7",
+  "statement": "s1:650eea2963d4d699"
+  }
+  ],
+  "planShape": "0:Limit | 0.0:Sort | 0.0.0:Seq Scan on events",
+  "textPlan": "Limit  (cost=1492.32..1492.37 rows=20 width=12) (actual time=T rows=20.00 loops=1)\n  Buffers: shared hit=1112\n  ->  Sort  (cost=1492.32..1492.82 rows=200 width=12) (actual time=T rows=20.00 loops=1)\n  Sort Key: created_at DESC\n  Sort Method: top-N heapsort  Memory: M\n  Buffers: shared hit=1112\n  ->  Seq Scan on events  (cost=0.00..1487.00 rows=200 width=12) (actual time=T rows=200.00 loops=1)\n  Filter: (tenant_id = 8)\n  Rows Removed by Filter: 29800\n  Buffers: shared hit=1112\nSettings: max_parallel_workers_per_gather = '0', plan_cache_mode = 'force_custom_plan'\nPlanning:\n  Memory: used=1kB  allocated=8kB\nPlanning Time=T\nSerialization: time=T  output=1kB  format=text\nExecution Time=T",
+  "hiddenPlanLines": 0,
+  "rowCount": 20,
+  "indexes": [],
+  "indexesUsed": []
+  }
+  }
+}

@@ -65,6 +65,10 @@ KEEP: buffers -94.8 %, time -96.4 %
 
 Every candidate was created for real, measured, then rolled back. Nothing was left behind.
 
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="khazad in a terminal: explain finds a seq scan, compare measures an index and prints a green KEEP badge, advise-index screens candidates with hypopg, measures three under a live progress line and boxes the winner" width="100%">
+</p>
+
 > [!TIP]
 > Already using Claude Code, Codex or OpenCode? Run `khazad install --harness claude` (or `codex`, `opencode`) and ask the `sql-optimizer` agent to look at a slow query, or type `/khazad-slow`. It measures before it claims. On Claude Code only, the plugin marketplace is one step: `claude plugin marketplace add axelhamil/khazad` then `claude plugin install khazad@khazad` (agent and commands, no CLI install).
 
@@ -200,6 +204,8 @@ OpenCode, in `opencode.json`:
 ### In CI and scripts
 
 `--json` prints machine output with a versioned schema, `--sarif` writes a SARIF 2.1.0 log for code scanning (uris relative to `%SRCROOT%`, the git root), and `--fail-on any` (or a list of rule ids) turns findings into a failing exit code.
+
+In a terminal khazad draws colors, a live progress line on stderr while it measures, and a closing recap. Piped, in CI, with `NO_COLOR` or `TERM=dumb` it prints plain text with no escape sequence; `FORCE_COLOR=1` forces colors (never the progress line), `FORCE_COLOR=0` turns them off. `--json` and `--sarif` are never styled.
 
 | Exit code | Meaning |
 | --- | --- |

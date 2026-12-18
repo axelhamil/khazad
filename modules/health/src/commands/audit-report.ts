@@ -1,5 +1,6 @@
-import { age, bytes, int, pct, section, table } from "@packages/kit/format";
+import { age, bytes, int, pct } from "@packages/kit/format";
 import { type JsonObject, num, optNum, str } from "@packages/kit/values";
+import type { Ui } from "@packages/tui/ui";
 import {
 	CACHE_HIT_MIN_RATIO,
 	CACHE_HIT_MIN_TABLE_BYTES,
@@ -18,29 +19,34 @@ interface AuditSection {
 	proposal: string;
 }
 
-export function auditText(findings: AuditFindings & { security?: SecurityAudit }): string {
+export function auditText(findings: AuditFindings & { security?: SecurityAudit }, ui: Ui): string {
 	const since = optNum(findings.countersSince, "age");
 	const origin = findings.countersSince.since_start === true ? "server start (never reset)" : "last stats reset";
 	const header = `usage counters cover ${age(since)} (since ${origin}); a replica may use indexes unused here. Proposals only.`;
 
-	const security = findings.security ? [securityText(findings.security)] : [];
+	const security = findings.security ? [securityText(findings.security, ui)] : [];
 
-	return [header, ...sections(findings).map(renderSection), ...security].join("\n");
+	return [ui.tone(header, "muted"), ...sections(findings).map((audit) => renderSection(audit, ui)), ...security].join(
+		"\n",
+	);
 }
 
-function securityText(audit: SecurityAudit): string {
+function securityText(audit: SecurityAudit, ui: Ui): string {
 	const role = audit.appRole ? `app role ${audit.appRole}` : "no app role";
 	const rows = audit.findings.map((finding) => [finding.rule, finding.scope, finding.hint]);
-	const found = rows.length === 0 ? "none" : table(["rule", "scope", "finding"], rows);
+	const found = rows.length === 0 ? ui.tone("none", "muted") : ui.table(["rule", "scope", "finding"], rows);
 	const skipped = audit.notChecked.map(({ rules, reason }) => `not checked: ${rules.join(", ")}: ${reason}`);
 
-	return section(`Security (${rows.length}, ${role})`, [found, ...skipped].join("\n"));
+	return ui.section(`Security (${rows.length}, ${role})`, [found, ...skipped].join("\n"));
 }
 
-function renderSection(audit: AuditSection): string {
-	if (audit.rows.length === 0) return section(`${audit.title} (0)`, "none");
+function renderSection(audit: AuditSection, ui: Ui): string {
+	if (audit.rows.length === 0) return ui.section(`${audit.title} (0)`, ui.tone("none", "muted"));
 
-	return section(`${audit.title} (${audit.rows.length})`, `${table(audit.header, audit.rows)}\n-> ${audit.proposal}`);
+	return ui.section(
+		`${audit.title} (${audit.rows.length})`,
+		`${ui.table(audit.header, audit.rows)}\n${ui.tone(`-> ${audit.proposal}`, "accent")}`,
+	);
 }
 
 function sections(findings: AuditFindings): AuditSection[] {

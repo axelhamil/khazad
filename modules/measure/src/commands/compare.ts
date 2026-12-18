@@ -2,9 +2,10 @@ import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, type CommandContext, flagOption, listOption, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
 import { statementFingerprint } from "@packages/kit/fingerprint";
-import { delta, int, ms, section, table, truncate } from "@packages/kit/format";
+import { delta, int, ms, truncate } from "@packages/kit/format";
 import type { Session } from "@packages/pg/connection";
 import { assertMeasurableQuery, type MeasuredQuery } from "@packages/pg/guard";
+import type { Ui } from "@packages/tui/ui";
 import type { Measurement } from "../domain/measurement.ts";
 import type { SourceLocation } from "../domain/plan-analysis.ts";
 import { buffersOf, type Verdict } from "../domain/verdict.ts";
@@ -79,9 +80,9 @@ export async function runComparison(
 
 	if (unchanged) throw new UsageError("compare needs a candidate: --after-file, --index or --after-setup.");
 
-	const baselineInput = measureInput(context.values, context.cwd, query, params, "custom");
+	const baselineInput = measureInput(context, query, params, "custom");
 	const candidateInput: MeasureInput = {
-		...measureInput(context.values, context.cwd, candidate.query, candidate.params ?? params, "custom"),
+		...measureInput(context, candidate.query, candidate.params ?? params, "custom"),
 		indexes: candidate.indexes,
 		setups: [...baselineInput.setups, ...setupScripts(candidate.setupPaths, "after-setup", context.cwd)],
 	};
@@ -92,7 +93,10 @@ export async function runComparison(
 	const full = flagOption(context.values, "full");
 
 	return {
-		text: comparisonText(query, candidate.query, params, before, afterMeasurement, verdict, hypothetical),
+		text: comparisonText(context.ui, { query, after: candidate.query, params }, before, afterMeasurement, {
+			verdict,
+			hypothetical,
+		}),
 		json: {
 			query: query.text,
 			candidateQuery: candidate.query.text,
@@ -108,16 +112,66 @@ export async function runComparison(
 	};
 }
 
+interface ComparedQueries {
+	query: MeasuredQuery;
+	after: MeasuredQuery;
+	params: unknown[];
+}
+
+interface ComparisonOutcome {
+	verdict: Verdict;
+	hypothetical: HypotheticalResult | undefined;
+}
+
 function comparisonText(
-	query: MeasuredQuery,
-	after: MeasuredQuery,
-	params: unknown[],
+	ui: Ui,
+	{ query, after, params }: ComparedQueries,
 	before: Measurement,
 	candidate: Measurement,
-	verdict: Verdict,
-	hypothetical: HypotheticalResult | undefined,
+	{ verdict, hypothetical }: ComparisonOutcome,
 ): string {
-	const rewrite = after === query ? "" : `\ncandidate query: ${truncate(after.text, 300)}`;
+	const rewrite = after === query ? [] : [ui.field("candidate query", truncate(after.text, 300))];
+	const parts = [
+		[ui.field("query", truncate(query.text, 300)), ...rewrite, ui.field("params", JSON.stringify(params))].join("\n"),
+		ui.section(
+			"Before / after",
+			`${ui.table(["metric", "before", "after", "delta"], deltaRows(before, candidate, ui))}${bufferBars(before, candidate, ui)}`,
+		),
+		ui.section("Verdict", ui.box(`${ui.verdict(verdict.decision, verdict.reason)}\n${ui.field("rule", verdict.rule)}`)),
+	];
+
+	if (hypothetical) parts.push(ui.section("Hypothetical pass (hypopg)", hypotheticalText(hypothetical)));
+
+	parts.push(
+		measurementText(before, "Before (custom plan)", ui),
+		measurementText(candidate, "After (custom plan)", ui),
+	);
+
+	return `${parts.join("\n")}${ui.recap(`${ui.badge(verdict.decision)}  ${verdict.reason}`)}`;
+}
+
+function bufferBars(before: Measurement, candidate: Measurement, ui: Ui): string {
+	return ui.deltaBars([
+		{
+			label: "buffers",
+			before: buffersOf(before),
+			after: buffersOf(candidate),
+			beforeText: int(buffersOf(before)),
+			afterText: int(buffersOf(candidate)),
+			change: delta(buffersOf(before), buffersOf(candidate)),
+		},
+		{
+			label: "time",
+			before: before.median.executionMs,
+			after: candidate.median.executionMs,
+			beforeText: ms(before.median.executionMs),
+			afterText: ms(candidate.median.executionMs),
+			change: delta(before.median.executionMs, candidate.median.executionMs),
+		},
+	]);
+}
+
+function deltaRows(before: Measurement, candidate: Measurement, ui: Ui): string[][] {
 	const rows = [
 		[
 			"execution (median)",
@@ -156,17 +210,13 @@ function comparisonText(
 			before.rowCount === candidate.rowCount ? "same" : "DIFFERENT",
 		],
 	];
-	const parts = [
-		`query: ${truncate(query.text, 300)}${rewrite}\nparams: ${JSON.stringify(params)}`,
-		section("Before / after", table(["metric", "before", "after", "delta"], rows)),
-		section("Verdict", `${verdict.decision.toUpperCase()}: ${verdict.reason}\nrule: ${verdict.rule}`),
-	];
 
-	if (hypothetical) parts.push(section("Hypothetical pass (hypopg)", hypotheticalText(hypothetical)));
-
-	parts.push(measurementText(before, "Before (custom plan)"), measurementText(candidate, "After (custom plan)"));
-
-	return parts.join("\n");
+	return rows.map(([metric = "", baseline = "", after = "", change = ""]) => [
+		metric,
+		baseline,
+		after,
+		ui.change(change),
+	]);
 }
 
 function hypotheticalText(result: HypotheticalResult): string {

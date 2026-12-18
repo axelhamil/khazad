@@ -2,9 +2,10 @@ import { resolve } from "node:path";
 import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
-import { section } from "@packages/kit/format";
+
 import { isObject, type JsonObject } from "@packages/kit/values";
 import type { Session } from "@packages/pg/connection";
+import type { Ui } from "@packages/tui/ui";
 import { generateStatements, type KitApi, loadKitApi, resolveCasing } from "../services/drizzle-ddl.ts";
 import { migratorTransaction, resolveDrizzleOrm } from "../services/drizzle-facts.ts";
 import { importUserFile, loadRepoOrm } from "../services/drizzle-runtime.ts";
@@ -42,7 +43,7 @@ export const drizzleDdlCommand: Command<Session> = {
 		const warnings = concurrentlyWarnings(statements, repoDir);
 
 		return {
-			text: ddlText(kit, casing, statements, warnings),
+			text: ddlText(context.ui, kit, casing, statements, warnings),
 			json: {
 				drizzleKit: { version: kit.version, path: kit.path },
 				casing: casing ?? null,
@@ -89,11 +90,11 @@ function concurrentlyWarnings(statements: string[], repoDir: string): string[] {
 	);
 }
 
-function ddlText(kit: KitApi, casing: string | undefined, statements: string[], warnings: string[]): string {
+function ddlText(ui: Ui, kit: KitApi, casing: string | undefined, statements: string[], warnings: string[]): string {
 	const header = `drizzle-kit ${kit.version} (${kit.path}), casing: ${casing ?? "none"}`;
-	const parts = [header, section("Migration SQL", statements.length > 0 ? statements.join("\n") : "no difference")];
+	const parts = [header, ui.section("Migration SQL", statements.length > 0 ? statements.join("\n") : "no difference")];
 
-	if (warnings.length > 0) parts.push(section("Warnings", warnings.join("\n")));
+	if (warnings.length > 0) parts.push(ui.section("Warnings", ui.tone(warnings.join("\n"), "warn")));
 
 	return parts.join("\n");
 }
