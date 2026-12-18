@@ -21,6 +21,31 @@ describe("writtenParams", () => {
 		});
 	});
 
+	test("a comma inside an array literal is no value separator: the next param keeps its own column", () => {
+		const insert = written("INSERT INTO tags (labels, user_id) VALUES (ARRAY[$1, $2]::text[], $3)");
+		const update = written("UPDATE tags SET labels = ARRAY[$1, $2], (user_id, note) = ($3, $4) WHERE id = 1");
+		const select = written("INSERT INTO tags (labels, user_id) SELECT ARRAY[[$1], [$2]], $3 FROM users");
+		const columnsOf = (params: ReturnType<typeof written>) =>
+			Object.values(params).map(({ column, bare }) => [column, bare]);
+
+		expect(columnsOf(insert)).toEqual([
+			["labels", false],
+			["labels", false],
+			["user_id", true],
+		]);
+		expect(columnsOf(update)).toEqual([
+			["labels", false],
+			["labels", false],
+			["user_id", true],
+			["note", true],
+		]);
+		expect(columnsOf(select)).toEqual([
+			["labels", false],
+			["labels", false],
+			["user_id", true],
+		]);
+	});
+
 	test("the select list of an INSERT is matched too, not its WHERE", () => {
 		const params = written('INSERT INTO "orders" ("id", "status") SELECT id, $1 FROM carts WHERE id = $2');
 

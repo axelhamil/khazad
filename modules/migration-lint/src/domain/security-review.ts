@@ -1,6 +1,7 @@
 import { EXTERNAL_ACCESS_EXTENSIONS, type SecurityRuleId } from "@packages/contract/rule-ids";
+import { keywordAt } from "@packages/kit/sql-cursor";
 import { isWord, type Token, tokenize } from "@packages/kit/sql-text";
-import { indexAtDepthZero, keywordAt, readName, skipWords, textOf, word } from "./sql-cursor.ts";
+import { readName, skipWords, textOf, word } from "./sql-names.ts";
 import type { Statement } from "./statement.ts";
 
 export interface SecurityFlag {
@@ -118,12 +119,12 @@ function policyOn(sql: string, tokens: Token[], at: number): string | undefined 
 function publicGrant({ statement, tokens }: ParsedStatement): Flagged[] {
 	if (word(tokens, 0) !== "GRANT") return [];
 
-	const onAt = keywordAt(tokens, 1, "ON");
+	const onAt = keywordAt(tokens, 1, ["ON"]);
 
 	if (onAt === -1 || !grantsToPublic(tokens, onAt)) return [];
 
 	const object = word(tokens, onAt + 1) ?? "";
-	const node = textOf(statement.sql, tokens.slice(onAt + 1, keywordAt(tokens, onAt, "TO")));
+	const node = textOf(statement.sql, tokens.slice(onAt + 1, keywordAt(tokens, onAt, ["TO"])));
 
 	if (object === "SCHEMA")
 		return grantsCreate(tokens.slice(1, onAt)) ? [{ rule: "schema_create_to_public", node }] : [];
@@ -138,11 +139,11 @@ function publicGrant({ statement, tokens }: ParsedStatement): Flagged[] {
 function publicDefaultPrivileges({ statement, tokens }: ParsedStatement): Flagged[] {
 	if (skipWords(tokens, 0, ["ALTER", "DEFAULT", "PRIVILEGES"]) !== 3) return [];
 
-	const grantAt = keywordAt(tokens, 3, "GRANT");
+	const grantAt = keywordAt(tokens, 3, ["GRANT"]);
 
 	if (grantAt === -1 || !grantsToPublic(tokens, grantAt)) return [];
 
-	const objects = word(tokens, keywordAt(tokens, grantAt, "ON") + 1);
+	const objects = word(tokens, keywordAt(tokens, grantAt, ["ON"]) + 1);
 
 	if (objects !== "TABLES" && objects !== "SEQUENCES") return [];
 
@@ -152,11 +153,11 @@ function publicDefaultPrivileges({ statement, tokens }: ParsedStatement): Flagge
 }
 
 function grantsToPublic(tokens: Token[], from: number): boolean {
-	const toAt = keywordAt(tokens, from, "TO");
+	const toAt = keywordAt(tokens, from, ["TO"]);
 
 	if (toAt === -1) return false;
 
-	const endAt = indexAtDepthZero(tokens, toAt, (token) => isWord(token, "WITH") || isWord(token, "GRANTED"));
+	const endAt = keywordAt(tokens, toAt, ["WITH", "GRANTED"]);
 	const grantees = tokens.slice(toAt + 1, endAt === -1 ? undefined : endAt);
 
 	return grantees.some((token) => isWord(token, "PUBLIC"));
