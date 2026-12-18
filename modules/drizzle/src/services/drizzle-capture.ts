@@ -8,21 +8,16 @@ import { importUserFile } from "@packages/kit/repo-modules";
 import { isObject, type JsonObject } from "@packages/kit/values";
 import type { Session } from "@packages/pg/connection";
 import { assertSafeSql } from "@packages/pg/guard";
-import { guardedRunUrl, openRawConnection, runRolledBack } from "@packages/pg/repo-driver";
-import type { QueryMeasurer, SetupScript } from "../application/ports/query-measurer.port.ts";
+import { guardedRunUrl, openRawConnection, type RunSetup, runRolledBack } from "@packages/pg/repo-driver";
+import type { QueryMeasurer } from "../application/ports/query-measurer.port.ts";
 import { loadRepoDrizzle, loadSchema, type RepoDrizzle } from "./drizzle-runtime.ts";
 
-/**
- * Loads the repo's Drizzle and runs the snippet in build mode (toSQL on drizzle.mock) or, with --run,
- * on a real rolled-back connection with every query captured. Uses --schema, --driver and --run;
- * `scaleScript` runs after the --setup scripts of a --run capture.
- */
 export async function captureDrizzle(
 	measurer: QueryMeasurer,
 	context: CommandContext<Session>,
 	snippetPath: string,
 	repoDir: string,
-	scaleScript?: SetupScript,
+	scaleScript?: RunSetup,
 ): Promise<{ repo: RepoDrizzle; captured: Captured }> {
 	const repo = await loadRepoDrizzle(resolve(context.cwd, repoDir), stringOption(context.values, "driver"));
 	const schema = await loadSchema(listOption(context.values, "schema"), context.cwd);
@@ -136,7 +131,7 @@ async function runMode(
 	repo: RepoDrizzle,
 	schema: JsonObject | undefined,
 	snippet: Snippet,
-	scaleScript?: SetupScript,
+	scaleScript?: RunSetup,
 ): Promise<Captured> {
 	const url = await guardedRunUrl(context);
 	const connection = await openRawConnection(repo.driver, repo.packageDir, url, "Drizzle");
@@ -167,17 +162,22 @@ async function runMode(
 }
 
 function installSavepointTransactions(db: unknown, repo: RepoDrizzle, internal: { active: boolean }): void {
-	if (!isObject(db)) return;
+	const run = isObject(db) ? internalRunner(db, repo.orm, internal) : undefined;
 
+	if (!isObject(db) || !run) return;
+
+	Reflect.set(db, "transaction", savepointTransaction(db, run, repo.orm.TransactionRollbackError));
+}
+
+type RunInternal = (text: string) => Promise<void>;
+
+function internalRunner(db: JsonObject, orm: JsonObject, internal: { active: boolean }): RunInternal | undefined {
 	const execute = Reflect.get(db, "execute");
-	const raw =
-		isObject(repo.orm.sql) || typeof repo.orm.sql === "function" ? Reflect.get(repo.orm.sql, "raw") : undefined;
-	const RollbackError = repo.orm.TransactionRollbackError;
-	let depth = 0;
+	const raw = isObject(orm.sql) || typeof orm.sql === "function" ? Reflect.get(orm.sql, "raw") : undefined;
 
-	if (typeof execute !== "function" || typeof raw !== "function") return;
+	if (typeof execute !== "function" || typeof raw !== "function") return undefined;
 
-	const run = async (text: string) => {
+	return async (text) => {
 		internal.active = true;
 
 		try {
@@ -186,8 +186,12 @@ function installSavepointTransactions(db: unknown, repo: RepoDrizzle, internal: 
 			internal.active = false;
 		}
 	};
+}
 
-	const transaction = async (work: unknown) => {
+function savepointTransaction(db: JsonObject, run: RunInternal, RollbackError: unknown) {
+	let depth = 0;
+
+	return async (work: unknown): Promise<unknown> => {
 		if (typeof work !== "function") throw new KhazadError("db.transaction expects a callback.");
 
 		depth += 1;
@@ -213,8 +217,6 @@ function installSavepointTransactions(db: unknown, repo: RepoDrizzle, internal: 
 			depth -= 1;
 		}
 	};
-
-	Reflect.set(db, "transaction", transaction);
 }
 
 function rollback(RollbackError: unknown): never {

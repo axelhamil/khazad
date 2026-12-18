@@ -4,14 +4,15 @@ import { findingFingerprint, statementFingerprint } from "@packages/kit/fingerpr
 import { truncate } from "@packages/kit/format";
 import { groupQueries, type QueryGroup } from "@packages/kit/query-groups";
 import type { Session } from "@packages/pg/connection";
+import type { RunSetup } from "@packages/pg/repo-driver";
 import type { QueryMeasurer } from "../application/ports/query-measurer.port.ts";
 import { type ScaledStatement, scalesWithData } from "../domain/scaling.ts";
 import { captureDrizzle } from "./drizzle-capture.ts";
 import type { RepoDrizzle } from "./drizzle-runtime.ts";
 
 const SCALE_OPTION = "scale-setup";
+const TOO_FEW_SCALES = "--scale-setup needs at least two scripts, smallest data first.";
 
-/** One snippet run per `--scale-setup` script: the repo's Drizzle, the scripts' labels and every statement with its count per scale. */
 export interface ScaledCapture {
 	repo: RepoDrizzle;
 	scales: string[];
@@ -19,25 +20,20 @@ export interface ScaledCapture {
 	groups: QueryGroup[];
 }
 
-/** The `--scale-setup` scripts of a command, or none. Contract: a UsageError unless there are at least two and `--run` is set. */
-export function scaleScripts(measurer: QueryMeasurer, context: CommandContext<Session>) {
+export function scaleScripts(measurer: QueryMeasurer, context: CommandContext<Session>): RunSetup[] {
 	const paths = listOption(context.values, SCALE_OPTION);
 
 	if (paths.length === 0) return [];
 
-	if (paths.length < 2) throw new UsageError("--scale-setup needs at least two scripts, smallest data first.");
+	if (paths.length < 2) throw new UsageError(TOO_FEW_SCALES);
 
 	return measurer.scripts(paths, SCALE_OPTION, context);
 }
 
-/**
- * Runs the snippet once per scale script (each run rolled back, after the --setup scripts) and merges the statements
- * by fingerprint, `counts` following the scripts order. `groups` are those of the last run.
- */
 export async function captureScales(
 	measurer: QueryMeasurer,
 	context: CommandContext<Session>,
-	input: { snippet: string; repo: string; scripts: ReturnType<typeof scaleScripts> },
+	input: { snippet: string; repo: string; scripts: RunSetup[] },
 ): Promise<ScaledCapture> {
 	const runs: { repo: RepoDrizzle; groups: QueryGroup[] }[] = [];
 
@@ -52,7 +48,7 @@ export async function captureScales(
 
 	const last = runs.at(-1);
 
-	if (!last) throw new UsageError("--scale-setup needs at least two scripts, smallest data first.");
+	if (!last) throw new UsageError(TOO_FEW_SCALES);
 
 	return {
 		repo: last.repo,
@@ -84,7 +80,6 @@ function mergeByFingerprint(runs: QueryGroup[][]): ScaledStatement[] {
 	return [...merged.values()];
 }
 
-/** One `n_plus_one_scaling` finding per statement whose call count grows with the data, at the call site of its loop. */
 export function scalingFindings(statements: ScaledStatement[]) {
 	return statements.filter(scalesWithData).map((statement) => {
 		const node = truncate(statement.sql, 60);

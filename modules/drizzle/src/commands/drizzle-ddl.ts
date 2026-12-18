@@ -2,13 +2,16 @@ import { resolve } from "node:path";
 import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
-import { importUserFile } from "@packages/kit/repo-modules";
-import { isObject, type JsonObject } from "@packages/kit/values";
 import type { Session } from "@packages/pg/connection";
 import type { Ui } from "@packages/tui/ui";
-import { generateStatements, type KitApi, loadKitApi, resolveCasing } from "../services/drizzle-ddl.ts";
-import { migratorTransaction, resolveDrizzleOrm } from "../services/drizzle-facts.ts";
-import { loadRepoOrm } from "../services/drizzle-runtime.ts";
+import {
+	concurrentlyWarnings,
+	generateStatements,
+	type KitApi,
+	loadKitApi,
+	loadStates,
+	resolveCasing,
+} from "../services/drizzle-kit.ts";
 
 export const drizzleDdlCommand: Command<Session> = {
 	name: "drizzle-ddl",
@@ -53,42 +56,6 @@ export const drizzleDdlCommand: Command<Session> = {
 		};
 	},
 };
-
-interface SchemaStates {
-	before: JsonObject;
-	after: JsonObject;
-}
-
-async function loadStates(snippetPath: string, cwd: string, repoDir: string): Promise<SchemaStates> {
-	const { orm, pgCore } = await loadRepoOrm(repoDir);
-	const loaded = await importUserFile(snippetPath, cwd);
-	const main = loaded.default;
-
-	if (typeof main !== "function")
-		throw new UsageError(`${snippetPath} must export default a function ({ orm, pgCore }) => ({ before, after }).`);
-
-	const result: unknown = await main({ orm, pgCore });
-
-	if (!isObject(result) || !isObject(result.before) || !isObject(result.after))
-		throw new UsageError(
-			`${snippetPath} must return { before: { table, ... }, after: { table, ... } } with pgTable values.`,
-		);
-
-	return { before: result.before, after: result.after };
-}
-
-function concurrentlyWarnings(statements: string[], repoDir: string): string[] {
-	const concurrent = statements.filter((statement) => /\bconcurrently\b/i.test(statement));
-
-	if (concurrent.length === 0) return [];
-
-	if (migratorTransaction(resolveDrizzleOrm(repoDir).dir) !== "one transaction for all pending migrations") return [];
-
-	return concurrent.map(
-		(statement) =>
-			`${statement} would fail at migrate: the drizzle-orm migrator runs all pending migrations in one transaction, and CREATE INDEX CONCURRENTLY cannot run in a transaction.`,
-	);
-}
 
 function ddlText(ui: Ui, kit: KitApi, casing: string | undefined, statements: string[], warnings: string[]): string {
 	const header = `drizzle-kit ${kit.version} (${kit.path}), casing: ${casing ?? "none"}`;

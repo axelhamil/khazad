@@ -3,13 +3,13 @@ import { type Command, type CommandContext, flagOption, stringOption } from "@pa
 import { UsageError } from "@packages/kit/errors";
 import { truncate } from "@packages/kit/format";
 import type { Session } from "@packages/pg/connection";
+import type { RunSetup } from "@packages/pg/repo-driver";
 import type { Ui } from "@packages/tui/ui";
 import type { QueryMeasurer } from "../application/ports/query-measurer.port.ts";
 import { type Captured, captureDrizzle } from "../services/drizzle-capture.ts";
 import type { RepoDrizzle } from "../services/drizzle-runtime.ts";
-import { captureScales, scaleScripts, scalingFindings } from "../services/scaling.ts";
+import { captureScales, type ScaledCapture, scaleScripts, scalingFindings } from "../services/scaling.ts";
 
-/** The drizzle command, measuring the emitted SQL through the given QueryMeasurer. */
 export function createDrizzleCommand(measurer: QueryMeasurer): Command<Session> {
 	return {
 		name: "drizzle",
@@ -53,7 +53,7 @@ export function createDrizzleCommand(measurer: QueryMeasurer): Command<Session> 
 
 			const scripts = scaleScripts(measurer, context);
 
-			if (scripts.length > 0) return scalingReport(measurer, context, snippetPath, repoDir, scripts);
+			if (scripts.length > 0) return scalingReport(measurer, context, { snippet: snippetPath, repo: repoDir, scripts });
 
 			const { repo, captured } = await captureDrizzle(measurer, context, snippetPath, repoDir);
 
@@ -67,37 +67,17 @@ export function createDrizzleCommand(measurer: QueryMeasurer): Command<Session> 
 async function scalingReport(
 	measurer: QueryMeasurer,
 	context: CommandContext<Session>,
-	snippetPath: string,
-	repoDir: string,
-	scripts: ReturnType<typeof scaleScripts>,
+	input: { snippet: string; repo: string; scripts: RunSetup[] },
 ) {
 	if (!flagOption(context.values, "run")) throw new UsageError("--scale-setup needs --run: it counts real queries.");
 
-	const { ui } = context;
-	const scaled = await captureScales(measurer, context, { snippet: snippetPath, repo: repoDir, scripts });
+	const scaled = await captureScales(measurer, context, input);
 	const findings = scalingFindings(scaled.statements);
-	const drizzle = { version: scaled.repo.version, driver: scaled.repo.driver, mode: "run" as const };
-	const rows = scaled.statements.map((statement, index) => [
-		String(index + 1),
-		statement.counts.map((count) => `${count}x`).join(" -> "),
-		statement.location ? `${statement.location.file}:${statement.location.line}` : "unknown",
-		truncate(statement.sql, 100),
-	]);
-	const verdict =
-		findings.length > 0
-			? findings.map((finding) => ui.tone(`N+1 scales with the data: ${finding.node}`, "bad")).join("\n")
-			: "no statement scales with the data";
 
 	return {
-		text: [
-			`drizzle-orm ${scaled.repo.version} (${scaled.repo.driver}), run mode, ${scaled.scales.length} scales`,
-			ui.section(
-				"Scaling",
-				`${scaled.scales.join(" -> ")}\n${ui.table(["#", "count per scale", "call site", "sql"], rows)}\n${verdict}`,
-			),
-		].join("\n"),
+		text: scalingText(context.ui, scaled, findings),
 		json: {
-			drizzle,
+			drizzle: drizzleInfo(scaled.repo, "run"),
 			groups: scaled.groups.map((group) => ({
 				sql: group.sql,
 				count: group.count,
@@ -110,6 +90,25 @@ async function scalingReport(
 		} satisfies CommandResult<"drizzle">,
 		findings,
 	};
+}
+
+function scalingText(ui: Ui, scaled: ScaledCapture, findings: readonly { node: string }[]): string {
+	const rows = scaled.statements.map((statement, index) => [
+		String(index + 1),
+		statement.counts.map((count) => `${count}x`).join(" -> "),
+		statement.location ? `${statement.location.file}:${statement.location.line}` : "unknown",
+		truncate(statement.sql, 100),
+	]);
+	const table = ui.table(["#", "count per scale", "call site", "sql"], rows);
+	const verdict =
+		findings.length > 0
+			? findings.map((finding) => ui.tone(`N+1 scales with the data: ${finding.node}`, "bad")).join("\n")
+			: "no statement scales with the data";
+
+	return [
+		`drizzle-orm ${scaled.repo.version} (${scaled.repo.driver}), run mode, ${scaled.scales.length} scales`,
+		ui.section("Scaling", `${scaled.scales.join(" -> ")}\n${table}\n${verdict}`),
+	].join("\n");
 }
 
 async function measureCaptured(
@@ -139,7 +138,7 @@ async function measureCaptured(
 	return {
 		text: `${header}\n${measured.text}`,
 		json: {
-			drizzle: drizzleInfo(repo, captured),
+			drizzle: drizzleInfo(repo, captured.mode),
 			captured: measured.captured,
 			groups: measured.groups,
 			measurements: measured.measurements,
@@ -148,8 +147,8 @@ async function measureCaptured(
 	};
 }
 
-function drizzleInfo(repo: RepoDrizzle, captured: Captured) {
-	return { version: repo.version, driver: repo.driver, mode: captured.mode };
+function drizzleInfo(repo: RepoDrizzle, mode: Captured["mode"]) {
+	return { version: repo.version, driver: repo.driver, mode };
 }
 
 function headerText(repo: RepoDrizzle, captured: Captured, ui: Ui): string {
@@ -166,6 +165,6 @@ function emittedOnly(measurer: QueryMeasurer, repo: RepoDrizzle, captured: Captu
 
 	return {
 		text: `${headerText(repo, captured, ui)}\n${listed.text}`,
-		json: { drizzle: drizzleInfo(repo, captured), groups: listed.groups } satisfies CommandResult<"drizzle">,
+		json: { drizzle: drizzleInfo(repo, captured.mode), groups: listed.groups } satisfies CommandResult<"drizzle">,
 	};
 }

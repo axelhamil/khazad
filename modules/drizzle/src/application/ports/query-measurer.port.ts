@@ -2,12 +2,8 @@ import type { CommandResult } from "@packages/contract/outputs";
 import type { CommandContext, CommandFinding, CommandOutput, OptionSpec } from "@packages/kit/command";
 import type { CapturedQuery } from "@packages/kit/query-groups";
 import type { Session } from "@packages/pg/connection";
+import type { RunSetup } from "@packages/pg/repo-driver";
 import type { Ui } from "@packages/tui/ui";
-
-export interface SetupScript {
-	label: string;
-	sql: string;
-}
 
 type DrizzleMeasured = Extract<CommandResult<"drizzle">, { measurements: unknown }>;
 
@@ -22,8 +18,8 @@ interface CapturedMeasurement {
 export interface QueryMeasurer {
 	readonly options: OptionSpec;
 	readonly setupSeed: number;
-	setups(context: CommandContext<Session>): SetupScript[];
-	scripts(paths: string[], key: string, context: CommandContext<Session>): SetupScript[];
+	setups(context: CommandContext<Session>): RunSetup[];
+	scripts(paths: string[], key: string, context: CommandContext<Session>): RunSetup[];
 	measureCaptured(
 		context: CommandContext<Session>,
 		input: { orm: string; queries: CapturedQuery[]; listed: boolean },

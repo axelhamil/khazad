@@ -3,20 +3,12 @@ import { dirname, resolve } from "node:path";
 import { KhazadError, UsageError } from "@packages/kit/errors";
 import { importObject, tryResolve } from "@packages/kit/repo-modules";
 import { isObject, type JsonObject, str } from "@packages/kit/values";
-import { findDrizzleConfigs, type ResolvedKit, resolveDrizzleKit } from "./drizzle-facts.ts";
+import { findDrizzleConfigs } from "./drizzle-facts.ts";
+import { loadKitApi, migrationStatements, resolveCasing } from "./drizzle-kit.ts";
 import { loadRepoOrm } from "./drizzle-runtime.ts";
 
-const CASINGS = ["snake_case", "camelCase"];
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 const ADVICE_SNAPSHOT_ID = "khazad-advise-index";
-
-/** The repo's drizzle-kit/api functions khazad calls, with the version and directory of the kit. */
-export interface KitApi {
-	version: string;
-	path: string;
-	generateDrizzleJson: (...args: unknown[]) => unknown;
-	generateMigration: (...args: unknown[]) => unknown;
-}
 
 /** A btree index to render: schema-qualified table (`public.users`), key columns with their direction. */
 export interface IndexToRender {
@@ -24,80 +16,6 @@ export interface IndexToRender {
 	schema: string[];
 	candidate: { table: string; columns: { name: string; order: "asc" | "desc" }[] };
 	name: string;
-}
-
-/**
- * The casing drizzle-kit applies: `option` when given (snake_case or camelCase), else the casing of
- * the closest drizzle config of the repo, else none. Contract: throws a UsageError for another value.
- */
-export function resolveCasing(option: string | undefined, repoDir: string): string | undefined {
-	if (option !== undefined && !CASINGS.includes(option))
-		throw new UsageError(`--casing expects snake_case or camelCase (got "${option}").`);
-
-	return option ?? findDrizzleConfigs(repoDir).find((config) => config.casing)?.casing;
-}
-
-/**
- * The repo's own drizzle-kit/api (from the package, else the git root).
- * Contract: throws a KhazadError when drizzle-kit is missing or lacks generateDrizzleJson/generateMigration.
- */
-export async function loadKitApi(repoDir: string): Promise<KitApi> {
-	const kit = resolveDrizzleKit(repoDir);
-
-	if (!kit) throw new KhazadError(`drizzle-kit is not installed in ${repoDir} nor at its git root.`);
-
-	const api = kit.apiPath ? await importObject(kit.apiPath) : {};
-	const { generateDrizzleJson, generateMigration } = api;
-
-	if (typeof generateDrizzleJson !== "function" || typeof generateMigration !== "function")
-		throw new KhazadError(missingApiMessage(kit, api));
-
-	return {
-		version: kit.root.version,
-		path: kit.root.dir,
-		generateDrizzleJson: (...args) => generateDrizzleJson(...args),
-		generateMigration: (...args) => generateMigration(...args),
-	};
-}
-
-function missingApiMessage(kit: ResolvedKit, api: JsonObject): string {
-	const exported = kit.apiPath
-		? `drizzle-kit/api exports: ${Object.keys(api).sort().join(", ")}`
-		: `no drizzle-kit/api entry; package exports: ${Object.keys(isObject(kit.root.manifest.exports) ? kit.root.manifest.exports : {}).join(", ")}`;
-
-	return `drizzle-kit ${kit.root.version} (${kit.root.dir}) has no generateDrizzleJson/generateMigration API (${exported}): read the SQL written by drizzle-kit generate instead.`;
-}
-
-/**
- * The statements drizzle-kit `generateMigration` returns between two schema states (pgTable maps),
- * each ending with a semicolon. Contract: throws a KhazadError when the kit returns no list.
- */
-export async function generateStatements(
-	kit: KitApi,
-	before: JsonObject,
-	after: JsonObject,
-	casing: string | undefined,
-): Promise<string[]> {
-	const previous = kit.generateDrizzleJson(before, undefined, undefined, casing);
-	const previousId = isObject(previous) ? str(previous, "id") : "";
-	const current = kit.generateDrizzleJson(after, previousId, undefined, casing);
-
-	return migrationStatements(kit, previous, current);
-}
-
-async function migrationStatements(kit: KitApi, previous: unknown, current: unknown): Promise<string[]> {
-	const statements: unknown = await kit.generateMigration(previous, current);
-
-	if (!Array.isArray(statements))
-		throw new KhazadError(`drizzle-kit ${kit.version} generateMigration returned no list.`);
-
-	return statements.map((statement) => terminated(String(statement)));
-}
-
-function terminated(statement: string): string {
-	const trimmed = statement.trim();
-
-	return trimmed.endsWith(";") ? trimmed : `${trimmed};`;
 }
 
 /**
@@ -126,8 +44,7 @@ async function findTable(orm: JsonObject, pgCore: JsonObject, input: IndexToRend
 		const exported = Object.values(await importObject(path));
 		const value = exported.find(
 			(candidate) =>
-				call(orm, "is", candidate, pgCore.PgTable) === true &&
-				qualifiedName(pgCore, candidate) === input.candidate.table,
+				call(orm, "is", candidate, pgCore.PgTable) === true && definedName(pgCore, candidate) === input.candidate.table,
 		);
 
 		if (value !== undefined) return value;
@@ -147,25 +64,19 @@ function schemaPaths(input: IndexToRender): string[] {
 	return path && existsSync(path) ? [path] : [];
 }
 
-function qualifiedName(pgCore: JsonObject, table: unknown): string {
+function definedName(pgCore: JsonObject, table: unknown): string {
 	const config = call(pgCore, "getTableConfig", table);
 
-	if (!isObject(config)) return "";
+	return isObject(config) ? qualifiedName(config) : "";
+}
 
-	return `${typeof config.schema === "string" ? config.schema : "public"}.${str(config, "name")}`;
+function qualifiedName(table: JsonObject): string {
+	return `${str(table, "schema") || "public"}.${str(table, "name")}`;
 }
 
 function withIndex(snapshot: unknown, input: IndexToRender): JsonObject {
-	const after = structuredClone(snapshot);
-	const tables = isObject(after) && isObject(after.tables) ? after.tables : {};
-	const table = Object.values(tables)
-		.filter(isObject)
-		.find((entry) => `${optionalText(entry.schema) || "public"}.${optionalText(entry.name)}` === input.candidate.table);
-
-	if (!isObject(after) || !table || !isObject(table.indexes) || !isObject(table.columns))
-		throw new KhazadError(`drizzle-kit gave no snapshot of ${input.candidate.table}.`);
-
-	const columns = table.columns;
+	const after = isObject(snapshot) ? structuredClone(snapshot) : {};
+	const { indexes, columns } = snapshotTable(after, input.candidate.table);
 	const missing = input.candidate.columns.filter((column) => !isObject(columns[column.name]));
 
 	if (missing.length > 0)
@@ -173,7 +84,23 @@ function withIndex(snapshot: unknown, input: IndexToRender): JsonObject {
 			`the Drizzle table ${input.candidate.table} has no column ${missing.map(({ name }) => name).join(", ")}: is --schema the module of this database?`,
 		);
 
-	table.indexes[input.name] = {
+	indexes[input.name] = indexEntry(input);
+
+	return { ...after, id: ADVICE_SNAPSHOT_ID, prevId: str(after, "id") };
+}
+
+function snapshotTable(snapshot: JsonObject, name: string): { indexes: JsonObject; columns: JsonObject } {
+	const tables = isObject(snapshot.tables) ? Object.values(snapshot.tables).filter(isObject) : [];
+	const table = tables.find((entry) => qualifiedName(entry) === name);
+
+	if (!table || !isObject(table.indexes) || !isObject(table.columns))
+		throw new KhazadError(`drizzle-kit gave no snapshot of ${name}.`);
+
+	return { indexes: table.indexes, columns: table.columns };
+}
+
+function indexEntry(input: IndexToRender): JsonObject {
+	return {
 		name: input.name,
 		columns: input.candidate.columns.map((column) => ({
 			expression: column.name,
@@ -186,8 +113,6 @@ function withIndex(snapshot: unknown, input: IndexToRender): JsonObject {
 		method: "btree",
 		with: {},
 	};
-
-	return { ...after, id: ADVICE_SNAPSHOT_ID, prevId: str(after, "id") };
 }
 
 async function propertyNames(
@@ -238,8 +163,4 @@ function call(source: JsonObject, name: string, ...args: unknown[]): unknown {
 	if (typeof fn !== "function") throw new KhazadError(`drizzle-orm has no ${name}(): its version is not supported.`);
 
 	return fn(...args);
-}
-
-function optionalText(value: unknown): string {
-	return typeof value === "string" ? value : "";
 }
