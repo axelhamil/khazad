@@ -127,6 +127,34 @@ describe("khazad stats --snapshot", () => {
 		},
 		TIMEOUT,
 	);
+
+	test(
+		"a partitioned table never analyzed itself takes its rows from its partitions, a named partition is not empty",
+		async () => {
+			await commitSql(
+				url,
+				`DROP TABLE IF EXISTS seed_parted CASCADE;
+				 CREATE TABLE seed_parted (id int NOT NULL, kind int NOT NULL) PARTITION BY LIST (kind);
+				 CREATE TABLE seed_parted_a PARTITION OF seed_parted FOR VALUES IN (1);
+				 CREATE TABLE seed_parted_b PARTITION OF seed_parted FOR VALUES IN (2);
+				 INSERT INTO seed_parted SELECT g, 1 + g % 2 FROM generate_series(1, 3000) g;
+				 ANALYZE seed_parted_a, seed_parted_b;`,
+			);
+
+			try {
+				const tables = async (...extra: string[]) =>
+					JSON.parse(readFileSync(await snapshot(...extra), "utf8")).tables as { name: string; rows: number }[];
+				const parent = (await tables("seed_parted")).find((table) => table.name === "seed_parted");
+				const leaf = await tables("seed_parted_a");
+
+				expect(parent?.rows).toBe(3000);
+				expect(leaf.map((table) => table.name)).toEqual(["seed_parted_a"]);
+			} finally {
+				await commitSql(url, "DROP TABLE seed_parted CASCADE");
+			}
+		},
+		TIMEOUT,
+	);
 });
 
 describe("khazad seed", () => {

@@ -33,7 +33,9 @@ export interface TableSnapshot {
 /**
  * Reads the planner statistics (`pg_class.reltuples`, `pg_stats`) and the foreign keys of `tables`
  * (names as `to_regclass` takes them), or of every ordinary and partitioned table outside the system
- * schemas, partitions apart, when the list is empty. Never reads a row of a table.
+ * schemas, partitions apart, when the list is empty (a named partition is read as any table). A partitioned
+ * table autovacuum never analyzed has no row estimate of its own: its rows are the sum of its leaf partitions'.
+ * Never reads a row of a table.
  * Contract: `withMcv` false leaves the most common values out, only their frequencies stay, since the
  * values are row content; a column the planner never analyzed has `nDistinct` 0 (unknown) and no `mcv`;
  * a name that matches no table throws a UsageError.
@@ -54,13 +56,17 @@ export async function readStatsSnapshot(tx: Tx, tables: string[], withMcv: boole
 
 async function readRelations(tx: Tx, tables: string[]): Promise<JsonObject[]> {
 	const oids = await Promise.all(tables.map((name) => resolveOid(tx, name)));
-	const filter = tables.length > 0 ? "AND c.oid = ANY($1::int8[]::oid[])" : "";
+	const filter = tables.length > 0 ? "AND c.oid = ANY($1::int8[]::oid[])" : "AND NOT c.relispartition";
 	const params = tables.length > 0 ? [`{${oids.join(",")}}`] : [];
 
 	return tx.rows(
-		`SELECT c.oid::int8::float8 AS oid, n.nspname AS schema, c.relname AS name, c.reltuples::float8 AS rows
+		`SELECT c.oid::int8::float8 AS oid, n.nspname AS schema, c.relname AS name,
+		        CASE WHEN c.relkind = 'p' AND c.reltuples <= 0 THEN coalesce((
+		          SELECT sum(greatest(l.reltuples, 0)) FROM pg_partition_tree(c.oid) t
+		          JOIN pg_class l ON l.oid = t.relid WHERE t.isleaf), 0)
+		        ELSE c.reltuples END::float8 AS rows
 		 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-		 WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition
+		 WHERE c.relkind IN ('r', 'p')
 		   AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\\_toast%' ${filter}
 		 ORDER BY n.nspname, c.relname`,
 		params,
