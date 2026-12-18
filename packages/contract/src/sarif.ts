@@ -66,6 +66,7 @@ export const SARIF_LEVEL: Record<RuleId, SarifLevel> = {
 	set_not_null_scan: "warning",
 	constraint_not_valid_missing: "warning",
 	unique_constraint_lock: "error",
+	n_plus_one_scaling: "error",
 	sql_raw_dynamic: "error",
 	sql_identifier_dynamic: "warning",
 	execute_dynamic_string: "error",

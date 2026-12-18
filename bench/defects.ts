@@ -31,6 +31,10 @@ const CODE_SECURITY_RULES: RuleId[] = [
 	"sql_string_concatenation",
 	...DRIZZLE_FOOTGUN_RULE_IDS,
 ];
+function scaleSetups(): string[] {
+	return ["10", "100"].flatMap((rows) => ["--scale-setup", join(EVAL, "scale", `users-${rows}.sql`)]);
+}
+
 const EVAL_DRIZZLE_SCHEMA = ["--repo", EVAL_DRIZZLE_APP, "--schema", join(EVAL_DRIZZLE_APP, "src", "schema.ts")];
 const PRISMA_APP = join(EVAL, "..", "prisma-app");
 
@@ -99,6 +103,7 @@ const PLANTED_RULES: RuleId[] = [
 	"deep_offset",
 	"generic_plan_worse",
 	"n_plus_one",
+	"n_plus_one_scaling",
 	"join_filter_removes_most_rows",
 	"hash_aggregate_spills",
 ];
@@ -214,6 +219,25 @@ export const DEFECTS: readonly Defect[] = [
 			absentRules: ["stale_stats"],
 			location: { rule: "n_plus_one", file: join(EVAL_DRIZZLE_APP, "src", "orders.repository.ts"), line: 12 },
 		},
+	},
+	{
+		id: "n-plus-one-scaling",
+		command: "drizzle",
+		args: [defectFile("n-plus-one-scaling.ts"), "--repo", EVAL_DRIZZLE_APP, "--run", ...scaleSetups()],
+		expect: {
+			rules: ["n_plus_one_scaling"],
+			location: {
+				rule: "n_plus_one_scaling",
+				file: join(EVAL_DRIZZLE_APP, "src", "orders.repository.ts"),
+				line: 12,
+			},
+		},
+	},
+	{
+		id: "bounded-loop",
+		command: "drizzle",
+		args: [defectFile("bounded-loop.ts"), "--repo", EVAL_DRIZZLE_APP, "--run", ...scaleSetups()],
+		expect: { absentRules: PLANTED_RULES },
 	},
 	{
 		id: "deep-offset",

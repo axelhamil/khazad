@@ -52,3 +52,4 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 - An index whose first key is an expression gets no update sample. Updating a key to its own value stays HOT when the page has room, so on a table with free space the update sample can show no index cost where an update that changes the key would pay one.
 - WAL bytes include full page images when a checkpoint falls between runs: the warm median of 3 runs after a first one damps it, the numbers inform and never decide.
 - On a partitioned parent, `ctid` repeats across partitions, so the sample moves up to 100 rows per partition.
+- `n_plus_one_scaling` counts calls per scale, not time: Drizzle's logger fires before the send, so a statement has no duration. It also needs a snippet that sizes its loop from the data; one that loops over a constant list gives the same count at every scale and is read as bounded.

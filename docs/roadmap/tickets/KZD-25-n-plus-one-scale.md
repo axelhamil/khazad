@@ -19,10 +19,10 @@ Split from the call-sites ticket (research P2, prosopite and n_plus_one_control)
 
 ## Acceptance criteria
 
-- [ ] Planted N+1 and a bounded-loop control (constant 3 queries) in `fixtures/eval/drizzle-app`; `pnpm bench:run` 0 false alarm, 0 false keep.
-- [ ] Test: the same snippet at scale 10 and 100 yields counts 10 and 100 for the flagged group, constant for the control.
-- [ ] New rule id has a fiche (`pnpm check:rules`); finding location asserted.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] Planted N+1 and a bounded-loop control (constant 3 queries) in `fixtures/eval/drizzle-app`; `pnpm bench:run` 0 false alarm, 0 false keep.
+- [x] Test: the same snippet at scale 10 and 100 yields counts 10 and 100 for the flagged group, constant for the control.
+- [x] New rule id has a fiche (`pnpm check:rules`); finding location asserted.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

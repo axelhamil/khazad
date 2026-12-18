@@ -16,6 +16,7 @@ const QUIET: PlanSummary = {
 const DOSSIER_ONLY: RuleId[] = [
 	"generic_plan_worse",
 	"n_plus_one",
+	"n_plus_one_scaling",
 	"unused_index",
 	"duplicate_index",
 	"redundant_index",
