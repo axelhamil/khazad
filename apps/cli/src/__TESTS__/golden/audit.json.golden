@@ -56,7 +56,7 @@
   "size": 221184,
   "counters_age_seconds": T
   },
-  "hint": "events_tenant_copy_idx was never scanned in 3s (since server start (never reset)): drop candidate if the counters cover a full business cycle; a replica may use it",
+  "hint": "events_tenant_copy_idx was never scanned in T (since server start (never reset)): drop candidate if the counters cover a full business cycle; a replica may use it",
   "fix": "remove index(\"events_tenant_copy_idx\") from the Drizzle table of events, then run drizzle-kit generate"
   },
   {
@@ -69,7 +69,7 @@
   "size": 221184,
   "counters_age_seconds": T
   },
-  "hint": "events_tenant_idx was never scanned in 3s (since server start (never reset)): drop candidate if the counters cover a full business cycle; a replica may use it",
+  "hint": "events_tenant_idx was never scanned in T (since server start (never reset)): drop candidate if the counters cover a full business cycle; a replica may use it",
   "fix": "remove index(\"events_tenant_idx\") from the Drizzle table of events, then run drizzle-kit generate"
   },
   {

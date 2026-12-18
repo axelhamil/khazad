@@ -23,7 +23,7 @@ function masked(text: string): string {
 	return machineMasked(text)
 		.replace(/127\.0\.0\.1:\d+/g, "127.0.0.1:PORT")
 		.replace(/\b\d+[smhd] ago\b/g, "T ago")
-		.replace(/counters cover \d[\w.]*/g, "counters cover T")
+		.replace(/(counters cover|scanned in) \d[\w.]*/g, "$1 T")
 		.replace(/"(age|analyzeAge|counters_age_seconds|\w*Ms\w+|cold|median|min|max)": -?[\d.e-]+/g, '"$1": T')
 		.replace(/"uri": "file:\/\/[^"]*"/g, '"uri": "ROOT"')
 		.replace(/PostgreSQL [^\n"]+/g, "PostgreSQL V")
