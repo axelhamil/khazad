@@ -1,7 +1,7 @@
-khazad investigate (--file q.sql | -e "SQL" | stdin | --drizzle snippet.ts --repo DIR [--schema m.ts]... [--run]) [--params JSON] [--runs N] [--setup f.sql]... [--write] [--analyze t] [--out FILE]
+khazad investigate (--file q.sql | -e "SQL" | stdin | --drizzle snippet.ts --repo DIR [--schema m.ts]... [--run] [--driver D]) [--params JSON] [--runs N] [--setup f.sql]... [--write] [--analyze t] [--out FILE]
   one deterministic dossier: environment, query, parameters, tables, indexes, statistics, measurements, findings
   query           same inputs as explain, or --drizzle <snippet> --repo DIR (params from the snippet; with --run
-                  every distinct statement is investigated, grouped with its call count)
+                  every distinct statement is investigated, grouped with its call count; --driver as in drizzle)
   parameters      --params gives one scenario 'given'; without it each $n is mapped to its column (col = $n,
                   <, <=, >, >=, LIKE, ILIKE, IN ($n, ...), = ANY($n), aliases from FROM/JOIN) and two or three
                   scenarios come from pg_stats: hot = most_common_vals[1] (else median histogram bound), cold =

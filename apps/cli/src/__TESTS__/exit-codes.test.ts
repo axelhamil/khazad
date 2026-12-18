@@ -39,6 +39,16 @@ useContainers(() => {
 });
 
 describe("exit codes", () => {
+	test.each([
+		["verify", "--full"],
+		["investigate", "--generic"],
+	])("%s refuses %s, which it would ignore, before it connects", async (command, option) => {
+		const run = await khazad([command, "--url", UNREACHABLE, "-e", "SELECT 1", option]);
+
+		expect(run.code).toBe(2);
+		expect(run.stderr).toContain(option);
+	});
+
 	test(
 		"explain on a seq scan with --fail-on any exits 1 and prints a valid envelope",
 		async () => {

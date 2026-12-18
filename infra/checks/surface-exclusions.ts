@@ -45,7 +45,6 @@ export const EXCLUSIONS: Exclusions = {
 		driver: SNIPPET,
 		out: "writes a file",
 		"investigate --repo": "goes with a Drizzle snippet",
-		"investigate --generic": "investigate always measures the generic plan",
 		"advise-index --repo": "renders the index with the repo's drizzle-kit, which runs its code",
 		"advise-index --generic": "advise-index refuses it",
 		"compare --generic": "verify checks the generic plan of a fix",

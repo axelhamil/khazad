@@ -27,11 +27,11 @@ export const READ_MEASURE_OPTIONS: OptionSpec = {
 	runs: { type: "string", default: "5" },
 	setup: { type: "string", multiple: true },
 	analyze: { type: "string", multiple: true },
-	full: { type: "boolean" },
 };
 
 export const MEASURE_OPTIONS: OptionSpec = {
 	...READ_MEASURE_OPTIONS,
+	full: { type: "boolean" },
 	write: { type: "boolean" },
 	generic: { type: "boolean" },
 };
