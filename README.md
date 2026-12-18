@@ -66,7 +66,7 @@ KEEP: buffers -94.8 %, time -96.4 %
 Every candidate was created for real, measured, then rolled back. Nothing was left behind.
 
 > [!TIP]
-> Already using Claude Code, Codex or OpenCode? Run `khazad install --harness claude` (or `codex`, `opencode`) and ask the `sql-optimizer` agent to look at a slow query, or type `/khazad-slow`. It measures before it claims.
+> Already using Claude Code, Codex or OpenCode? Run `khazad install --harness claude` (or `codex`, `opencode`) and ask the `sql-optimizer` agent to look at a slow query, or type `/khazad-slow`. It measures before it claims. On Claude Code only, the plugin marketplace is one step: `claude plugin marketplace add axelhamil/khazad` then `claude plugin install khazad@khazad` (agent and commands, no CLI install).
 
 ## Philosophy
 

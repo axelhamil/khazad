@@ -1,0 +1,107 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const GENERATED = "tools/agents/generated";
+const PLUGIN_DIR = ".claude-plugin";
+
+interface Plugin {
+	name: string;
+	agents: string[];
+	commands: string[];
+}
+
+interface Marketplace {
+	plugins: { name: string; source: string }[];
+}
+
+/**
+ * Problems of the Claude Code plugin manifests under `root/.claude-plugin/`: `[]` when the
+ * `agents` and `commands` paths of `plugin.json` exist and are exactly the generated Claude Code
+ * adapters of `tools/agents/generated/`, and the `marketplace.json` entry points at this plugin at
+ * the repository root. `check:agents` fails on any entry.
+ */
+export function pluginProblems(root: string): string[] {
+	const plugin = readManifest(join(root, PLUGIN_DIR, "plugin.json"), isPlugin);
+	const marketplace = readManifest(join(root, PLUGIN_DIR, "marketplace.json"), isMarketplace);
+
+	if (typeof plugin === "string") return [plugin];
+
+	if (typeof marketplace === "string") return [marketplace];
+
+	return [
+		...pathProblems(root, plugin.agents, `${GENERATED}/claude`),
+		...pathProblems(root, plugin.commands, `${GENERATED}/commands/claude`),
+		...entryProblems(plugin.name, marketplace),
+	];
+}
+
+function entryProblems(name: string, marketplace: Marketplace): string[] {
+	const entry = marketplace.plugins.find((candidate) => candidate.name === name);
+
+	if (!entry) return [`${PLUGIN_DIR}/marketplace.json: no plugin entry named "${name}" (plugin.json name)`];
+
+	if (entry.source !== "./") return [`${PLUGIN_DIR}/marketplace.json: source of "${name}" must be "./"`];
+
+	return [];
+}
+
+function pathProblems(root: string, listed: string[], generatedDir: string): string[] {
+	const missing = listed
+		.filter((path) => !existsSync(join(root, path)))
+		.map((path) => `${PLUGIN_DIR}/plugin.json: path not found: ${path}`);
+	const unlisted = generatedFiles(root, generatedDir)
+		.filter((path) => !listed.includes(path))
+		.map((path) => `${PLUGIN_DIR}/plugin.json: ${path} is generated but not listed`);
+	const stray = listed
+		.filter((path) => !path.startsWith(`./${generatedDir}/`))
+		.map((path) => `${PLUGIN_DIR}/plugin.json: ${path} is not a generated file of ${generatedDir}`);
+
+	return [...missing, ...unlisted, ...stray];
+}
+
+function generatedFiles(root: string, generatedDir: string): string[] {
+	const dir = join(root, generatedDir);
+
+	if (!existsSync(dir)) return [];
+
+	return readdirSync(dir, { withFileTypes: true })
+		.filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
+		.map((entry) => `./${generatedDir}/${entry.name}`)
+		.sort();
+}
+
+function readManifest<T>(path: string, guard: (value: unknown) => value is T): T | string {
+	if (!existsSync(path)) return `${path}: not found`;
+
+	try {
+		const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+
+		return guard(value) ? value : `${path}: unexpected shape`;
+	} catch (error) {
+		return `${path}: ${error instanceof Error ? error.message : String(error)}`;
+	}
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null;
+}
+
+function isStringArray(value: unknown): value is string[] {
+	return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isPlugin(value: unknown): value is Plugin {
+	return (
+		isRecord(value) && typeof value.name === "string" && isStringArray(value.agents) && isStringArray(value.commands)
+	);
+}
+
+function isMarketplace(value: unknown): value is Marketplace {
+	return (
+		isRecord(value) &&
+		Array.isArray(value.plugins) &&
+		value.plugins.every(
+			(entry) => isRecord(entry) && typeof entry.name === "string" && typeof entry.source === "string",
+		)
+	);
+}
