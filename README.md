@@ -97,6 +97,8 @@ khazad explain --setup fixtures/seed-orders.sql \
 
 Point `DATABASE_URL` (or `--url`) at your own local database to work on real data. Without it, khazad reads `.env` then `.env.example` up to the git root. PostgreSQL 13 to 19 is supported; `CREATE EXTENSION hypopg` enables the fast hypothetical index pass.
 
+No database is needed to lint migrations: `khazad migrations lint apps/api/drizzle` (or `drizzle.migrations` in the config) reports, per migration statement, the lock it takes, whether it rewrites the table and the safer SQL, as findings that reach `--fail-on` and `--sarif`.
+
 ## Project config
 
 `khazad init` writes `khazad.config.ts` at the git root (never over an existing file without `--force`); `--config FILE` points at another one. It is validated on every run and an unknown key is an error (exit 2, code `config_unknown_key`):

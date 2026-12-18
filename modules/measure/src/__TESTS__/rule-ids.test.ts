@@ -24,6 +24,15 @@ const DOSSIER_ONLY: RuleId[] = [
 	"bloat",
 ];
 
+const MIGRATION_LINT: RuleId[] = [
+	"index_not_concurrent",
+	"add_column_rewrite",
+	"column_type_rewrite",
+	"set_not_null_scan",
+	"constraint_not_valid_missing",
+	"unique_constraint_lock",
+];
+
 function node(fields: JsonObject): JsonObject {
 	return { "Actual Total Time": 10, "Actual Loops": 1, "Plan Rows": 1, "Actual Rows": 1, ...fields };
 }
@@ -115,6 +124,6 @@ describe("rule ids", () => {
 		const emitted = new Set(emittedRules());
 		const planRules = RULE_IDS.filter((rule) => !isSecurityRule(rule));
 
-		expect([...emitted, ...DOSSIER_ONLY].sort()).toEqual([...planRules].sort());
+		expect([...emitted, ...DOSSIER_ONLY, ...MIGRATION_LINT].sort()).toEqual([...planRules].sort());
 	});
 });
