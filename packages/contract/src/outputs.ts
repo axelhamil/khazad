@@ -503,6 +503,11 @@ const ReportOutputSchema = z.strictObject({
 	markdown: z.string(),
 });
 
+const RulesOutputSchema = z.union([
+	z.strictObject({ rules: z.array(z.strictObject({ id: z.enum(RULE_IDS), summary: z.string() })) }),
+	z.strictObject({ id: z.enum(RULE_IDS), summary: z.string(), markdown: z.string() }),
+]);
+
 /**
  * The `result` schema of each command, keyed by the command name the envelope carries (`agents`
  * is `agents install`, its only subcommand). Contract: a command missing here has no `--json` contract.
@@ -521,6 +526,7 @@ export const outputSchemas = {
 	"advise-index": AdviseIndexOutputSchema,
 	agents: AgentsInstallOutputSchema,
 	report: ReportOutputSchema,
+	rules: RulesOutputSchema,
 } as const;
 
 /** Name of a command with a `--json` contract. */

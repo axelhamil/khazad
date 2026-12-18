@@ -20,11 +20,11 @@ Findings name a rule id and nothing explains it: the agent guesses why a node is
 
 ## Acceptance criteria
 
-- [ ] `pnpm check:rules` passes; adding a fake id to `RULE_IDS` or a stray fiche makes it fail (tested in `infra/checks`).
-- [ ] `khazad rules sort_spills_to_disk` prints the fiche; an unknown id exits `2`; both tested.
-- [ ] Every fiche has the same headings, enforced by the check.
-- [ ] CI and `.husky/pre-push` both run the new check (kept in sync, per `AGENTS.md`).
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] `pnpm check:rules` passes; adding a fake id to `RULE_IDS` or a stray fiche makes it fail (tested in `infra/checks`).
+- [x] `khazad rules sort_spills_to_disk` prints the fiche; an unknown id exits `2`; both tested.
+- [x] Every fiche has the same headings, enforced by the check.
+- [x] CI and `.husky/pre-push` both run the new check (kept in sync, per `AGENTS.md`).
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 
