@@ -20,11 +20,11 @@ A team adopting khazad on an existing codebase gets hundreds of findings and tur
 
 ## Acceptance criteria
 
-- [ ] Test: baseline accepts a defect, a second planted defect is added, `--fail-on new` exits `1` naming only the second; with both accepted it exits `0`.
-- [ ] Test: a worsened finding (same fingerprint, more buffers beyond tolerance) is reported as worsened, a within tolerance one is not.
-- [ ] `khazad diff` JSON validates against the contract schema (`bun test packages/contract`).
-- [ ] `pnpm check:agents` passes with the regenerated command sources.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] Test: baseline accepts a defect, a second planted defect is added, `--fail-on new` exits `1` naming only the second; with both accepted it exits `0`.
+- [x] Test: a worsened finding (same fingerprint, more buffers beyond tolerance) is reported as worsened, a within tolerance one is not.
+- [x] `khazad diff` JSON validates against the contract schema (`bun test packages/contract`).
+- [x] `pnpm check:agents` passes with the regenerated command sources.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

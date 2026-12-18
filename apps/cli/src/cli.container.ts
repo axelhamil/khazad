@@ -31,6 +31,7 @@ const HELP_ORDER = [
 	"verify",
 	"report",
 	"baseline",
+	"diff",
 	"install",
 	"agents",
 	"rules",

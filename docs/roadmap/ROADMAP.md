@@ -31,7 +31,7 @@ Phases P0 (done) then waves 1 to 5. 32 tickets in `tickets/`, each gets its own 
 | --- | --- | --- | --- | --- | --- | --- |
 | KZD-01 | [khazad.config.ts and khazad init](tickets/KZD-01-project-config.md) | E1 | M | none | 1 | done |
 | KZD-02 | [Project state .khazad/ (baseline and run ledger)](tickets/KZD-02-project-state.md) | E1 | M | KZD-01 | 2 | done |
-| KZD-03 | [khazad diff and baseline-aware --fail-on new](tickets/KZD-03-diff-and-fail-on-new.md) | E1 | M | KZD-02, KZD-06 | 3 | todo |
+| KZD-03 | [khazad diff and baseline-aware --fail-on new](tickets/KZD-03-diff-and-fail-on-new.md) | E1 | M | KZD-02, KZD-06 | 3 | done |
 | KZD-04 | [Rule catalog: one fiche per rule id and khazad rules](tickets/KZD-04-rule-catalog.md) | E2 | M | none | 1 | done |
 | KZD-05 | [Agent prompt loads fiches on demand with a token budget](tickets/KZD-05-on-demand-agent-prompt.md) | E2 | M | KZD-04 | 2 | done |
 | KZD-06 | [Harness-agnostic slash commands and unified install](tickets/KZD-06-harness-commands.md) | E3 | M | none | 1 | done |

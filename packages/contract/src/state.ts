@@ -22,6 +22,10 @@ const AcceptedFindingSchema = z.strictObject({
 	fingerprint: FingerprintSchema,
 	rule: z.enum(RULE_IDS),
 	acceptedAt: z.iso.datetime(),
+	buffers: z
+		.number()
+		.optional()
+		.describe("shared hit + read of the finding when accepted, what `--fail-on new` compares"),
 });
 
 const CheckedFineSchema = z.strictObject({
@@ -60,7 +64,12 @@ export const LedgerLineSchema = z.strictObject({
 	command: z.string().min(1),
 	rules: z.array(z.enum(RULE_IDS)),
 	findings: z.array(
-		z.strictObject({ rule: z.enum(RULE_IDS), fingerprint: FingerprintSchema, statement: FingerprintSchema }),
+		z.strictObject({
+			rule: z.enum(RULE_IDS),
+			fingerprint: FingerprintSchema,
+			statement: FingerprintSchema,
+			buffers: z.number().optional(),
+		}),
 	),
 	statements: z.array(FingerprintSchema),
 	verdicts: z.array(z.string()),

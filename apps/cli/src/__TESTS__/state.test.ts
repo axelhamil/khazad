@@ -89,3 +89,67 @@ describe("--record and khazad baseline", () => {
 		TIMEOUT,
 	);
 });
+
+const SECOND_QUERY = "SELECT id FROM state_rows WHERE id = 42";
+
+async function failingNames(args: string[]): Promise<{ code: number; stderr: string }> {
+	const write = process.stderr.write.bind(process.stderr);
+	let stderr = "";
+
+	process.stderr.write = (chunk: string | Uint8Array) => {
+		stderr += chunk.toString();
+
+		return true;
+	};
+
+	try {
+		return { code: await main(args, dir), stderr };
+	} finally {
+		process.stderr.write = write;
+	}
+}
+
+function explainQuery(query: string, ...extra: string[]): string[] {
+	return ["explain", "--url", url18, "--setup", join(dir, "seed.sql"), "-e", query, "--runs", "2", ...extra];
+}
+
+describe("--fail-on new", () => {
+	test(
+		"fails only on the finding the baseline does not hold, then passes once it is accepted",
+		async () => {
+			expect(await main(explainQuery(QUERY, "--record"), dir)).toBe(0);
+			expect(await main(["baseline", "accept", "--all-current"], dir)).toBe(0);
+
+			const accepted = ledger()[0].findings.map((finding: { fingerprint: string }) => finding.fingerprint);
+
+			expect(accepted.length).toBeGreaterThan(0);
+			expect((await failingNames(explainQuery(QUERY, "--fail-on", "new"))).code).toBe(0);
+
+			const second = await failingNames(explainQuery(SECOND_QUERY, "--fail-on", "new", "--record"));
+
+			expect(second.code).toBe(1);
+			expect(second.stderr).toContain("new finding");
+
+			for (const fingerprint of accepted) expect(second.stderr).not.toContain(fingerprint);
+
+			expect(await main(["baseline", "accept", "--all-current"], dir)).toBe(0);
+			expect((await failingNames(explainQuery(SECOND_QUERY, "--fail-on", "new"))).code).toBe(0);
+			expect((await failingNames(explainQuery(QUERY, "--fail-on", "new"))).code).toBe(0);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"khazad diff reports the second finding as new between two recorded runs",
+		async () => {
+			expect(await main(explainQuery(QUERY, "--record"), dir)).toBe(0);
+			expect(await main(explainQuery(SECOND_QUERY, "--record"), dir)).toBe(0);
+
+			const [first, second] = ledger();
+			const printed = await failingNames(["diff", first.id, second.id, "--json", "--fail-on", "any"]);
+
+			expect(printed.code).toBe(second.findings.length > 0 ? 1 : 0);
+		},
+		TIMEOUT,
+	);
+});

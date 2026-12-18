@@ -107,7 +107,7 @@ export default {
 	database: { env: "DATABASE_URL" }, // or { url: "postgres://..." }, local only
 	drizzle: { repo: "apps/api", schema: ["apps/api/src/schema.ts"] },
 	thresholds: { statementTimeout: "30s", lockTimeout: "2s" },
-	failOn: "none", // none, any, or rule ids
+	failOn: "none", // none, any, new, or rule ids
 	state: { dir: ".khazad", record: false }, // see Project state below
 	tenantColumns: ["tenant_id"], // verify adds a largest tenant scenario on these columns
 	security: { appRole: "app", sensitiveColumns: ["password", "token"] }, // audit --security
@@ -119,7 +119,7 @@ A flag wins over the config, the config over the default. The URL guard still ru
 
 ## Project state
 
-`--record` (or `state.record: true`) appends one line per run to `.khazad/runs.jsonl`: command, rule ids, finding and statement fingerprints, verdicts, never a query or a value. `khazad baseline accept <fingerprint>|--all-current`, `list` and `prune` keep the accepted findings in `.khazad/baseline.json`, which you commit (`khazad init` prints the `.gitignore` lines that ignore the rest). Fingerprint recipe, file formats and concurrency rules: [docs/state.md](docs/state.md).
+`--record` (or `state.record: true`) appends one line per run to `.khazad/runs.jsonl`: command, rule ids, finding and statement fingerprints, verdicts, never a query or a value. `khazad baseline accept <fingerprint>|--all-current`, `list` and `prune` keep the accepted findings in `.khazad/baseline.json`, which you commit (`khazad init` prints the `.gitignore` lines that ignore the rest). `khazad diff baseline last` lists the new, fixed and worsened findings between two recorded runs (an id, `last` or `baseline`) without a database, and `--fail-on new` fails a run only on findings the baseline does not hold. Fingerprint recipe, file formats and concurrency rules: [docs/state.md](docs/state.md).
 
 ## What it does
 
@@ -139,6 +139,7 @@ A flag wins over the config, the config over the default. The URL guard still ru
 | `khazad drizzle-ddl` | The migration SQL the repo's own drizzle-kit generates between two schema states |
 | `khazad report <run.json>` | Render a saved `--json` run as a markdown report or a short PR comment (`--format pr-comment`), no database |
 | `khazad rules [rule_id]` | Every finding rule id with one line, or the fiche of one: why it is slow (or a risk), how to read it, the fix, version notes, threshold |
+| `khazad diff <from> <to>` | new, fixed, worsened and unchanged findings between two recorded runs (id, `last`, `baseline`); `--fail-on new` fails only on what the baseline does not hold, no database |
 | `khazad baseline` | `accept <fingerprint>`, `accept --all-current`, `list`, `prune` the findings kept in `.khazad/baseline.json`, no database |
 | `khazad install` | Install the `sql-optimizer` agent and the `/khazad-*` commands for Claude Code, OpenCode or Codex (`agents install` is an alias) |
 | `khazad init` | Write `khazad.config.ts` from the repo's drizzle config and compose file |

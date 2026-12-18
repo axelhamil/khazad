@@ -34,7 +34,7 @@ Measure with the `khazad` binary (run `khazad --help` once: it is the contract).
 
 A finding of khazad is a lead, not a conclusion: read the plan yourself and keep it only when it explains the cost. Open the dossier first, then run `khazad rules <rule_id>` once for each rule id of a finding you will act on (no database needed): the fiche gives the cause, the plan reading, the Drizzle fix, version notes and threshold. Never explain a rule from memory nor load a fiche for an id the dossier lacks; `khazad rules` alone lists the ids.
 
-A repo may hold `khazad.config.ts` (written by `khazad init`): it sets the database source, the Drizzle repo and schema files, timeouts, `--fail-on` and an ignore list, and a flag still wins over it; an invalid file exits `2`, read its message. `--record` logs a run to `.khazad/runs.jsonl`; findings carry a `fingerprint`; `khazad baseline accept|list|prune` edits `.khazad/baseline.json`, accept only when asked.
+A repo may hold `khazad.config.ts`: it sets the database source, the Drizzle repo and schema files, timeouts, `--fail-on` and an ignore list, and a flag still wins over it; an invalid file exits `2`, read its message. `--record` logs a run to `.khazad/runs.jsonl`; findings carry a `fingerprint`; `khazad baseline accept|list|prune` edits `.khazad/baseline.json`, accept only when asked; `--fail-on new` skips baselined findings.
 
 Exit codes: `0` ok, `1` a finding matches `--fail-on` (default `none`, so never unless asked), `2` usage, `3` database refused by the safety guard (stop, never look for a way around it), `4` database unreachable or a statement failed (start the local database or fix the SQL, then rerun).
 

@@ -53,7 +53,7 @@ export const ConfigSchema = z.strictObject({
 			record: z.boolean().optional().describe("append a ledger line on every run, as --record does"),
 		})
 		.optional(),
-	failOn: z.string().min(1).optional().describe("none, any, or rule ids separated by commas"),
+	failOn: z.string().min(1).optional().describe("none, any, new, or rule ids separated by commas"),
 	ignore: z.array(IgnoreSchema).optional(),
 });
 

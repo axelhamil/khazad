@@ -4,6 +4,7 @@ export interface RunFinding {
 	rule: RuleId;
 	fingerprint: string;
 	statement: string;
+	buffers?: number;
 }
 
 export interface RunSnapshot {
@@ -15,6 +16,7 @@ interface BaselineFinding {
 	fingerprint: string;
 	rule: RuleId;
 	acceptedAt: string;
+	buffers?: number;
 }
 
 interface BaselineFine {
@@ -36,7 +38,12 @@ export function acceptFindings(baseline: BaselineContent, findings: readonly Run
 	const known = new Set(baseline.findings.map((entry) => entry.fingerprint));
 	const added = uniqueBy(findings, (finding) => finding.fingerprint)
 		.filter((finding) => !known.has(finding.fingerprint))
-		.map((finding) => ({ fingerprint: finding.fingerprint, rule: finding.rule, acceptedAt }));
+		.map((finding) => ({
+			fingerprint: finding.fingerprint,
+			rule: finding.rule,
+			acceptedAt,
+			...(finding.buffers === undefined ? {} : { buffers: finding.buffers }),
+		}));
 
 	return {
 		content: { ...baseline, findings: [...baseline.findings, ...added] },
