@@ -21,5 +21,5 @@ test("the summary line wraps at spaces on a narrow color terminal", () => {
 	const summary = lines.filter((line) => line.length > 0).slice(0, 3);
 
 	expect(summary.every((line) => visibleWidth(line) <= 60)).toBe(true);
-	expect(lines.join(" ")).toContain("files scanned");
+	expect(lines.join(" ").replace(/\s+/g, " ")).toContain("120 files scanned");
 });
