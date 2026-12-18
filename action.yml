@@ -8,7 +8,7 @@ branding:
 inputs:
   version:
     description: Published khazad version installed with npm. Pinned by each release of this action; override to test another one.
-    default: "0.1.0" # x-release-please-version
+    default: "0.1.1" # x-release-please-version
   cli-command:
     description: Command that runs khazad instead of the npm install, for a checkout or a version that is not published (for example "bun apps/cli/src/main.ts").
     default: ""
