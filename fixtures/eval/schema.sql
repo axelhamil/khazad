@@ -1,4 +1,4 @@
--- Planted defects eval: three tables, loaded and committed on a throwaway database only.
+-- Planted defects eval: tables loaded and committed on a throwaway database only.
 -- The audit defects are planted here, the query defects live in defects/*.sql.
 
 CREATE TABLE users (
@@ -34,6 +34,16 @@ CREATE TABLE events (
 	id int PRIMARY KEY,
 	tenant_id int NOT NULL,
 	kind text NOT NULL,
+	created_at timestamptz NOT NULL
+);
+
+-- advisor-sorted-range, advisor-selective-range: payments are read per tenant, over an amount, newest first, with no index
+-- but the primary key; memo widens the rows so that each heap visit costs a page.
+CREATE TABLE payments (
+	id int PRIMARY KEY,
+	tenant_id int NOT NULL,
+	amount int NOT NULL,
+	memo text NOT NULL,
 	created_at timestamptz NOT NULL
 );
 
