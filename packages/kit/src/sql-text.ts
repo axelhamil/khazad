@@ -171,8 +171,7 @@ export function splitStatements(tokens: Token[]): Token[][] {
 
 	for (const [index, item] of tokens.entries()) {
 		if (item.kind === "semicolon" && parens === 0 && blocks === 0) {
-			if (current.length > 0) statements.push(current);
-
+			statements.push(current);
 			current = [];
 			continue;
 		}
@@ -183,9 +182,7 @@ export function splitStatements(tokens: Token[]): Token[][] {
 		if (parens === 0) blocks = Math.max(0, blocks + blockStep(current, blocks, tokens[index + 1]));
 	}
 
-	if (current.length > 0) statements.push(current);
-
-	return statements;
+	return [...statements, current].filter((statement) => statement.length > 0);
 }
 
 function parenStep(item: Token): number {

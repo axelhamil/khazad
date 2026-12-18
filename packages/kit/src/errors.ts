@@ -3,7 +3,10 @@
  * the database, `database` when the server is unreachable or rejects a statement, `runtime` otherwise.
  * Contract: the entry point maps each kind to one exit code and prints it in the `--json` error.
  */
-export type ErrorKind = "usage" | "unsafe_target" | "database" | "runtime";
+export const ERROR_KINDS = ["usage", "unsafe_target", "database", "runtime"] as const;
+
+/** One of `ERROR_KINDS`, carried by every `KhazadError`. */
+export type ErrorKind = (typeof ERROR_KINDS)[number];
 
 /**
  * Error meant for the person or agent running khazad: its message says what went wrong and what to do.
