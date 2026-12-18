@@ -142,7 +142,7 @@ const HOME = `
 .hero{position:relative;isolation:isolate;padding:var(--s6) var(--s5) var(--s8);text-align:center}
 .hero::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(40rem 20rem at 50% 14rem,var(--haze),transparent 72%)}
 .motto{margin:0 0 var(--s3);font:italic 400 clamp(1.0625rem,.95rem + .45vw,1.375rem)/1.4 var(--serif);letter-spacing:.05em;color:var(--link)}
-.art{display:block;width:min(100%,46rem);height:auto;margin:0 auto}
+.art{display:block;width:min(100%,52rem);height:auto;margin:0 auto}
 .hero h1{max-width:16em;margin:var(--s5) auto var(--s4);font:600 clamp(2.25rem,1.2rem + 3.2vw,3.75rem)/1.06 var(--serif);letter-spacing:-.018em;color:var(--ink-strong);text-wrap:balance}
 .lede{max-width:40rem;margin:0 auto var(--s5);font-size:clamp(1.0625rem,1rem + .3vw,1.25rem);line-height:1.6;color:var(--muted);text-wrap:pretty}
 .install{display:inline-flex;align-items:center;gap:var(--s4);max-width:100%;padding:var(--s2) var(--s2) var(--s2) var(--s5);background:var(--code);border:1px solid var(--line);border-radius:14px;box-shadow:0 0 0 6px color-mix(in srgb,var(--lantern) 7%,transparent),0 18px 40px -24px var(--glow)}
@@ -220,6 +220,7 @@ const HOME = `
 }
 @media (max-width:40rem){
 .hero h1 br{display:none}
+.art{width:150%;max-width:none;margin-left:-25%}
 .ledger,.grid{grid-template-columns:minmax(0,1fr)}
 .ledger a{padding:var(--s5) var(--s4)}
 .install{padding-left:var(--s4);gap:var(--s3)}
