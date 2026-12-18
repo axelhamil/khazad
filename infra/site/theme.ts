@@ -67,7 +67,8 @@ html:not(.js) .copy{display:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:1ms!important;animation-duration:1ms!important}}
 `;
 
-const DOCS = `
+/** The documentation pages: sidebar, table of contents and the prose of the markdown. */
+export const DOCS_STYLE = `
 .shell{display:grid;grid-template-columns:16rem minmax(0,1fr);max-width:90rem;margin:0 auto}
 .side{position:sticky;top:var(--bar);align-self:start;max-height:calc(100dvh - var(--bar));overflow:auto;padding:var(--s6) var(--s5) var(--s8);font-size:.9375rem;scrollbar-width:thin}
 .menu>summary{display:none}
@@ -137,7 +138,8 @@ blockquote>:last-child{margin-bottom:var(--s2)}
 @media (min-width:40rem) and (max-width:60rem){.side{padding-inline:var(--s6)}.prose{padding-inline:var(--s6)}}
 `;
 
-const HOME = `
+/** The home and not found pages: hero, proof ledger, sections, questions, closing call. */
+export const HOME_STYLE = `
 .home{overflow-x:clip}
 .home :not(pre)>code{font:.86em/1 var(--mono);padding:.14em .4em;background:var(--code);border:1px solid var(--line-soft);border-radius:6px;white-space:nowrap}
 .hero{position:relative;isolation:isolate;padding:var(--s6) var(--s5) var(--s8);text-align:center}
@@ -233,9 +235,3 @@ const HOME = `
 
 /** Every page: tokens, base, the bar, the footer, code blocks, videos. */
 export const STYLE = `${TOKENS}${BASE}`;
-
-/** The documentation pages: sidebar, table of contents and the prose of the markdown. */
-export const DOCS_STYLE = DOCS;
-
-/** The home and not found pages: hero, proof ledger, sections, questions, closing call. */
-export const HOME_STYLE = HOME;

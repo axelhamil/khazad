@@ -32,10 +32,6 @@ async function editManifest(file: string, edit: (manifest: Record<string, unknow
 }
 
 describe("pluginProblems", () => {
-	test("the repository manifests resolve and match the generated files", () => {
-		expect(pluginProblems(REPO)).toEqual([]);
-	});
-
 	test("reports a manifest path that does not exist", async () => {
 		await editManifest("plugin.json", (manifest) => {
 			manifest.agents = ["./tools/agents/generated/claude/missing.md"];

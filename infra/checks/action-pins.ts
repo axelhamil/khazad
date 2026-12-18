@@ -1,8 +1,4 @@
-/** A markdown file of the repo: its path from the root and its text. */
-export interface Doc {
-	path: string;
-	text: string;
-}
+import type { Doc } from "./tracked-files.ts";
 
 const ACTION = "axelhamil/khazad@";
 const PIN = new RegExp(String.raw`${ACTION}([\w.-]*\w)`, "g");

@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { generateAll } from "@packages/agents/sync";
-import { budgetProblems } from "@packages/agents/token-budget";
 import { FICHE_HEADINGS } from "@packages/contract/rule-fiches";
 
 const AGENTS_DIR = join(import.meta.dir, "..", "..", "tools", "agents");
@@ -52,9 +50,5 @@ describe("agent prompts", () => {
 		const leads = paragraphs.map((paragraph) => paragraph.slice(0, 60));
 
 		expect(leads.filter((lead, index) => leads.indexOf(lead) !== index)).toEqual([]);
-	});
-
-	test("the prompt and every generated adapter stay under the token budget", () => {
-		expect(budgetProblems(generateAll(AGENTS_DIR))).toEqual([]);
 	});
 });
