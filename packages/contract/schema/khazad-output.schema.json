@@ -1495,7 +1495,9 @@
 														"redundant_index",
 														"invalid_index",
 														"fk_without_index",
-														"bloat"
+														"bloat",
+														"join_filter_removes_most_rows",
+														"hash_aggregate_spills"
 													]
 												},
 												"node": {
@@ -1965,7 +1967,9 @@
 													"redundant_index",
 													"invalid_index",
 													"fk_without_index",
-													"bloat"
+													"bloat",
+													"join_filter_removes_most_rows",
+													"hash_aggregate_spills"
 												]
 											},
 											"summary": {
@@ -2011,7 +2015,9 @@
 										"redundant_index",
 										"invalid_index",
 										"fk_without_index",
-										"bloat"
+										"bloat",
+										"join_filter_removes_most_rows",
+										"hash_aggregate_spills"
 									]
 								},
 								"summary": {
@@ -2470,7 +2476,9 @@
 													"redundant_index",
 													"invalid_index",
 													"fk_without_index",
-													"bloat"
+													"bloat",
+													"join_filter_removes_most_rows",
+													"hash_aggregate_spills"
 												]
 											},
 											"table": {
@@ -2633,7 +2641,9 @@
 													"redundant_index",
 													"invalid_index",
 													"fk_without_index",
-													"bloat"
+													"bloat",
+													"join_filter_removes_most_rows",
+													"hash_aggregate_spills"
 												]
 											},
 											"acceptedAt": {
@@ -3182,7 +3192,9 @@
 						"redundant_index",
 						"invalid_index",
 						"fk_without_index",
-						"bloat"
+						"bloat",
+						"join_filter_removes_most_rows",
+						"hash_aggregate_spills"
 					]
 				},
 				"node": {
@@ -3536,7 +3548,9 @@
 						"redundant_index",
 						"invalid_index",
 						"fk_without_index",
-						"bloat"
+						"bloat",
+						"join_filter_removes_most_rows",
+						"hash_aggregate_spills"
 					]
 				},
 				"node": {

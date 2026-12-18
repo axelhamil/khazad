@@ -2,7 +2,7 @@ import type { RuleId } from "@packages/contract/rule-ids";
 import { quoteIdentifier } from "@packages/kit/sql-text";
 import { compareText, isObject, type JsonObject, num, optNum, optStr, str } from "@packages/kit/values";
 
-const NODE_MIN_TIME_SHARE = 0.01;
+const NODE_MIN_SHARE = 0.01;
 const SEQ_SCAN_MIN_PAGES = 1000;
 const SEQ_SCAN_MIN_FILTERED_SHARE = 0.9;
 const INDEX_FILTER_FACTOR = 10;
@@ -36,13 +36,16 @@ const SMALL_MAX_ROWS = 10_000;
 const SMALL_MAX_PAGES = 500;
 export const GENERIC_WORSE_FACTOR = 1.5;
 const DEEP_OFFSET_MIN_SKIPPED = 1000;
+const JOIN_FILTER_FACTOR = 10;
+const JOIN_FILTER_MIN_REMOVED = 1000;
+const HASH_AGG_MIN_DISK_KB = 1000;
 
 /**
  * Every finding threshold with what it means, printed by `investigate --help` so a dossier can be
  * reproduced and argued from the same numbers.
  */
 export const FINDING_THRESHOLDS: readonly [string, number, string][] = [
-	["NODE_MIN_TIME_SHARE", NODE_MIN_TIME_SHARE, "nodes under this share of execution time are ignored"],
+	["NODE_MIN_SHARE", NODE_MIN_SHARE, "nodes under this share of the plan buffers and of the plan rows are ignored"],
 	["SEQ_SCAN_MIN_PAGES", SEQ_SCAN_MIN_PAGES, "seq_scan_selective_filter: pages read at least"],
 	["SEQ_SCAN_MIN_FILTERED_SHARE", SEQ_SCAN_MIN_FILTERED_SHARE, "seq_scan_selective_filter: share of rows removed"],
 	["INDEX_FILTER_FACTOR", INDEX_FILTER_FACTOR, "index_filter_removes_most_rows: removed > returned x"],
@@ -67,6 +70,9 @@ export const FINDING_THRESHOLDS: readonly [string, number, string][] = [
 	["SMALL_MAX_PAGES", SMALL_MAX_PAGES, "small_data: pages under"],
 	["GENERIC_WORSE_FACTOR", GENERIC_WORSE_FACTOR, "generic_plan_worse: generic buffers / custom buffers above"],
 	["DEEP_OFFSET_MIN_SKIPPED", DEEP_OFFSET_MIN_SKIPPED, "deep_offset: rows a Limit reads then skips at least"],
+	["JOIN_FILTER_FACTOR", JOIN_FILTER_FACTOR, "join_filter_removes_most_rows: removed > returned x"],
+	["JOIN_FILTER_MIN_REMOVED", JOIN_FILTER_MIN_REMOVED, "join_filter_removes_most_rows: rows removed at least"],
+	["HASH_AGG_MIN_DISK_KB", HASH_AGG_MIN_DISK_KB, "hash_aggregate_spills: kB written to disk at least"],
 ];
 
 export interface SourceLocation {
@@ -116,17 +122,37 @@ type NodeRule = (visited: VisitedNode) => Finding | undefined;
 
 /**
  * Reads an EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) plan and returns the findings worth acting on,
- * ignoring nodes that cost less than 1 % of the execution time (red herrings).
- * Contract: deterministic, node findings in `compareFindings` order (buffers, never time), then plan-level findings.
+ * ignoring nodes that carry less than `NODE_MIN_SHARE` of both the plan buffers and the plan rows (red herrings).
+ * Contract: deterministic, the gate reads buffers and rows only, never a time; node findings in `compareFindings`
+ * order (buffers, never time), then plan-level findings.
  */
 export function analyzePlan(root: JsonObject, summary: PlanSummary): Finding[] {
-	const minTime = summary.executionMs * NODE_MIN_TIME_SHARE;
-	const nodeFindings = visitPlan(root)
-		.filter((visited) => visited.timeMs >= minTime)
+	const visits = visitPlan(root);
+	const isSignificant = significance(root, visits);
+	const nodeFindings = visits
+		.filter((visited) => isSignificant(visited.node))
 		.flatMap((visited) => NODE_RULES.map((rule) => rule(visited)).filter(isFinding))
 		.sort(compareFindings);
 
 	return [...nodeFindings, ...planFindings(summary)];
+}
+
+function significance(root: JsonObject, visits: VisitedNode[]): (node: JsonObject) => boolean {
+	const totalBuffers = nodeBuffers(root);
+	const totalRows = visits.reduce((total, visited) => total + nodeRows(visited.node), 0);
+
+	return (node) =>
+		totalBuffers === 0 ||
+		nodeBuffers(node) >= totalBuffers * NODE_MIN_SHARE ||
+		nodeRows(node) >= totalRows * NODE_MIN_SHARE;
+}
+
+function nodeBuffers(node: JsonObject): number {
+	return num(node, "Shared Hit Blocks") + num(node, "Shared Read Blocks");
+}
+
+function nodeRows(node: JsonObject): number {
+	return num(node, "Actual Rows") * num(node, "Actual Loops");
 }
 
 /**
@@ -290,7 +316,7 @@ function finding(visited: VisitedNode, rule: RuleId, numbers: Record<string, num
 		node: visited.label,
 		path: visited.path,
 		costMs: round(visited.timeMs),
-		buffers: num(visited.node, "Shared Hit Blocks") + num(visited.node, "Shared Read Blocks"),
+		buffers: nodeBuffers(visited.node),
 		numbers,
 		hint,
 	};
@@ -516,6 +542,38 @@ const deepOffset: NodeRule = (visited) => {
 	);
 };
 
+const joinFilterHeavy: NodeRule = (visited) => {
+	const { node } = visited;
+	const loops = num(node, "Actual Loops");
+	const removed = num(node, "Rows Removed by Join Filter") * loops;
+	const returned = num(node, "Actual Rows") * loops;
+
+	if (removed < JOIN_FILTER_MIN_REMOVED || removed <= returned * JOIN_FILTER_FACTOR) return undefined;
+
+	return finding(
+		visited,
+		"join_filter_removes_most_rows",
+		{ removed, returned, ms: round(visited.timeMs) },
+		`join builds ${removed} row pairs the Join Filter (${optStr(node, "Join Filter") ?? "?"}) then discards: add an equality condition on the join, or an index that serves it`,
+	);
+};
+
+const hashAggregateSpill: NodeRule = (visited) => {
+	const { node } = visited;
+	const diskKb = num(node, "Disk Usage");
+
+	if (str(node, "Node Type") !== "Aggregate" || str(node, "Strategy") !== "Hashed") return undefined;
+
+	if (diskKb < HASH_AGG_MIN_DISK_KB) return undefined;
+
+	return finding(
+		visited,
+		"hash_aggregate_spills",
+		{ disk_kb: diskKb, batches: num(node, "HashAgg Batches"), ms: round(visited.timeMs) },
+		`hash aggregate wrote ${diskKb} kB to disk: fewer groups (filter first, group on fewer columns) or raise work_mem with SET LOCAL`,
+	);
+};
+
 const NODE_RULES: NodeRule[] = [
 	seqScanSelective,
 	indexFilterHeavy,
@@ -528,6 +586,8 @@ const NODE_RULES: NodeRule[] = [
 	memoizeHitRatio,
 	cteMaterialized,
 	deepOffset,
+	joinFilterHeavy,
+	hashAggregateSpill,
 ];
 
 function planFindings(summary: PlanSummary): Finding[] {

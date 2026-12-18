@@ -20,10 +20,10 @@ P0 ruling: node rules are gated by a node being at least 1 % of execution time, 
 
 ## Acceptance criteria
 
-- [ ] `bench/run.test.ts` compares two runs of every defect: identical rule ids, with the time-noisy exclusion list shrunk (node rules no longer listed noisy).
-- [ ] One planted defect and one control per new rule; `pnpm bench:run` 0 false alarm, 0 false keep.
-- [ ] `pnpm check:rules` passes; thresholds table appears in a fiche or in `docs/rules/thresholds.md`.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] `bench/run.test.ts` compares two runs of every defect: identical rule ids, with the time-noisy exclusion list shrunk (node rules no longer listed noisy).
+- [x] One planted defect and one control per new rule; `pnpm bench:run` 0 false alarm, 0 false keep.
+- [x] `pnpm check:rules` passes; thresholds table appears in a fiche or in `docs/rules/thresholds.md`.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

@@ -30,6 +30,8 @@ export const RULE_IDS = [
 	"invalid_index",
 	"fk_without_index",
 	"bloat",
+	"join_filter_removes_most_rows",
+	"hash_aggregate_spills",
 ] as const;
 
 /** One finding rule id from `RULE_IDS`. */

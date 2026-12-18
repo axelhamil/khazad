@@ -60,6 +60,11 @@ const NODE_FIXTURES: [RuleId, JsonObject][] = [
 	],
 ];
 
+NODE_FIXTURES.push(
+	["join_filter_removes_most_rows", node({ "Node Type": "Nested Loop", "Rows Removed by Join Filter": 5000 })],
+	["hash_aggregate_spills", node({ "Node Type": "Aggregate", Strategy: "Hashed", "Disk Usage": 5000 })],
+);
+
 const SUMMARY_FIXTURES: [RuleId, Partial<PlanSummary>][] = [
 	["jit_on_short_query", { jitMs: 5 }],
 	["planning_exceeds_execution", { planningMs: 20 }],

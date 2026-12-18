@@ -48,6 +48,8 @@ const PLANTED_RULES: RuleId[] = [
 	"deep_offset",
 	"generic_plan_worse",
 	"n_plus_one",
+	"join_filter_removes_most_rows",
+	"hash_aggregate_spills",
 ];
 
 /**
@@ -136,6 +138,18 @@ export const DEFECTS: readonly Defect[] = [
 		expect: { rules: ["generic_plan_worse"], absentRules: ["stale_stats"] },
 	},
 	{
+		id: "join-filter",
+		command: "explain",
+		args: ["--file", defectFile("join-filter.sql")],
+		expect: { rules: ["join_filter_removes_most_rows"] },
+	},
+	{
+		id: "hash-aggregate-spill",
+		command: "explain",
+		args: ["--file", defectFile("hash-aggregate-spill.sql")],
+		expect: { rules: ["hash_aggregate_spills"] },
+	},
+	{
 		id: "redundant-index",
 		command: "audit",
 		args: [],
@@ -153,6 +167,18 @@ export const DEFECTS: readonly Defect[] = [
 		id: "good-index",
 		command: "explain",
 		args: ["--file", defectFile("good-index.sql"), "--params", '["User123456@Example.com"]'],
+		expect: { absentRules: PLANTED_RULES },
+	},
+	{
+		id: "join-equality",
+		command: "explain",
+		args: ["--file", defectFile("join-equality.sql")],
+		expect: { absentRules: PLANTED_RULES },
+	},
+	{
+		id: "hash-aggregate-small",
+		command: "explain",
+		args: ["--file", defectFile("hash-aggregate-small.sql")],
 		expect: { absentRules: PLANTED_RULES },
 	},
 	{
