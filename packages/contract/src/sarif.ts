@@ -72,6 +72,11 @@ export const SARIF_LEVEL: Record<RuleId, SarifLevel> = {
 	sql_string_concatenation: "error",
 	drizzle_orm_vulnerable_version: "error",
 	tenant_predicate_missing: "warning",
+	where_may_be_undefined: "error",
+	write_without_where: "error",
+	mass_assignment: "error",
+	like_unescaped_input: "warning",
+	limit_from_input: "warning",
 };
 
 /** What code scanning ranks a security rule by: its CVSS-like severity (0.0 to 10.0) and its CWE number. */
@@ -106,6 +111,11 @@ export const SECURITY_RULE_META: Record<SecurityRuleId, SecurityRuleMeta> = {
 	sql_string_concatenation: { severity: 8.0, cwe: 89 },
 	drizzle_orm_vulnerable_version: { severity: 8.0, cwe: 1395 },
 	tenant_predicate_missing: { severity: 7.0, cwe: 863 },
+	where_may_be_undefined: { severity: 7.5, cwe: 863 },
+	write_without_where: { severity: 8.0, cwe: 863 },
+	mass_assignment: { severity: 7.5, cwe: 915 },
+	like_unescaped_input: { severity: 5.3, cwe: 155 },
+	limit_from_input: { severity: 5.3, cwe: 770 },
 };
 
 interface SarifRule {

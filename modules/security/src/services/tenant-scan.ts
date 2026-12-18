@@ -11,7 +11,7 @@ import {
 	type TenantHit,
 	type TenantTable,
 } from "../domain/tenant-findings.ts";
-import { parseSource, type TypeScriptApi, unwrap } from "./code-scan.ts";
+import { parseSource, type TypeScriptApi, unwrap } from "./source-scope.ts";
 
 interface QueryScope {
 	ts: TypeScriptApi;

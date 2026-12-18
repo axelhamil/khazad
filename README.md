@@ -194,7 +194,7 @@ A Prisma repo (6.16 or later, with the `@prisma/adapter-pg` driver adapter) gets
 | `khazad drizzle-env` | Drizzle facts of a package: versions, driver, config, capabilities |
 | `khazad drizzle-ddl` | The migration SQL the repo's own drizzle-kit generates between two schema states |
 | `khazad migrations lint [dir]` | Lint drizzle-kit SQL migrations: lock, rewrite and full read of each change from a lock table traced on PostgreSQL 13 to 19, safer SQL for each finding, no database |
-| `khazad security --repo DIR` | Drizzle injection routes in the code (`sql.raw`, `sql.identifier` of a variable, `execute` of a built string, concatenated SQL) and drizzle-orm CVEs, plus with `--tenant-column` queries on a tenant table that filter on no tenant column, each at its file:line, no database |
+| `khazad security --repo DIR` | Drizzle injection routes in the code (`sql.raw`, `sql.identifier` of a variable, `execute` of a built string, concatenated SQL), footguns (a where that can vanish, update or delete with no where, request body written as is, unescaped LIKE input, uncapped limit) and drizzle-orm CVEs, plus with `--tenant-column` queries on a tenant table that filter on no tenant column, each at its file:line, no database |
 | `khazad prisma` | The SQL a Prisma snippet sends through the repo's client, then explain or compare it |
 | `khazad prisma-env` | Prisma facts of a package: versions, schema, generator, adapter, migrations |
 | `khazad report <run.json>` | Render a saved `--json` run as a markdown report or a short PR comment (`--format pr-comment`), no database |

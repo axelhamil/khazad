@@ -24,10 +24,10 @@ The owner asked for Drizzle security checks beyond injection. The worst Drizzle 
 
 ## Acceptance criteria
 
-- [ ] One planted file and one safe control per rule in `fixtures/eval/drizzle-app` (the control for the lost filter: a guard that rejects an empty filter set); `pnpm bench:run` 0 false alarm, 0 false keep.
-- [ ] Test, run mode: the planted lost filter really returns every row of the seeded table and the control does not (proof the rule describes real behavior).
-- [ ] `pnpm check:rules` passes; SARIF carries `security-severity` and a CWE tag per rule.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] One planted file and one safe control per rule in `fixtures/eval/drizzle-app` (the control for the lost filter: a guard that rejects an empty filter set); `pnpm bench:run` 0 false alarm, 0 false keep.
+- [x] Test, run mode: the planted lost filter really returns every row of the seeded table and the control does not (proof the rule describes real behavior).
+- [x] `pnpm check:rules` passes; SARIF carries `security-severity` and a CWE tag per rule.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 
