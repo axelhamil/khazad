@@ -1943,7 +1943,12 @@
 								}
 							},
 							"required": ["decision", "reason"],
-							"additionalProperties": false
+							"additionalProperties": false,
+							"description": "the proposed verdict: the deterministic checks only"
+						},
+						"verified": {
+							"description": "the sql-verifier agent's verdict, attached by the caller; the stored one, absent until a verifier ran",
+							"$ref": "#/$defs/VerifierVerdict"
 						}
 					},
 					"required": ["query", "candidateQuery", "indexes", "scenarios", "checks", "verdict"],
@@ -4965,6 +4970,65 @@
 				}
 			},
 			"required": ["check", "status", "reason", "numbers"],
+			"additionalProperties": false
+		},
+		"VerifierVerdict": {
+			"oneOf": [
+				{
+					"type": "object",
+					"properties": {
+						"decision": {
+							"type": "string",
+							"const": "confirmed"
+						},
+						"reason": {
+							"type": "string"
+						}
+					},
+					"required": ["decision", "reason"],
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"properties": {
+						"decision": {
+							"type": "string",
+							"enum": ["downgraded", "rejected"]
+						},
+						"reason": {
+							"type": "string"
+						},
+						"counterexample": {
+							"$ref": "#/$defs/Counterexample"
+						}
+					},
+					"required": ["decision", "reason", "counterexample"],
+					"additionalProperties": false
+				}
+			]
+		},
+		"Counterexample": {
+			"type": "object",
+			"properties": {
+				"scenario": {
+					"type": "string",
+					"description": "a verify scenario (`given`, `hot`, `cold`, `largest_tenant`) or the value the verifier tried"
+				},
+				"params": {
+					"type": "array",
+					"items": {},
+					"description": "the parameters the counterexample ran with"
+				},
+				"check": {
+					"type": "string",
+					"description": "the failed verify check, or the attack that broke the proposal (`null_param`, `write_rate`)"
+				},
+				"evidence": {
+					"type": "string",
+					"description": "the measured fact: the khazad command line to replay and the numbers it printed"
+				}
+			},
+			"required": ["scenario", "params", "check", "evidence"],
 			"additionalProperties": false
 		}
 	}

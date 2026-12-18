@@ -6,17 +6,29 @@ import { budgetProblems } from "@packages/agents/token-budget";
 import { FICHE_HEADINGS } from "@packages/contract/rule-fiches";
 
 const AGENTS_DIR = join(import.meta.dir, "..", "..", "tools", "agents");
-const PROMPT = readFileSync(join(AGENTS_DIR, "sql-optimizer", "prompt.md"), "utf8");
+const AGENTS = ["sql-optimizer", "sql-verifier"];
 
-describe("sql-optimizer prompt", () => {
-	test("sends the agent to khazad rules for the rule ids of its dossier", () => {
-		expect(PROMPT).toContain("khazad rules <rule_id>");
+function promptOf(name: string): string {
+	return readFileSync(join(AGENTS_DIR, name, "prompt.md"), "utf8");
+}
+
+describe("agent prompts", () => {
+	test.each(AGENTS)("%s sends the agent to khazad rules for the rule ids it relies on", (name) => {
+		expect(promptOf(name)).toMatch(/`(khazad )?rules <rule_id>`/);
 	});
 
-	test("carries no fiche heading: the explanations stay in the fiches", () => {
-		const headings = FICHE_HEADINGS.filter((heading) => new RegExp(`^#{1,6} ${heading}$`, "m").test(PROMPT));
+	test.each(AGENTS)("%s carries no fiche heading: the explanations stay in the fiches", (name) => {
+		const prompt = promptOf(name);
+		const headings = FICHE_HEADINGS.filter((heading) => new RegExp(`^#{1,6} ${heading}$`, "m").test(prompt));
 
 		expect(headings).toEqual([]);
+	});
+
+	test("sql-verifier starts from khazad verify and outputs the contract's VerifierVerdict", () => {
+		const prompt = promptOf("sql-verifier");
+
+		expect(prompt).toContain("khazad verify --json");
+		expect(prompt).toContain("VerifierVerdict");
 	});
 
 	test("the prompt and every generated adapter stay under the token budget", () => {

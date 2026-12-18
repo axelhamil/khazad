@@ -20,7 +20,8 @@ const GENERATED_COMMANDS_DIR = join(GENERATED_DIR, "commands");
 const HARNESS_LIST = HARNESSES.join("|");
 
 const SHARED: Pick<Command<unknown>, "summary" | "options" | "help"> = {
-	summary: "install the sql-optimizer agent and the /khazad-* commands for Claude Code, OpenCode or Codex",
+	summary:
+		"install the sql-optimizer and sql-verifier agents and the /khazad-* commands for Claude Code, OpenCode or Codex",
 	options: {
 		harness: { type: "string" },
 		dir: { type: "string" },
@@ -40,7 +41,7 @@ const SHARED: Pick<Command<unknown>, "summary" | "options" | "help"> = {
 };
 
 /**
- * `khazad install`: puts the generated sql-optimizer agent and the slash commands of one harness
+ * `khazad install`: puts the generated agents (sql-optimizer, sql-verifier) and the slash commands of one harness
  * in its directories. Never opens a database session. Links to the checkout by default, copies
  * with `--copy` or outside a checkout.
  */

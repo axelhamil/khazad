@@ -85,7 +85,7 @@ describe("khazad install", () => {
 
 			expect(code).toBe(0);
 			expect(files.every((file) => existsSync(join(commandsDir, file)))).toBe(true);
-			expect(readdirSync(agentsDir)).toHaveLength(1);
+			expect(readdirSync(agentsDir)).toHaveLength(2);
 		},
 	);
 
@@ -95,7 +95,13 @@ describe("khazad install", () => {
 		dirs.push(dir);
 
 		expect(await main(["install", "--harness", "claude", "--dir", dir, "--copy"])).toBe(0);
-		expect(readdirSync(dir).sort()).toEqual(["khazad-audit.md", "khazad-pr.md", "khazad-slow.md", "sql-optimizer.md"]);
+		expect(readdirSync(dir).sort()).toEqual([
+			"khazad-audit.md",
+			"khazad-pr.md",
+			"khazad-slow.md",
+			"sql-optimizer.md",
+			"sql-verifier.md",
+		]);
 	});
 
 	test("the old agents install installs the commands too, and its envelope lists them", async () => {

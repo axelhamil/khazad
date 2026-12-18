@@ -28,10 +28,17 @@ export interface ReportStatement {
 	verdict?: ReportVerdict;
 }
 
+export interface ReportVerification {
+	proposed: { decision: string; reason: string };
+	verified: string;
+	reason: string;
+	counterexample?: { scenario: string; check: string; params: unknown[]; evidence: string };
+}
+
 export interface ReportProposal {
 	label: string;
 	ddl: string;
-	verdict: ReportVerdict;
+	verdict: ReportVerdict | ReportVerification;
 	chosen: boolean;
 	drizzleLine?: string;
 	rollout?: string;
@@ -79,6 +86,29 @@ export function verdictLine(verdict: ReportVerdict): string {
 	const time = `${(verdict.timeChange * 100).toFixed(1)} % time`;
 
 	return `**${verdict.decision}** (${verdict.rule}): ${verdict.reason}; ${buffers}, ${time}`;
+}
+
+export function proposalVerdictLines(verdict: ReportVerdict | ReportVerification, withParams: boolean): string[] {
+	if (!("proposed" in verdict)) return [verdictLine(verdict)];
+
+	const counterexample = verdict.counterexample ? [counterexampleLine(verdict.counterexample, withParams)] : [];
+
+	return [
+		`Proposed: **${verdict.proposed.decision}**: ${verdict.proposed.reason}`,
+		`Verified: **${verdict.verified}**: ${verdict.reason}`,
+		...counterexample,
+	];
+}
+
+function counterexampleLine(
+	counterexample: NonNullable<ReportVerification["counterexample"]>,
+	withParams: boolean,
+): string {
+	const where = `Counterexample: ${counterexample.scenario}, ${counterexample.check}`;
+
+	if (!withParams) return `${where} (parameters and evidence in the full report)`;
+
+	return `${where}, params ${JSON.stringify(counterexample.params)}: ${counterexample.evidence}`;
 }
 
 export function fenced(language: string, text: string): string {

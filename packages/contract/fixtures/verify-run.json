@@ -1,0 +1,182 @@
+{
+	"schemaVersion": 1,
+	"command": "verify",
+	"ok": true,
+	"connection": {
+		"url": "postgres://khazad@localhost:5432/app",
+		"source": "--url"
+	},
+	"server": {
+		"version": "18.1",
+		"versionNum": 180001
+	},
+	"result": {
+		"query": "SELECT id, user_id, total FROM orders WHERE status = $1 ORDER BY total DESC, id DESC LIMIT 20",
+		"candidateQuery": "SELECT id, user_id, total FROM orders WHERE lower(status) = $1 ORDER BY total DESC, id DESC LIMIT 20",
+		"indexes": ["CREATE INDEX ON orders (total DESC, id DESC)"],
+		"scenarios": [
+			{
+				"name": "given",
+				"params": ["pending"],
+				"values": []
+			},
+			{
+				"name": "hot",
+				"params": ["delivered"],
+				"values": [
+					{
+						"param": 1,
+						"column": "public.orders.status",
+						"type": "text",
+						"operator": "=",
+						"value": "delivered",
+						"rule": "most_common_vals[1]"
+					}
+				]
+			},
+			{
+				"name": "cold",
+				"params": ["pending"],
+				"values": [
+					{
+						"param": 1,
+						"column": "public.orders.status",
+						"type": "text",
+						"operator": "=",
+						"value": "pending",
+						"rule": "most_common_vals[2] (last)"
+					}
+				]
+			}
+		],
+		"checks": [
+			{
+				"check": "same_rows",
+				"scenario": "given",
+				"status": "pass",
+				"reason": "same row count and md5 of the ordered rows",
+				"numbers": {
+					"rows_before": 20,
+					"rows_after": 20
+				}
+			},
+			{
+				"check": "no_regression",
+				"scenario": "given",
+				"status": "fail",
+				"reason": "shared hit + read grow by more than 10 % on this scenario",
+				"numbers": {
+					"buffers_before": 44,
+					"buffers_after": 73848
+				}
+			},
+			{
+				"check": "generic_plan",
+				"scenario": "given",
+				"status": "pass",
+				"reason": "the candidate's generic plan does not read far more than its custom plan",
+				"numbers": {
+					"custom_buffers": 73848,
+					"generic_buffers": 73848
+				}
+			},
+			{
+				"check": "same_rows",
+				"scenario": "hot",
+				"status": "pass",
+				"reason": "same row count and md5 of the ordered rows",
+				"numbers": {
+					"rows_before": 20,
+					"rows_after": 20
+				}
+			},
+			{
+				"check": "no_regression",
+				"scenario": "hot",
+				"status": "pass",
+				"reason": "shared hit + read do not grow by more than 10 %",
+				"numbers": {
+					"buffers_before": 1724,
+					"buffers_after": 23
+				}
+			},
+			{
+				"check": "generic_plan",
+				"scenario": "hot",
+				"status": "pass",
+				"reason": "the candidate's generic plan does not read far more than its custom plan",
+				"numbers": {
+					"custom_buffers": 23,
+					"generic_buffers": 23
+				}
+			},
+			{
+				"check": "same_rows",
+				"scenario": "cold",
+				"status": "pass",
+				"reason": "same row count and md5 of the ordered rows",
+				"numbers": {
+					"rows_before": 20,
+					"rows_after": 20
+				}
+			},
+			{
+				"check": "no_regression",
+				"scenario": "cold",
+				"status": "fail",
+				"reason": "shared hit + read grow by more than 10 % on this scenario",
+				"numbers": {
+					"buffers_before": 44,
+					"buffers_after": 73848
+				}
+			},
+			{
+				"check": "generic_plan",
+				"scenario": "cold",
+				"status": "pass",
+				"reason": "the candidate's generic plan does not read far more than its custom plan",
+				"numbers": {
+					"custom_buffers": 73848,
+					"generic_buffers": 73848
+				}
+			},
+			{
+				"check": "write_cost",
+				"index": "CREATE INDEX ON orders (total DESC, id DESC)",
+				"status": "pass",
+				"reason": "index maintenance measured on orders: 100 rows deleted and reinserted, then updated in place; informs, never rejects",
+				"numbers": {
+					"sample_rows": 100,
+					"insert_wal_bytes_without": 28468,
+					"insert_wal_bytes_with": 35724,
+					"insert_extra_wal_bytes": 7256,
+					"insert_wal_records_without": 400,
+					"insert_wal_records_with": 501,
+					"insert_buffers_without": 1145,
+					"insert_buffers_with": 1443,
+					"update_wal_bytes_without": 30663,
+					"update_wal_bytes_with": 37821,
+					"update_extra_wal_bytes": 7158,
+					"update_wal_records_without": 401,
+					"update_wal_records_with": 502,
+					"update_buffers_without": 1244,
+					"update_buffers_with": 1546
+				}
+			}
+		],
+		"verdict": {
+			"decision": "reject",
+			"reason": "failed: no_regression (given), no_regression (cold)"
+		},
+		"verified": {
+			"decision": "rejected",
+			"reason": "the rewrite hides orders_status_idx: on the cold status the candidate scans the table",
+			"counterexample": {
+				"scenario": "cold",
+				"params": ["pending"],
+				"check": "no_regression",
+				"evidence": "khazad verify --file verify-status-total.sql --params [\"pending\"] --after-file verify-status-total-lower.sql --index \"CREATE INDEX ON orders (total DESC, id DESC)\": buffers 44 before, 73848 after"
+			}
+		}
+	}
+}

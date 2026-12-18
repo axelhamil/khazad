@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseEnvelope } from "@packages/contract/envelope";
+import { outputSchemas } from "@packages/contract/outputs";
 import { PR_COMMENT_MARKER, PR_COMMENT_MAX_BYTES } from "../domain/pr-comment.ts";
 import { renderRun } from "../services/render-run.ts";
 
@@ -34,7 +35,7 @@ function investigateWith(count: number) {
 }
 
 describe("report templates", () => {
-	for (const name of ["investigate-run", "compare-run", "advise-index-run"]) {
+	for (const name of ["investigate-run", "compare-run", "advise-index-run", "verify-run"]) {
 		test(`${name}: full report matches its golden file`, () => {
 			expectGolden(`${name}.report.md`, renderRun(fixture(name), "report").markdown);
 		});
@@ -77,6 +78,30 @@ describe("report templates", () => {
 
 		expect(output.omitted).toBe(0);
 		expect(output.markdown).not.toContain("not shown");
+	});
+
+	test("a verify run shows the sql-verifier's verdict next to the proposed one", () => {
+		const { markdown } = renderRun(fixture("verify-run"), "report");
+
+		expect(markdown).toContain("Proposed: **reject**");
+		expect(markdown).toContain("Verified: **rejected**");
+		expect(markdown).toContain('Counterexample: cold, no_regression, params ["pending"]');
+	});
+
+	test("the PR comment names the counterexample without its parameters", () => {
+		const { markdown } = renderRun(fixture("verify-run"), "pr-comment");
+
+		expect(markdown).toContain("Counterexample: cold, no_regression (parameters and evidence in the full report)");
+		expect(markdown).not.toContain("pending");
+	});
+
+	test("a proposal without a verifier verdict is marked unverified", () => {
+		const envelope = fixture("verify-run");
+		const { verified: _, ...result } = outputSchemas.verify.parse(envelope.result);
+		const unverified = parseEnvelope({ ...envelope, result });
+
+		for (const format of ["report", "pr-comment"] as const)
+			expect(renderRun(unverified, format).markdown).toContain("Verified: **unverified**");
 	});
 
 	test("a command without a report template is a usage error", () => {

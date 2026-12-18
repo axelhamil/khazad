@@ -19,11 +19,11 @@ Split from the verify ticket. BugHunter's verifier tries to break each finding a
 
 ## Acceptance criteria
 
-- [ ] `pnpm check:agents` passes; the adapter has no write or edit permission (test per harness).
-- [ ] Contract fixture with a `verified` verdict validates; a proposal without a verifier verdict is marked `unverified` in the report (test in KZD-09 renderer).
-- [ ] Prompt under the token budget of KZD-05.
-- [ ] Manual adversarial run recorded in the PR on the verify bench defect (proposal rejected).
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] `pnpm check:agents` passes; the adapter has no write or edit permission (test per harness).
+- [x] Contract fixture with a `verified` verdict validates; a proposal without a verifier verdict is marked `unverified` in the report (test in KZD-09 renderer).
+- [x] Prompt under the token budget of KZD-05.
+- [x] Manual adversarial run recorded in the PR on the verify bench defect (proposal rejected).
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 
