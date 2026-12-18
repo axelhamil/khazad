@@ -1,10 +1,8 @@
 import type { RuleId } from "@packages/contract/rule-ids";
+import type { TrackedFinding } from "./diff.ts";
 
-export interface RunFinding {
-	rule: RuleId;
-	fingerprint: string;
+export interface RunFinding extends TrackedFinding {
 	statement: string;
-	buffers?: number;
 }
 
 export interface RunSnapshot {

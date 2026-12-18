@@ -31,25 +31,21 @@ export function diffFindings(
 ): FindingsDiff {
 	const previous = new Map(before.map((finding) => [finding.fingerprint, finding]));
 	const current = new Map(after.map((finding) => [finding.fingerprint, finding]));
-	const diff: FindingsDiff = { new: [], fixed: [], worsened: [], unchanged: [] };
+	const isWorsened = (finding: TrackedFinding) =>
+		isWorse(previous.get(finding.fingerprint)?.buffers, finding.buffers, tolerancePercent);
+	const known = [...current.values()].filter(({ fingerprint }) => previous.has(fingerprint));
 
-	for (const finding of current.values()) {
-		const old = previous.get(finding.fingerprint);
-
-		if (!old) diff.new.push(finding);
-		else if (isWorse(old.buffers, finding.buffers, tolerancePercent))
-			diff.worsened.push({
-				fingerprint: finding.fingerprint,
-				rule: finding.rule,
-				before: old.buffers ?? 0,
-				after: finding.buffers ?? 0,
-			});
-		else diff.unchanged.push(finding);
-	}
-
-	diff.fixed = [...previous.values()].filter((finding) => !current.has(finding.fingerprint));
-
-	return diff;
+	return {
+		new: [...current.values()].filter(({ fingerprint }) => !previous.has(fingerprint)),
+		fixed: [...previous.values()].filter(({ fingerprint }) => !current.has(fingerprint)),
+		worsened: known.filter(isWorsened).map(({ fingerprint, rule, buffers }) => ({
+			fingerprint,
+			rule,
+			before: previous.get(fingerprint)?.buffers ?? 0,
+			after: buffers ?? 0,
+		})),
+		unchanged: known.filter((finding) => !isWorsened(finding)),
+	};
 }
 
 export function isWorse(before: number | undefined, after: number | undefined, tolerancePercent: number): boolean {

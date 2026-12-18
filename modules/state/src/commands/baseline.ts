@@ -9,10 +9,6 @@ const ACTIONS = ["accept", "list", "prune"] as const;
 
 type Action = (typeof ACTIONS)[number];
 
-/**
- * `khazad baseline accept|list|prune`: the findings a team accepted, kept in `.khazad/baseline.json`
- * (committable). Reads and writes files only, never opens a database session.
- */
 export const baselineCommand: Command<unknown> = {
 	name: "baseline",
 	usage: "baseline accept <fingerprint>|--all-current | list | prune [--state-dir DIR]",

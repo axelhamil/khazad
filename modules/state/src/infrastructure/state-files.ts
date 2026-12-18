@@ -11,7 +11,6 @@ import {
 } from "@packages/contract/state";
 import { KhazadError } from "@packages/kit/errors";
 
-/** The ledger as read: the lines that parse, and one warning per line that did not. */
 export interface Ledger {
 	runs: LedgerLine[];
 	warnings: string[];

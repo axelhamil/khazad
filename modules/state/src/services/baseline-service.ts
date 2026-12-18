@@ -3,7 +3,6 @@ import { UsageError } from "@packages/kit/errors";
 import { acceptFindings, acceptFineStatements, pruneBaseline } from "../domain/baseline.ts";
 import { readBaseline, readLedger, writeBaseline } from "../infrastructure/state-files.ts";
 
-/** What a baseline action did: the baseline as stored now, how many entries it changed, ledger warnings. */
 export interface BaselineResult {
 	changed: number;
 	baseline: Baseline;
@@ -12,16 +11,10 @@ export interface BaselineResult {
 
 const NO_RUN = "no recorded run: run a command with --record first (it appends to runs.jsonl).";
 
-/** Contents of the baseline; reads only. */
 export function listBaseline(dir: string): BaselineResult {
 	return { changed: 0, baseline: readBaseline(dir), warnings: [] };
 }
 
-/**
- * Accepts the findings of the last recorded run: the one named by `fingerprint`, or all of them
- * (plus the statements it measured with no finding) with `fingerprint` undefined.
- * Contract: a fingerprint absent from the last run is a UsageError; accepting twice changes nothing.
- */
 export function acceptInBaseline(dir: string, fingerprint: string | undefined, acceptedAt: string): BaselineResult {
 	const { run, warnings } = lastRun(dir);
 	const current = readBaseline(dir);
@@ -36,11 +29,6 @@ export function acceptInBaseline(dir: string, fingerprint: string | undefined, a
 	return store(dir, fine?.content ?? findings.content, findings.changed + (fine?.changed ?? 0), warnings);
 }
 
-/**
- * Drops the entries the last recorded run no longer reproduces: findings it does not report and
- * statements it no longer measured fine. Contract: judged against that one run, so record it over the
- * same scope as the baseline.
- */
 export function pruneInBaseline(dir: string): BaselineResult {
 	const { run, warnings } = lastRun(dir);
 	const pruned = pruneBaseline(readBaseline(dir), run);
