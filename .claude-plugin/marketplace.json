@@ -1,0 +1,12 @@
+{
+	"name": "khazad",
+	"description": "khazad: PostgreSQL query measurement for Claude Code",
+	"owner": { "name": "axelhamil" },
+	"plugins": [
+		{
+			"name": "khazad",
+			"source": "./",
+			"description": "The sql-optimizer agent and the /khazad-audit, /khazad-pr and /khazad-slow commands"
+		}
+	]
+}
