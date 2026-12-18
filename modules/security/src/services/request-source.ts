@@ -1,5 +1,5 @@
 import type * as TS from "typescript";
-import { type FileScope, unwrap, visibleDeclaration } from "./source-scope.ts";
+import { declaredValue, type FileScope, unwrap, visibleDeclaration } from "./source-scope.ts";
 
 const REQUEST_OBJECTS = new Set(["req", "request"]);
 const REQUEST_PAYLOADS = new Set(["body", "query", "params"]);
@@ -56,15 +56,6 @@ function isRequestVariable(scope: FileScope, name: TS.Identifier, depth: number)
 	const initializer = declaration ? declaredValue(scope.ts, declaration) : undefined;
 
 	return initializer !== undefined && isRequestSource(scope, initializer, depth + 1);
-}
-
-function declaredValue(ts: typeof TS, declaration: TS.Node): TS.Expression | undefined {
-	let current: TS.Node = declaration;
-
-	while (ts.isBindingElement(current) || ts.isObjectBindingPattern(current) || ts.isArrayBindingPattern(current))
-		current = current.parent;
-
-	return ts.isVariableDeclaration(current) ? current.initializer : undefined;
 }
 
 function chainSegments(ts: typeof TS, node: TS.Expression): string[] {

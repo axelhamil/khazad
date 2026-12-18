@@ -1,10 +1,8 @@
-import { DRIZZLE_FOOTGUN_RULE_IDS, type RuleId } from "@packages/contract/rule-ids";
+import type { DRIZZLE_FOOTGUN_RULE_IDS } from "@packages/contract/rule-ids";
 
-export type FootgunRuleId = Extract<RuleId, (typeof DRIZZLE_FOOTGUN_RULE_IDS)[number]>;
+export type FootgunRuleId = (typeof DRIZZLE_FOOTGUN_RULE_IDS)[number];
 
-export const FOOTGUN_RULES: readonly FootgunRuleId[] = DRIZZLE_FOOTGUN_RULE_IDS;
-
-const HINTS: Record<FootgunRuleId, string> = {
+export const FOOTGUN_HINTS: Record<FootgunRuleId, string> = {
 	where_may_be_undefined:
 		"and() and or() of conditions that are all undefined return undefined and .where(undefined) drops the filter: the statement reads or writes every row; reject an empty filter set before the query or keep one condition always present",
 	write_without_where:
@@ -16,11 +14,3 @@ const HINTS: Record<FootgunRuleId, string> = {
 	limit_from_input:
 		"limit() or offset() taken from the request with no cap: one call can ask for every row or a huge offset; clamp it (Math.min) or parse it with a schema max",
 };
-
-export function isFootgunRule(rule: string): rule is FootgunRuleId {
-	return FOOTGUN_RULES.some((id) => id === rule);
-}
-
-export function footgunHint(rule: FootgunRuleId): string {
-	return HINTS[rule];
-}

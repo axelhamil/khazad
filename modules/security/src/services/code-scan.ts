@@ -12,8 +12,6 @@ import {
 	unwrap,
 } from "./source-scope.ts";
 
-export type { TypeScriptApi } from "./source-scope.ts";
-
 const DYNAMIC_PART = "x";
 
 export function isTypeScriptApi(value: unknown): value is TypeScriptApi {
