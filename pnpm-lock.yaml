@@ -488,6 +488,9 @@ importers:
       '@packages/kit':
         specifier: workspace:*
         version: link:../../packages/kit
+      '@packages/tui':
+        specifier: workspace:*
+        version: link:../../packages/tui
     devDependencies:
       '@packages/typescript-config':
         specifier: workspace:*

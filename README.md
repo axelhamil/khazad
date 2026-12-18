@@ -145,6 +145,10 @@ A flag wins over the config, the config over the default. The URL guard still ru
 
 Measure on data shaped like production without copying it. `khazad stats --snapshot > stats.json` keeps the planner numbers of a database (no row, and no common value unless `--with-mcv`), and `khazad seed --from-stats stats.json --scale 10 --seed khazad` prints deterministic SQL that fills a local database with the same shape. Apply it with `--setup` so it is rolled back, or with a SQL client of your own. Details: [docs/seed.md](docs/seed.md).
 
+## Code security
+
+`khazad security --repo apps/api` reads the code with the repo's own TypeScript and the installed drizzle-orm, with no database. It reports `sql.raw` or `sql.identifier` of a non constant value, `execute` of a built string, SQL built by concatenation and a drizzle-orm inside a known CVE range, each at its `file:line` so `--sarif` puts it in code scanning. Parameterized `sql` templates stay silent, and a rule that cannot run is listed under Not checked instead of passing.
+
 ## What it does
 
 | Command | Purpose |

@@ -320,6 +320,71 @@
   }
   },
   {
+  "id": "sql_raw_dynamic",
+  "defaultConfiguration": {
+  "level": "error"
+  },
+  "properties": {
+  "security-severity": "9.0",
+  "tags": [
+  "security",
+  "external/cwe/cwe-89"
+  ]
+  }
+  },
+  {
+  "id": "sql_identifier_dynamic",
+  "defaultConfiguration": {
+  "level": "warning"
+  },
+  "properties": {
+  "security-severity": "6.5",
+  "tags": [
+  "security",
+  "external/cwe/cwe-89"
+  ]
+  }
+  },
+  {
+  "id": "execute_dynamic_string",
+  "defaultConfiguration": {
+  "level": "error"
+  },
+  "properties": {
+  "security-severity": "9.0",
+  "tags": [
+  "security",
+  "external/cwe/cwe-89"
+  ]
+  }
+  },
+  {
+  "id": "sql_string_concatenation",
+  "defaultConfiguration": {
+  "level": "error"
+  },
+  "properties": {
+  "security-severity": "8.0",
+  "tags": [
+  "security",
+  "external/cwe/cwe-89"
+  ]
+  }
+  },
+  {
+  "id": "drizzle_orm_vulnerable_version",
+  "defaultConfiguration": {
+  "level": "error"
+  },
+  "properties": {
+  "security-severity": "8.0",
+  "tags": [
+  "security",
+  "external/cwe/cwe-1395"
+  ]
+  }
+  },
+  {
   "id": "index_not_concurrent",
   "defaultConfiguration": {
   "level": "error"

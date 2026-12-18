@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { type Command, listOption, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
-import { section, table } from "@packages/kit/format";
+import type { Ui } from "@packages/tui/ui";
 import type { RepoPackages } from "../application/ports/repo-packages.port.ts";
 import { type SecurityReport, scanSecurity } from "../services/security-scan.ts";
 
@@ -39,29 +39,32 @@ export function createSecurityCommand(packages: RepoPackages): Command<unknown> 
 				cwd: context.cwd,
 			});
 
-			return { text: reportText(report), json: report, findings: report.findings };
+			return { text: reportText(report, context.ui), json: report, findings: report.findings };
 		},
 	};
 }
 
-function reportText(report: SecurityReport): string {
+function reportText(report: SecurityReport, ui: Ui): string {
 	const orm = report.drizzleOrm ? `drizzle-orm ${report.drizzleOrm.version}` : "drizzle-orm not installed";
 	const ts = report.typescript ? `typescript ${report.typescript.version}` : "typescript not installed";
 	const sections = [
 		`${report.repo}: ${orm}, ${ts}, ${report.files} files scanned`,
-		section("Findings", findingsText(report)),
+		ui.section("Findings", findingsText(report, ui)),
 	];
 
 	if (report.notChecked.length > 0)
 		sections.push(
-			section("Not checked", report.notChecked.map((entry) => `${entry.rules.join(", ")}: ${entry.reason}`).join("\n")),
+			ui.section(
+				"Not checked",
+				report.notChecked.map((entry) => `${entry.rules.join(", ")}: ${entry.reason}`).join("\n"),
+			),
 		);
 
 	return sections.join("\n");
 }
 
-function findingsText(report: SecurityReport): string {
-	if (report.findings.length === 0) return "none";
+function findingsText(report: SecurityReport, ui: Ui): string {
+	if (report.findings.length === 0) return ui.tone("none", "muted");
 
 	const rows = report.findings.map((finding) => [
 		finding.location ? `${finding.location.file}:${finding.location.line}` : "-",
@@ -70,5 +73,5 @@ function findingsText(report: SecurityReport): string {
 	]);
 	const hints = [...new Set(report.findings.map((finding) => `${finding.rule}: ${finding.hint}`))];
 
-	return [table(["at", "rule", "code"], rows), "", ...hints].join("\n");
+	return [ui.table(["at", "rule", "code"], rows), "", ...hints].join("\n");
 }
