@@ -1,0 +1,52 @@
+name: Agent eval
+
+# The end to end agent eval (bench/agent-eval.ts): /khazad-autopilot in Claude Code with a pinned model on the
+# real app, results as a JSON file and a markdown table in the artifact. On demand only, never a PR gate: an
+# agent run costs money and is not deterministic, read it as a trend.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Pinned model of the session
+        default: claude-sonnet-5-5
+      top:
+        description: Statements autopilot takes
+        default: "5"
+
+permissions:
+  contents: read
+
+jobs:
+  eval-agent:
+    name: Agent eval on saas-starter
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: npm install --global @anthropic-ai/claude-code
+
+      - name: Build the PostgreSQL 18 image with HypoPG
+        run: docker compose build pg18
+
+      - name: Run the agent eval
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODEL: ${{ inputs.model }}
+          TOP: ${{ inputs.top }}
+        run: pnpm eval:agent --model "$MODEL" --top "$TOP" --dir "$RUNNER_TEMP/saas-starter" --out "$RUNNER_TEMP/agent-eval/agent-eval.json"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: agent-eval
+          path: ${{ runner.temp }}/agent-eval/

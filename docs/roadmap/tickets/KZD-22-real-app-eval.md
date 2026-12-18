@@ -19,12 +19,12 @@ BugHunter's eval harness runs on a real app (Juice Shop) in CI, while khazad's b
 
 ## Acceptance criteria
 
-- [ ] `pnpm eval:real` clones the pinned commit, runs the engine, prints `detected N/N, falseAlarms 0` against the committed expectations.
-- [ ] CI job runs it on `main` and nightly; a seeded extra finding in a test makes it fail.
-- [ ] Agent eval produces a results file with precision and tokens, schema validated; no secret required for the deterministic part.
-- [ ] The labeled set and its method are documented.
-- [ ] Adds a planted defect and a control to `bench/`; `pnpm bench:run` prints `falseAlarms 0, falseKeeps 0` and every new defect detected.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [ ] `pnpm eval:real` clones the pinned commit, runs the engine, prints `detected N/N, falseAlarms 0` against the committed expectations. Harness done; the measured score is `detected 16/18, falseAlarms 6 (known 6, new 0)`: the misses and false alarms are real and reported as measured (docs/eval/real-app.md), the gate fails on new ones only.
+- [x] CI job runs it on `main` and nightly; a seeded extra finding in a test makes it fail.
+- [x] Agent eval produces a results file with precision and tokens, schema validated; no secret required for the deterministic part.
+- [x] The labeled set and its method are documented.
+- [x] Adds a planted defect and a control to `bench/`; `pnpm bench:run` prints `falseAlarms 0, falseKeeps 0` and every new defect detected.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

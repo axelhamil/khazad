@@ -58,3 +58,11 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 
 - The statements stage ranks `pg_stat_statements` as it is: a later fresh run also sees the reads khazad itself ran on application tables in an earlier one (verify's row checks, investigate's samples). Reset the counters (`SELECT pg_stat_statements_reset()`) and replay the workload before a fresh run; `--resume` never reads them again.
 - The agents are not spawned by khazad: the engine stops at a missing `analysis.json` or `verdict.json` and `--resume` goes on once the harness wrote it. A verdict rewritten after it was stored is not read again: the stored one (`verified-run.json`) stays until that file is removed.
+
+## Autopilot on Drizzle queries
+
+Found by the agent eval on a real app (`docs/eval/real-app.md`): `investigate` derives parameters from `pg_stats` only for a `$n` compared with a column, so the autopilot investigate stage fails (usage error, `failure.json`) on most Drizzle reads: Drizzle sends `LIMIT $n` as a parameter, and `pg_stat_statements` replaces the literals of a statement (`'[]'::json` in a relational query) with `$n` too. Neither has a column to read a value from. The fix belongs in parameter derivation (a value for a `LIMIT`/`OFFSET` parameter, literals kept apart from parameters), not in the eval.
+
+## Tenant predicate on membership lookups
+
+`tenant_predicate_missing` cannot tell a query that finds the tenant (a membership read by the signed-in user, an invitation read by id and email at sign up) from one that leaks across tenants: on the real app eval, all 5 of its findings are such lookups. Mark them with `// khazad-ignore tenant_predicate_missing`.

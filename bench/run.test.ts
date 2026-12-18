@@ -301,7 +301,7 @@ describe("runner on the pg18 eval container", () => {
 		await commitSql(admin, "DROP DATABASE khazad_eval WITH (FORCE)");
 		await commitSql(admin, "CREATE DATABASE khazad_eval");
 
-		await expect(loadEvalDatabase(admin)).rejects.toThrow("not created by bench:run");
+		await expect(loadEvalDatabase(admin)).rejects.toThrow("not created by the bench");
 
 		await commitSql(admin, "DROP DATABASE khazad_eval WITH (FORCE)");
 

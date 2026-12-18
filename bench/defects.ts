@@ -36,6 +36,7 @@ function scaleSetups(): string[] {
 }
 
 const EVAL_DRIZZLE_SCHEMA = ["--repo", EVAL_DRIZZLE_APP, "--schema", join(EVAL_DRIZZLE_APP, "src", "schema.ts")];
+const EVAL_DRIZZLE_RELATIONS = [...EVAL_DRIZZLE_SCHEMA, "--schema", join(EVAL_DRIZZLE_APP, "src", "relations.ts")];
 const PRISMA_APP = join(EVAL, "..", "prisma-app");
 
 /** A finding of `rule` whose `node` is `object`: a catalog object of `audit --security` such as `sec.accounts.password`. */
@@ -458,6 +459,18 @@ export const DEFECTS: readonly Defect[] = [
 			"CREATE INDEX ON orders (status, total DESC, id DESC)",
 		],
 		expect: { verdict: "keep" },
+	},
+	{
+		id: "rqb-nested-relation",
+		command: "investigate",
+		args: ["--drizzle", defectFile("rqb-nested-relation.ts"), ...EVAL_DRIZZLE_RELATIONS],
+		expect: { rules: ["seq_scan_selective_filter"], nodes: ["Seq Scan on orders users_orders"] },
+	},
+	{
+		id: "rqb-nested-relation-indexed",
+		command: "investigate",
+		args: ["--drizzle", defectFile("rqb-nested-relation-indexed.ts"), ...EVAL_DRIZZLE_RELATIONS],
+		expect: { absentRules: ["seq_scan_selective_filter"] },
 	},
 	migrationDefect("index-not-concurrent", "index_not_concurrent"),
 	migrationDefect("index-concurrent"),
