@@ -3,7 +3,7 @@ import { CONTROL, stripAnsi } from "../ansi.ts";
 import { liveProgress } from "../progress.ts";
 import type { Terminal } from "../terminal.ts";
 
-const TERMINAL: Terminal = { color: true, animate: true, unicode: true, depth: "256", width: 80 };
+const TERMINAL: Terminal = { color: true, animate: true, motion: true, unicode: true, depth: "256", width: 80 };
 
 function recorder() {
 	const writes: string[] = [];
@@ -39,6 +39,43 @@ describe("liveProgress", () => {
 		progress.stop();
 
 		expect(writes.at(-1)).toBe(`${CONTROL.clearLine}${CONTROL.showCursor}`);
+	});
+
+	test("an amber scanner sweeps ahead of the label: its head moves as time passes", () => {
+		const { writes, stream } = recorder();
+		let clock = 0;
+		const progress = liveProgress(stream, TERMINAL, () => clock);
+		const scanner = () =>
+			stripAnsi(writes.at(-1) ?? "")
+				.replace("\r", "")
+				.slice(0, 8);
+
+		progress.step("cold run");
+		const first = scanner();
+		clock = 120;
+		progress.step("cold run");
+		const later = scanner();
+		progress.stop();
+
+		expect(first).toMatch(/^[▪·]{8}$/);
+		expect(first).not.toBe(later);
+		expect(writes.at(-2)).toContain(`${"\u001b"}[38;5;215m`);
+	});
+
+	test("reduced motion: a still marker, the same frame whatever the time, the elapsed time still counts", () => {
+		const { writes, stream } = recorder();
+		let clock = 0;
+		const progress = liveProgress(stream, { ...TERMINAL, motion: false }, () => clock);
+		const line = () => stripAnsi(writes.at(-1) ?? "").replace("\r", "");
+
+		progress.step("cold run");
+		const first = line();
+		clock = 2_000;
+		progress.step("cold run");
+		progress.stop();
+
+		expect(first).toBe("⋯ cold run  0.0s");
+		expect(stripAnsi(writes.at(-2) ?? "")).toContain("⋯ cold run  2.0s");
 	});
 
 	test("a step longer than the terminal is cut to its width", () => {

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { stripAnsi, visibleWidth } from "../ansi.ts";
+import { fitVisible, stripAnsi, visibleWidth } from "../ansi.ts";
 import type { Terminal } from "../terminal.ts";
 import { type FindingItem, plainUi, richUi } from "../ui.ts";
 
-const COLOR: Terminal = { color: true, animate: true, unicode: true, depth: "256", width: 80 };
+const COLOR: Terminal = { color: true, animate: true, motion: true, unicode: true, depth: "256", width: 80 };
 const ASCII: Terminal = { ...COLOR, unicode: false };
 const ESC = "\u001b[";
 const HEADER = ["metric", "before", "after", "delta"];
@@ -73,7 +73,7 @@ describe("richUi on a color terminal", () => {
 	test("verdict badges: KEEP green, REJECT red, keep (time only) amber, on a dark ink", () => {
 		const badges = (["keep", "reject", "keep (time only)"] as const).map((decision) => ui.verdict(decision, "why"));
 
-		expect(badges.map(stripAnsi)).toEqual([" KEEP      why", " REJECT    why", " KEEP (TIME ONLY)   why"]);
+		expect(badges.map(stripAnsi)).toEqual(["          KEEP   why", "        REJECT   why", " KEEP (TIME ONLY)   why"]);
 		expect(badges).toMatchSnapshot("raw");
 		expect(new Set(badges.map((badge) => badge.slice(0, 40))).size).toBe(3);
 	});
@@ -98,7 +98,7 @@ describe("richUi on a color terminal", () => {
 	test("a section heading, a box and the help keep every word of the plain text", () => {
 		const help = "khazad explain --file q.sql\n  measure one query\n  --runs N   runs\nGlobal options:";
 
-		expect(stripAnsi(ui.section("Verdict", "x"))).toMatch(/^\n─ Verdict ─+\nx$/);
+		expect(stripAnsi(ui.section("Verdict", "x"))).toBe("\nVerdict\nx");
 		expect(stripAnsi(ui.box("KEEP  why\nrule  r"))).toMatchSnapshot("stripped");
 		expect(stripAnsi(ui.help(help))).toBe(help);
 	});
@@ -127,18 +127,69 @@ describe("richUi on a color terminal", () => {
 	});
 });
 
+describe("a calm layout: one label gutter, no rule, no frame", () => {
+	const ui = richUi({ ...COLOR, width: 60 });
+	const column = (line: string, word: string) => stripAnsi(line).indexOf(word);
+
+	test("field labels and the verdict badge share one right aligned gutter, whatever the label length", () => {
+		const lines = [
+			ui.field("query", "SELECT 1"),
+			ui.field("candidate index", "CREATE INDEX ON t (a)"),
+			ui.verdict("keep", "buffers -99 %"),
+		];
+
+		expect(column(lines[0] ?? "", "SELECT")).toBe(column(lines[1] ?? "", "CREATE"));
+		expect(column(lines[2] ?? "", "buffers")).toBe(column(lines[0] ?? "", "SELECT"));
+		expect(stripAnsi(lines[0] ?? "")).toMatch(/^ +query {2}SELECT 1$/);
+	});
+
+	test("a section is its bold title over a body wrapped at spaces to the width, without a rule", () => {
+		const note = `write_cost ${"index maintenance measured on events ".repeat(4)}`.trim();
+		const text = stripAnsi(ui.section("Checks", note));
+		const lines = text.split("\n");
+
+		expect(lines.slice(0, 2)).toEqual(["", "Checks"]);
+		expect(text).not.toContain("─");
+
+		for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(60);
+
+		expect(lines.slice(2).join(" ").replace(/ +/g, " ")).toBe(note);
+	});
+
+	test("a box draws no frame: its body wrapped at spaces to the width", () => {
+		const body = `KEEP  why\n${"long words ".repeat(10).trim()}`;
+		const box = stripAnsi(ui.box(body));
+
+		expect(box).not.toMatch(/[╭╮╰╯│─]/);
+		expect(box.replace(/\n +/g, " ")).toBe(body.replace("\n", " ").replace("why long", "why\nlong"));
+
+		for (const line of box.split("\n")) expect(visibleWidth(line)).toBeLessThanOrEqual(60);
+	});
+
+	test("a long DDL cell is cut at word boundaries: no half identifier next to the ellipsis", () => {
+		const ddl = 'CREATE INDEX "khazad_adv_events_created_at_desc" ON "public"."events" ("created_at" DESC)';
+		const cut = fitVisible(ddl, 60, "…");
+
+		expect(visibleWidth(cut)).toBeLessThanOrEqual(60);
+		expect(cut).toBe('CREATE INDEX … ON "public"."events" ("created_at" DESC)');
+		expect(fitVisible("x".repeat(80), 20, "…")).toBe(`${"x".repeat(10)}…${"x".repeat(9)}`);
+	});
+});
+
 describe("wrapping on a narrow terminal", () => {
 	const ui = richUi({ ...COLOR, width: 40 });
 
-	test("a long field wraps at spaces under its value, a long box line wraps inside the box", () => {
+	test("a long field wraps at spaces under its value, a long box line wraps to the width", () => {
 		const field = stripAnsi(ui.field("query", "SELECT id, created_at FROM events WHERE tenant_id = 8 LIMIT 20"));
 		const box = stripAnsi(ui.box(ui.tone(`CREATE INDEX "${"x".repeat(50)}" ON events (a)`, "accent")));
 
 		expect(field).toBe(
-			"query      SELECT id, created_at FROM\n           events WHERE tenant_id = 8\n           LIMIT 20",
+			"          query  SELECT id, created_at\n                 FROM events WHERE\n                 tenant_id = 8 LIMIT 20",
 		);
 
 		for (const line of box.split("\n")) expect(visibleWidth(line)).toBeLessThanOrEqual(40);
+
+		expect(box.replace(/\n +/g, "")).toContain(`"${"x".repeat(50)}"`);
 
 		expect(box).toMatchSnapshot("stripped");
 	});

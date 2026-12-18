@@ -15,7 +15,7 @@ const GOLDEN = join(import.meta.dir, "golden");
 const SEED = join(GOLDEN, "seed-events.sql");
 const QUERY_FILE = relative(FIXTURES, join(GOLDEN, "events-tenant.sql"));
 const INDEX = "CREATE INDEX ON events (tenant_id, created_at)";
-const COLOR_TTY: Terminal = { color: true, animate: true, unicode: true, depth: "truecolor", width: 80 };
+const COLOR_TTY: Terminal = { color: true, animate: true, motion: true, unicode: true, depth: "truecolor", width: 80 };
 let url18 = "";
 
 beforeAll(() => {

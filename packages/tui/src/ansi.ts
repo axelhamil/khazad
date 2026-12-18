@@ -45,17 +45,35 @@ export function padVisible(text: string, width: number, align: "left" | "right")
 
 /**
  * Shortens to `width` visible columns with an ellipsis in the middle, so both ends stay readable (an index
- * DDL keeps its name and its columns). A cut text loses its styling: the sequences are stripped first so a
- * cut never leaves a color open.
+ * DDL keeps its verb, its table and its columns). The cut lands between words when the text has spaces
+ * (`CREATE INDEX … ON "public"."events" (a)`), so no half identifier sits next to the ellipsis; a text
+ * without usable spaces is cut at the exact middle. A cut text loses its styling: the sequences are
+ * stripped first so a cut never leaves a color open.
  */
 export function fitVisible(text: string, width: number, ellipsis: string): string {
 	if (visibleWidth(text) <= width) return text;
 
 	const chars = Array.from(stripAnsi(text));
+
+	return wordCut(chars, width, ellipsis) ?? middleCut(chars, width, ellipsis);
+}
+
+function middleCut(chars: string[], width: number, ellipsis: string): string {
 	const kept = Math.max(0, width - 1);
 	const head = Math.ceil(kept / 2);
 
 	return `${chars.slice(0, head).join("")}${ellipsis}${chars.slice(chars.length - (kept - head)).join("")}`;
+}
+
+function wordCut(chars: string[], width: number, ellipsis: string): string | undefined {
+	const headEnd = chars.lastIndexOf(" ", Math.ceil((width - 3) / 2));
+	const budget = width - headEnd - 3;
+	const tailStart = chars.indexOf(" ", chars.length - budget - 1) + 1;
+	const tail = chars.length - tailStart;
+
+	if (headEnd <= 0 || tailStart === 0 || tail > budget || tail < budget / 2) return undefined;
+
+	return `${chars.slice(0, headEnd).join("")} ${ellipsis} ${chars.slice(tailStart).join("")}`;
 }
 
 /**
@@ -108,6 +126,19 @@ function breakLine(line: OpenLine): string {
 	line.space = -1;
 
 	return reopen ? `${head}${RESET}` : head;
+}
+
+/**
+ * The color `ratio` of the way from `from` to `to` (0 keeps `from`, 1 gives `to`): how a terminal without
+ * transparency draws a fading trail or a highlight passing over text.
+ */
+export function blend(from: Hex, to: Hex, ratio: number): Hex {
+	const start = channels(from);
+	const end = channels(to);
+	const weight = Math.max(0, Math.min(1, ratio));
+	const mixed = start.map((value, index) => Math.round(value + ((end[index] ?? value) - value) * weight));
+
+	return `#${mixed.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
 }
 
 /** Wraps `text` in the SGR sequences of `paint`, reset at the end; an empty paint or text returns it as is. */

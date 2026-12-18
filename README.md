@@ -323,7 +323,7 @@ OpenCode, in `opencode.json`:
     snippets: khazad/orders-list.ts
 ```
 
-In a terminal khazad draws colors, a live progress line on stderr while it measures, and a closing recap. Piped, in CI, with `NO_COLOR` or `TERM=dumb` it prints plain text with no escape sequence; `FORCE_COLOR=1` forces colors (never the progress line), `FORCE_COLOR=0` turns them off. `--json` and `--sarif` are never styled.
+In a terminal khazad draws colors, a live progress line on stderr while it measures (an amber scanner, the step and the elapsed time; `KHAZAD_REDUCED_MOTION=1` keeps the line but stills its motion), and a closing recap. Piped, in CI, with `NO_COLOR` or `TERM=dumb` it prints plain text with no escape sequence; `FORCE_COLOR=1` forces colors (never the progress line), `FORCE_COLOR=0` turns them off. `--json` and `--sarif` are never styled.
 
 | Exit code | Meaning |
 | --- | --- |

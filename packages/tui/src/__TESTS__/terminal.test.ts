@@ -40,6 +40,16 @@ describe("detectTerminal", () => {
 		expect(detectTerminal({ ...UTF8, COLUMNS: "90" }, PIPE, PIPE).width).toBe(90);
 	});
 
+	test("KHAZAD_REDUCED_MOTION keeps the progress line but stills its motion", () => {
+		expect(detectTerminal(UTF8, TTY, TTY)).toMatchObject({ animate: true, motion: true });
+		expect(detectTerminal({ ...UTF8, KHAZAD_REDUCED_MOTION: "1" }, TTY, TTY)).toMatchObject({
+			animate: true,
+			motion: false,
+		});
+		expect(detectTerminal({ ...UTF8, KHAZAD_REDUCED_MOTION: "0" }, TTY, TTY).motion).toBe(true);
+		expect(detectTerminal(UTF8, PIPE, PIPE).motion).toBe(false);
+	});
+
 	test("24-bit colors only when COLORTERM says so", () => {
 		expect(detectTerminal({ ...UTF8, COLORTERM: "truecolor" }, TTY, TTY).depth).toBe("truecolor");
 		expect(detectTerminal(UTF8, TTY, TTY).depth).toBe("256");
