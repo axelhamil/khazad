@@ -1,10 +1,11 @@
 # @modules/measure
 
-explain, compare, investigate. Exposes `query-measurer` (rendered explain and compare, bound to the drizzle module's `QueryMeasurer` port) and `index-measurer` (bound to the index advisor's `IndexMeasurer`), needs `EmittedQuerySource` (Drizzle snippets for `investigate --drizzle`).
+explain, compare, investigate, verify. Exposes `query-measurer` (rendered explain and compare, bound to the drizzle module's `QueryMeasurer` port) and `index-measurer` (bound to the index advisor's `IndexMeasurer`), needs `EmittedQuerySource` (Drizzle snippets for `investigate --drizzle`).
 
 - `services/` holds what commands and the root adapters share: query and option readers (`query-input.ts`), the comparison, the investigation. `index-measurer.ts` sits on services only; `query-measurer.ts` composes the explain and compare commands, since its port returns their rendered output.
 - One comparison: `measureCandidate` (`services/comparison.ts`: baseline then candidate, two rolled-back transactions, `decide`) serves compare, drizzle and advise-index; `infrastructure/hypothetical.ts` is the one hypopg pass (setups and `--analyze` first, each index set planned alone).
 - Dossier rules (`generic_plan_worse`, `n_plus_one`) are pure in `domain/dossier-rules.ts`.
+- verify (`services/verification.ts`) sits on the same pieces: `verifyScenarios` (`infrastructure/param-mapping.ts`, one mapping loop with investigate's hot and cold, plus `largest_tenant`), `measureCandidate` per scenario, `genericWorse` on the candidate. Its check reasons hold no measured number (numbers go to `numbers`), so two runs give identical checks; `write_cost` (`infrastructure/write-cost.ts`) informs and never rejects.
 
 - `infrastructure/measure.ts` isolates each EXPLAIN run in a savepoint so DML runs see the same state.
 - Parameters: `PREPARE` + `EXECUTE` with server-quoted literals (`quote_literal`), so `plan_cache_mode` picks custom or generic; EXPLAIN with bound params also gives a custom plan on Bun.SQL but cannot force the generic one.

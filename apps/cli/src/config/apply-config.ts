@@ -6,8 +6,9 @@ import { ConfigError } from "./config-error.ts";
 
 /**
  * The one resolver of every setting a flag and the config can both give: flag over config over
- * default. Returns the option values with `fail-on`, `timeout` and `lock-timeout` always set, and
- * `repo` and `schema` filled from `drizzle.*` when the command declares them (`declared`).
+ * default. Returns the option values with `fail-on`, `timeout` and `lock-timeout` always set, `repo`
+ * and `schema` filled from `drizzle.*` and `tenant-column` from `tenantColumns` when the command
+ * declares them (`declared`).
  */
 export function applyConfig(
 	values: OptionValues,
@@ -26,6 +27,8 @@ export function applyConfig(
 	if (declared.includes("schema")) resolved.schema ??= config?.drizzle?.schema;
 
 	if (declared.includes("state-dir")) resolved["state-dir"] ??= config?.state?.dir;
+
+	if (declared.includes("tenant-column")) resolved["tenant-column"] ??= config?.tenantColumns;
 
 	return Object.fromEntries(Object.entries(resolved).filter(([, value]) => value !== undefined));
 }

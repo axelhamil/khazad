@@ -496,6 +496,43 @@ const AdviseIndexOutputSchema = z.strictObject({
 	reason: z.string().optional(),
 });
 
+const VerifyScenarioSchema = z
+	.strictObject({
+		name: z.enum(["given", "hot", "cold", "largest_tenant"]),
+		params: z.array(z.unknown()),
+		values: z.array(
+			z.strictObject({
+				param: z.number(),
+				column: z.string(),
+				type: z.string(),
+				operator: z.string(),
+				value: z.unknown(),
+				rule: z.string().describe("how the value was picked, `most_common_vals[1]`, `largest tenant`"),
+			}),
+		),
+	})
+	.meta({ id: "VerifyScenario" });
+
+const VerifyCheckSchema = z
+	.strictObject({
+		check: z.enum(["same_rows", "no_regression", "generic_plan", "write_cost"]),
+		scenario: z.string().optional().describe("the scenario a per scenario check ran on"),
+		index: z.string().optional().describe("the candidate index DDL a write_cost check measured"),
+		status: z.enum(["pass", "fail", "inconclusive"]),
+		reason: z.string().describe("the rule that decided, without measured numbers: stable across runs"),
+		numbers: z.record(z.string(), z.number()),
+	})
+	.meta({ id: "VerifyCheck" });
+
+const VerifyOutputSchema = z.strictObject({
+	query: z.string(),
+	candidateQuery: z.string(),
+	indexes: z.array(z.string()),
+	scenarios: z.array(VerifyScenarioSchema),
+	checks: z.array(VerifyCheckSchema),
+	verdict: z.strictObject({ decision: z.enum(["keep", "reject"]), reason: z.string() }),
+});
+
 const InstalledFilesSchema = z.strictObject({
 	written: z.array(z.string()),
 	skipped: z.array(z.strictObject({ path: z.string(), reason: z.string() })),
@@ -552,6 +589,7 @@ export const outputSchemas = {
 	"drizzle-ddl": DrizzleDdlOutputSchema,
 	investigate: InvestigateOutputSchema,
 	"advise-index": AdviseIndexOutputSchema,
+	verify: VerifyOutputSchema,
 	report: ReportOutputSchema,
 	rules: RulesOutputSchema,
 	agents: InstallOutputSchema,

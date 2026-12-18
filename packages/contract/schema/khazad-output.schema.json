@@ -1716,6 +1716,107 @@
 				},
 				"command": {
 					"type": "string",
+					"const": "verify"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"query": {
+							"type": "string"
+						},
+						"candidateQuery": {
+							"type": "string"
+						},
+						"indexes": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"scenarios": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/VerifyScenario"
+							}
+						},
+						"checks": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/VerifyCheck"
+							}
+						},
+						"verdict": {
+							"type": "object",
+							"properties": {
+								"decision": {
+									"type": "string",
+									"enum": ["keep", "reject"]
+								},
+								"reason": {
+									"type": "string"
+								}
+							},
+							"required": ["decision", "reason"],
+							"additionalProperties": false
+						}
+					},
+					"required": ["query", "candidateQuery", "indexes", "scenarios", "checks", "verdict"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "verify"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
 					"const": "report"
 				},
 				"connection": {
@@ -3507,6 +3608,84 @@
 				}
 			},
 			"required": ["table", "columns"],
+			"additionalProperties": false
+		},
+		"VerifyScenario": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string",
+					"enum": ["given", "hot", "cold", "largest_tenant"]
+				},
+				"params": {
+					"type": "array",
+					"items": {}
+				},
+				"values": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"param": {
+								"type": "number"
+							},
+							"column": {
+								"type": "string"
+							},
+							"type": {
+								"type": "string"
+							},
+							"operator": {
+								"type": "string"
+							},
+							"value": {},
+							"rule": {
+								"type": "string",
+								"description": "how the value was picked, `most_common_vals[1]`, `largest tenant`"
+							}
+						},
+						"required": ["param", "column", "type", "operator", "value", "rule"],
+						"additionalProperties": false
+					}
+				}
+			},
+			"required": ["name", "params", "values"],
+			"additionalProperties": false
+		},
+		"VerifyCheck": {
+			"type": "object",
+			"properties": {
+				"check": {
+					"type": "string",
+					"enum": ["same_rows", "no_regression", "generic_plan", "write_cost"]
+				},
+				"scenario": {
+					"description": "the scenario a per scenario check ran on",
+					"type": "string"
+				},
+				"index": {
+					"description": "the candidate index DDL a write_cost check measured",
+					"type": "string"
+				},
+				"status": {
+					"type": "string",
+					"enum": ["pass", "fail", "inconclusive"]
+				},
+				"reason": {
+					"type": "string",
+					"description": "the rule that decided, without measured numbers: stable across runs"
+				},
+				"numbers": {
+					"type": "object",
+					"propertyNames": {
+						"type": "string"
+					},
+					"additionalProperties": {
+						"type": "number"
+					}
+				}
+			},
+			"required": ["check", "status", "reason", "numbers"],
 			"additionalProperties": false
 		}
 	}

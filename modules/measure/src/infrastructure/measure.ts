@@ -86,9 +86,11 @@ async function measureInTransaction(tx: Tx, capabilities: Capabilities, input: M
 		rowCount: summary.median.rows,
 		resultHash: input.checkResults ? await resultHash(tx, input.query, execute) : undefined,
 		genericShape: input.mode === "generic" ? await genericShape(tx, capabilities, input.query) : undefined,
-		indexes: indexes.map((index) => ({
-			...index,
-			used: used.includes(index.name),
+		indexes: indexes.map(({ name, ddl, sizeBytes }) => ({
+			name,
+			ddl,
+			sizeBytes,
+			used: used.includes(name),
 		})),
 		indexesUsed: used,
 	};
@@ -120,8 +122,15 @@ async function withContext<T>(label: string, work: () => Promise<T>): Promise<T>
 	}
 }
 
-async function createIndexes(tx: Tx, ddls: string[]): Promise<Omit<CreatedIndex, "used">[]> {
-	const created: Omit<CreatedIndex, "used">[] = [];
+/** A candidate index created in the open transaction, with its oid for catalog reads. */
+export type NewIndex = Omit<CreatedIndex, "used"> & { oid: number };
+
+/**
+ * Creates each `--index` DDL in the open transaction (one CREATE [UNIQUE] INDEX each, checked) and
+ * returns the indexes it added. Contract: a DDL of another shape is a UsageError.
+ */
+export async function createIndexes(tx: Tx, ddls: string[]): Promise<NewIndex[]> {
+	const created: NewIndex[] = [];
 
 	for (const ddl of ddls) {
 		assertIndexDdl(ddl);
@@ -132,11 +141,12 @@ async function createIndexes(tx: Tx, ddls: string[]): Promise<Omit<CreatedIndex,
 
 		const added = (await indexOids(tx)).filter((oid) => !before.includes(oid));
 		const rows = await tx.rows(
-			`SELECT relname AS name, pg_relation_size(oid)::float8 AS size FROM pg_class WHERE oid = ANY('{${added.join(",")}}'::oid[]) ORDER BY relname`,
+			`SELECT oid::int8::float8 AS oid, relname AS name, pg_relation_size(oid)::float8 AS size FROM pg_class WHERE oid = ANY('{${added.join(",")}}'::oid[]) ORDER BY relname`,
 		);
 
 		created.push(
 			...rows.map((row) => ({
+				oid: num(row, "oid"),
 				name: str(row, "name"),
 				ddl,
 				sizeBytes: num(row, "size"),
@@ -283,15 +293,30 @@ async function explainRuns(tx: Tx, options: string[], execute: string, runs: num
 	return results;
 }
 
-async function isolatedRun(tx: Tx, text: string) {
+/**
+ * Runs one statement in a savepoint rolled back right after, so the next run sees the same state.
+ * Contract: a failed statement is rolled back to the savepoint too, the transaction stays usable, and
+ * its error is rethrown as a DatabaseError labelled `label`.
+ */
+export async function isolatedRun(tx: Tx, text: string, label = "EXPLAIN") {
 	await tx.rows("SAVEPOINT khazad_run");
 
-	const rows = await withContext("EXPLAIN", () => tx.rows(text));
+	try {
+		const rows = await withContext(label, () => tx.rows(text));
 
+		await releaseRun(tx);
+
+		return rows;
+	} catch (error) {
+		await releaseRun(tx).catch(() => undefined);
+
+		throw error;
+	}
+}
+
+async function releaseRun(tx: Tx): Promise<void> {
 	await tx.rows("ROLLBACK TO SAVEPOINT khazad_run");
 	await tx.rows("RELEASE SAVEPOINT khazad_run");
-
-	return rows;
 }
 
 /** The JSON plan of an EXPLAIN (FORMAT JSON) row value. Contract: throws a KhazadError on any other output. */

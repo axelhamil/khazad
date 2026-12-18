@@ -66,7 +66,7 @@ describe("runner without a database", () => {
 		expect(exitCode).toBe(1);
 		expect(lines).toContain("PASS fk-no-index");
 		expect(lines).toContain("FAIL deep-offset: missing rule deep_offset");
-		expect(lines.at(-1)).toBe("score: detected 1/8, falseAlarms 0, falseKeeps 0");
+		expect(lines.at(-1)).toBe("score: detected 1/9, falseAlarms 0, falseKeeps 0");
 	});
 
 	test("a defect passes on its audit section only when the section is filled and the run succeeded", () => {
@@ -119,6 +119,40 @@ describe("reject control", () => {
 		expect(score([keep]).falseKeeps).toBe(1);
 		expect(score([reject]).falseKeeps).toBe(0);
 		expect(summarize([keep]).exitCode).toBe(1);
+	});
+});
+
+describe("verify judgement", () => {
+	const PLANTED: Defect = {
+		id: "verify",
+		command: "verify",
+		args: [],
+		expect: { verdict: "reject", failedChecks: ["no_regression"] },
+	};
+
+	function verifyOutput(decision: "keep" | "reject", failed: string[]): string {
+		const checks = failed.map((check) => ({ check, scenario: "cold", status: "fail", reason: "", numbers: {} }));
+		const result = {
+			query: "SELECT 1",
+			candidateQuery: "SELECT 1",
+			indexes: [],
+			scenarios: [],
+			checks,
+			verdict: { decision, reason: "" },
+		};
+
+		return JSON.stringify(successEnvelope("verify", result, undefined));
+	}
+
+	test("a verify defect passes on its verdict and its failed checks; a keep where reject is expected is a false keep", () => {
+		const keep = judge(PLANTED, 0, verifyOutput("keep", []));
+
+		expect(judge(PLANTED, 0, verifyOutput("reject", ["no_regression"])).pass).toBe(true);
+		expect(judge(PLANTED, 0, verifyOutput("reject", ["same_rows"])).reasons).toEqual([
+			"verify check no_regression did not fail",
+		]);
+		expect(keep.verdict).toBe("keep");
+		expect(score([keep], [PLANTED]).falseKeeps).toBe(1);
 	});
 });
 

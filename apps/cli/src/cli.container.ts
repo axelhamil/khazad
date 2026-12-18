@@ -28,6 +28,7 @@ const HELP_ORDER = [
 	"drizzle-ddl",
 	"investigate",
 	"advise-index",
+	"verify",
 	"report",
 	"baseline",
 	"install",

@@ -7,7 +7,7 @@ import { runStatements } from "@packages/pg/connection";
 import { containerUrl, FIXTURES, startContainers, stopContainers } from "@packages/test/helpers";
 import { SQL } from "bun";
 import { runCommand } from "../main.ts";
-import { drizzleCommand, explainCommand } from "./commands.ts";
+import { drizzleCommand, explainCommand, verifyCommand } from "./commands.ts";
 
 const TIMEOUT = 60_000;
 const CONTAINERS_UP_TIMEOUT = 600_000;
@@ -372,6 +372,39 @@ describe("user SQL never commits", () => {
 
 			expect(cause instanceof Error ? cause.message : String(failure)).toContain("multiple commands");
 			expect(await tableExists("leak_two_commands", url18)).toBe(false);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"verify with setups, a candidate index and its write cost samples leaves no table, index or row behind",
+		async () => {
+			const setup = setupFile(
+				"verify-seed.sql",
+				"CREATE TABLE leak_verify (id int PRIMARY KEY, tenant_id int NOT NULL);\nINSERT INTO leak_verify SELECT g, g % 50 FROM generate_series(1, 5000) g;\nANALYZE leak_verify;\n",
+			);
+
+			await runCommand(
+				verifyCommand,
+				[
+					"--url",
+					url13,
+					"--setup",
+					setup,
+					"-e",
+					"SELECT id FROM leak_verify WHERE tenant_id = $1",
+					"--index",
+					"CREATE INDEX leak_verify_tenant_idx ON leak_verify (tenant_id)",
+					"--tenant-column",
+					"tenant_id",
+					"--runs",
+					"1",
+				],
+				scratch,
+			);
+
+			expect(await tableExists("leak_verify")).toBe(false);
+			expect(await tableExists("leak_verify_tenant_idx")).toBe(false);
 		},
 		TIMEOUT,
 	);

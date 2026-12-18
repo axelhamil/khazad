@@ -17,19 +17,21 @@ const EVAL_DRIZZLE_SCHEMA = ["--repo", EVAL_DRIZZLE_APP, "--schema", join(EVAL_D
 /**
  * One planted defect or control: the khazad command and its arguments, without `--url` and `--json`
  * that the runner adds (paths are absolute, the working directory does not matter), and what the run
- * must show: rule ids present or absent, a non-empty audit section, a compare verdict, an advisor winner
- * whose key columns are exactly `winnerColumns` and whose verdict is `keep`, or no advisor winner (`noWinner`),
- * or a finding of `location.rule` at `location.file` (absolute) and `location.line`.
+ * must show: rule ids present or absent, a non-empty audit section, a compare or verify verdict, the verify
+ * checks that must fail (`failedChecks`), an advisor winner whose key columns are exactly `winnerColumns` and
+ * whose verdict is `keep`, or no advisor winner (`noWinner`), or a finding of `location.rule` at
+ * `location.file` (absolute) and `location.line`.
  */
 export interface Defect {
 	id: string;
-	command: "explain" | "investigate" | "audit" | "compare" | "drizzle" | "advise-index";
+	command: "explain" | "investigate" | "audit" | "compare" | "drizzle" | "advise-index" | "verify";
 	args: string[];
 	expect: {
 		rules?: RuleId[];
 		absentRules?: RuleId[];
 		auditSection?: Exclude<keyof CommandResult<"audit">, "countersSince">;
 		verdict?: CommandResult<"compare">["verdict"]["decision"];
+		failedChecks?: CommandResult<"verify">["checks"][number]["check"][];
 		winnerColumns?: string[];
 		noWinner?: boolean;
 		location?: { rule: RuleId; file: string; line: number };
@@ -155,5 +157,33 @@ export const DEFECTS: readonly Defect[] = [
 		command: "advise-index",
 		args: ["--file", defectFile("advisor-already-indexed.sql"), "--params", "[4242]"],
 		expect: { noWinner: true },
+	},
+	{
+		id: "verify-cold-regression",
+		command: "verify",
+		args: [
+			"--file",
+			defectFile("verify-status-total.sql"),
+			"--params",
+			'["pending"]',
+			"--after-file",
+			defectFile("verify-status-total-lower.sql"),
+			"--index",
+			"CREATE INDEX ON orders (total DESC, id DESC)",
+		],
+		expect: { verdict: "reject", failedChecks: ["no_regression"] },
+	},
+	{
+		id: "verify-holds-everywhere",
+		command: "verify",
+		args: [
+			"--file",
+			defectFile("verify-status-total.sql"),
+			"--params",
+			'["pending"]',
+			"--index",
+			"CREATE INDEX ON orders (status, total DESC, id DESC)",
+		],
+		expect: { verdict: "keep" },
 	},
 ];
