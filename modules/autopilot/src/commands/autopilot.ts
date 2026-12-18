@@ -80,6 +80,9 @@ export function createAutopilotCommand(deps: AutopilotCommandDeps): Command<Sess
 		run: async (context) => {
 			const stateDir = deps.state.dir(context.cwd, stringOption(context.values, "state-dir"));
 			const top = topOf(context);
+
+			context.progress.step(`top ${top} statements`);
+
 			const choice = chooseAgent(stringOption(context.values, "agent"), {
 				env: deps.host.env,
 				home: deps.host.env.HOME ?? homedir(),
@@ -151,8 +154,6 @@ function topOf(context: CommandContext<Session>): number {
 
 	if (!Number.isInteger(top) || top < 1 || top > MAX_TOP)
 		throw new UsageError(`--top expects an integer from 1 to ${MAX_TOP}.`);
-
-	context.progress.step(`top ${top} statements`);
 
 	return top;
 }
