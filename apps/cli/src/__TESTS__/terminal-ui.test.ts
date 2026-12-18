@@ -57,10 +57,10 @@ describe("terminal UI", () => {
 
 			expect(run.code).toBe(0);
 			expect(run.stdout).toMatch(new RegExp(`${ESC}\\[1;38;5;\\d+;48;5;\\d+m KEEP ${ESC}\\[0m`));
-			expect(text).toContain("─ Before / after ─");
+			expect(text).toContain("\nBefore / after\n");
 			expect(text).toMatch(/buffers\s+before\s+█+/);
-			expect(stripAnsi(run.stdout)).not.toContain("⠋");
-			expect(run.stderr).toContain("candidate");
+			expect(stripAnsi(run.stdout)).not.toContain("▪");
+			expect(stripAnsi(run.stderr)).toContain("candidate");
 			expect(run.stderr.endsWith(`${CONTROL.clearLine}${CONTROL.showCursor}`)).toBe(true);
 		},
 		TIMEOUT,
@@ -108,7 +108,7 @@ describe("terminal UI", () => {
 
 			expect(run.code).toBe(4);
 			expect(run.stdout).toBe("");
-			expect(run.stderr).toContain("setup");
+			expect(stripAnsi(run.stderr)).toContain("setup");
 			expect(run.stderr).toContain(`${CONTROL.clearLine}${CONTROL.showCursor}${message}`);
 			expect(run.stderr.split(CONTROL.showCursor).at(-1)).toStartWith(message);
 		},

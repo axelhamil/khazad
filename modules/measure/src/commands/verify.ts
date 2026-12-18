@@ -99,14 +99,12 @@ function verificationText(proposal: Proposal, verification: Verification, ui: Ui
 	const indexes = proposal.candidate.indexes.map((ddl) => ui.field("candidate index", ddl));
 	const { verdict } = verification;
 
-	const text = [
+	return [
 		[ui.field("query", truncate(proposal.query.text, 300)), ...rewrite, ...indexes].join("\n"),
 		ui.section("Scenarios", scenariosText(verification.scenarios, ui)),
 		ui.section("Checks", checksText(verification.checks, ui)),
 		ui.section("Verdict", ui.box(ui.verdict(verdict.decision, verdict.reason))),
 	].join("\n");
-
-	return `${text}${ui.recap(`${ui.badge(verdict.decision)}  ${verdict.reason}`)}`;
 }
 
 function scenariosText(scenarios: VerifyScenario[], ui: Ui): string {
@@ -123,7 +121,7 @@ function checksText(checks: VerifyCheck[], ui: Ui): string {
 	const rows = checks.map((check) => [check.check, check.scenario ?? "", statusOf(check, ui), detailOf(check)]);
 	const notes = checks
 		.filter((check) => check.status !== "pass" || check.check === "write_cost")
-		.map((check) => `${check.check} ${check.scenario ?? check.index ?? ""}: ${check.reason}`);
+		.map((check) => ui.tone(`${check.check} ${check.scenario ?? check.index ?? ""}: ${check.reason}`, "muted"));
 
 	return [ui.table(["check", "scenario", "status", "measured"], rows), ...notes].join("\n");
 }

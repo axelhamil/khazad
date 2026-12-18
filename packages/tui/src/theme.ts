@@ -2,7 +2,7 @@ import type { Hex } from "./ansi.ts";
 
 /**
  * The README hero's palette: slate lines in the dark, one amber lantern. Frost carries what matters,
- * slate what explains, deep slate the structure; amber marks what is alive or chosen (spinner, winner).
+ * slate what explains, deep slate the structure; amber marks what is alive or chosen (scanner, winner).
  * Green, red and amber verdicts are tuned to sit next to them on a dark background.
  */
 export const PALETTE = {
@@ -17,52 +17,42 @@ export const PALETTE = {
 
 /** Glyphs with their ASCII fallback, picked once per terminal. */
 export interface Glyphs {
-	rule: string;
 	bar: string;
-	barEdge: string;
 	partial: readonly string[];
 	bullet: string;
 	marker: string;
 	separator: string;
 	ellipsis: string;
-	spinner: readonly string[];
-	box: {
-		topLeft: string;
-		topRight: string;
-		bottomLeft: string;
-		bottomRight: string;
-		horizontal: string;
-		vertical: string;
-	};
+	scanOn: string;
+	scanOff: string;
+	still: string;
 }
 
 const UNICODE: Glyphs = {
-	rule: "─",
 	bar: "█",
-	barEdge: "━",
 	partial: ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"],
 	bullet: "●",
 	marker: "◆",
 	separator: "›",
 	ellipsis: "…",
-	spinner: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],
-	box: { topLeft: "╭", topRight: "╮", bottomLeft: "╰", bottomRight: "╯", horizontal: "─", vertical: "│" },
+	scanOn: "▪",
+	scanOff: "·",
+	still: "⋯",
 };
 
 const ASCII: Glyphs = {
-	rule: "-",
 	bar: "#",
-	barEdge: "=",
 	partial: [""],
 	bullet: "*",
 	marker: "*",
 	separator: ">",
 	ellipsis: "~",
-	spinner: ["|", "/", "-", "\\"],
-	box: { topLeft: "+", topRight: "+", bottomLeft: "+", bottomRight: "+", horizontal: "-", vertical: "|" },
+	scanOn: "=",
+	scanOff: "-",
+	still: "...",
 };
 
-/** Box drawing, block and braille glyphs on a UTF-8 terminal, plain ASCII otherwise. */
+/** Block, square and bullet glyphs on a UTF-8 terminal, plain ASCII otherwise. */
 export function glyphsFor(unicode: boolean): Glyphs {
 	return unicode ? UNICODE : ASCII;
 }

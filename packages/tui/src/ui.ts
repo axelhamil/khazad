@@ -106,9 +106,14 @@ const SEVERITIES: { severity: Severity; title: string; color: Hex }[] = [
 ];
 
 const BAR_WIDTH = 28;
-const FIELD_LABEL = 9;
+const GUTTER = 15;
 
-/** The styled `Ui` of a color terminal: palette from the README hero, layout fitted to `terminal.width`. */
+/**
+ * The styled `Ui` of a color terminal: palette from the README hero, layout fitted to `terminal.width`.
+ * Calm by construction: sections are a bold title over their body (no rule), a box draws no frame (its
+ * body is wrapped to the width, the badge and the accent carry it), and field labels and verdict badges sit
+ * right aligned in one 15 column gutter so every value of a command starts on the same column.
+ */
 export function richUi(terminal: Terminal): Ui {
 	const glyphs = glyphsFor(terminal.unicode);
 	const ink = (text: string, style: Paint) => paint(text, style, terminal.depth);
@@ -118,7 +123,7 @@ export function richUi(terminal: Terminal): Ui {
 		styled: true,
 		tone,
 		field: (label, value) => field(label, value, terminal.width, tone),
-		section: (title, body) => `\n${heading(title, terminal.width, glyphs, tone)}\n${body}`,
+		section: (title, body) => `\n${tone(title, "strong")}\n${fitLines(body, terminal.width)}`,
 		table: (header, rows) =>
 			styledTable(header, rows, terminal.width, {
 				header: (text) => tone(text, "muted"),
@@ -126,47 +131,34 @@ export function richUi(terminal: Terminal): Ui {
 				lead: (text) => tone(text, "strong"),
 				ellipsis: glyphs.ellipsis,
 			}),
-		box: (body) => box(body, terminal.width, glyphs, tone),
+		box: (body) => fitLines(body, terminal.width),
 		plan: (text) => planText(text, terminal.width, tone),
 		decision: (decision) => ink(decision, { fg: DECISION_COLOR[decision], bold: true }),
 		badge: (decision) => badge(decision, ink),
-		verdict: (decision, reason) => `${padVisible(badge(decision, ink), FIELD_LABEL, "left")}  ${reason}`,
+		verdict: (decision, reason) => `${padVisible(badge(decision, ink), GUTTER, "right")}  ${reason}`,
 		change: (text) => changeTone(text, tone),
 		findings: (items) => findingGroups(items, terminal.width, { glyphs, ink, tone }),
 		deltaBars: (bars) => deltaBars(bars, glyphs, ink, tone),
 		recap: (line) => `\n\n${tone(glyphs.marker, "accent")} ${line}`,
 		connection: (line) =>
-			`${tone(glyphs.marker, "accent")} ${tone(line.url, "strong")}  ${tone(`from ${line.source}`, "muted")}  ${tone(`PostgreSQL ${shortVersion(line.version)}`, "muted")}`,
+			`${tone(glyphs.marker, "accent")} ${ink(line.url, { fg: PALETTE.frost })}  ${tone(`from ${line.source}`, "muted")}  ${tone(`PostgreSQL ${shortVersion(line.version)}`, "muted")}`,
 		help: (text) => helpText(text, terminal.width, tone),
 	};
 }
 
-function heading(title: string, width: number, glyphs: Glyphs, tone: (text: string, name: Tone) => string): string {
-	const rule = glyphs.rule.repeat(Math.max(2, width - visibleWidth(title) - 3));
-
-	return `${tone(glyphs.rule, "faint")} ${tone(title, "strong")} ${tone(rule, "faint")}`;
-}
-
-function box(body: string, width: number, glyphs: Glyphs, tone: (text: string, name: Tone) => string): string {
-	const lines = body.split("\n").flatMap((line) => wrapVisible(line, width - 4));
-	const inner = Math.max(...lines.map(visibleWidth));
-	const { topLeft, topRight, bottomLeft, bottomRight, horizontal, vertical } = glyphs.box;
-	const side = tone(vertical, "faint");
-	const edge = (left: string, right: string) => tone(`${left}${horizontal.repeat(inner + 2)}${right}`, "faint");
-
-	return [
-		edge(topLeft, topRight),
-		...lines.map((line) => `${side} ${padVisible(line, inner, "left")} ${side}`),
-		edge(bottomLeft, bottomRight),
-	].join("\n");
+function fitLines(body: string, width: number): string {
+	return body
+		.split("\n")
+		.flatMap((line) => hang(line, width, leadingSpaces(line) + 2))
+		.join("\n");
 }
 
 function field(label: string, value: string, width: number, tone: (text: string, name: Tone) => string): string {
-	const indent = Math.max(FIELD_LABEL, visibleWidth(label)) + 2;
+	const indent = Math.max(GUTTER, visibleWidth(label)) + 2;
 	const [first = "", ...rest] = wrapVisible(value, Math.max(20, width - indent));
 	const hanging = rest.map((line) => `${" ".repeat(indent)}${line}`);
 
-	return [`${padVisible(tone(label, "muted"), indent - 2, "left")}  ${first}`, ...hanging].join("\n");
+	return [`${padVisible(tone(label, "muted"), indent - 2, "right")}  ${first}`, ...hanging].join("\n");
 }
 
 const PLAN_NODE = /^(\s*(?:->\s+)?)([A-Z][\w ]*?(?: on \S+| using \S+(?: on \S+)?)?)(\s{2}\(cost=.*)$/;
@@ -187,13 +179,11 @@ function planLine(line: string, tone: (text: string, name: Tone) => string): str
 }
 
 function hang(line: string, width: number, indent: number): string[] {
-	const [first = "", ...rest] = wrapVisible(line, width);
+	if (visibleWidth(line) <= width) return [line];
 
-	if (rest.length === 0) return [first];
+	const [first = "", ...rest] = wrapVisible(line, Math.max(20, width - indent));
 
-	const tail = wrapVisible(rest.join(" "), Math.max(20, width - indent));
-
-	return [first, ...tail.map((part) => `${" ".repeat(indent)}${part}`)];
+	return [first, ...rest.map((part) => `${" ".repeat(indent)}${part}`)];
 }
 
 function badge(decision: Decision, ink: (text: string, style: Paint) => string): string {

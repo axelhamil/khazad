@@ -12,11 +12,13 @@ export type Environment = Record<string, string | undefined>;
 
 /**
  * What the terminal allows, decided once per run by `detectTerminal`: colors on stdout, live progress on
- * stderr, Unicode glyphs or their ASCII fallback, color depth, and the layout width in columns.
+ * stderr, its motion (a still marker under reduced motion), Unicode glyphs or their ASCII fallback, color depth,
+ * and the layout width in columns.
  */
 export interface Terminal {
 	color: boolean;
 	animate: boolean;
+	motion: boolean;
 	unicode: boolean;
 	depth: ColorDepth;
 	width: number;
@@ -30,6 +32,7 @@ const DEFAULT_WIDTH = 80;
 export const PLAIN_TERMINAL: Terminal = {
 	color: false,
 	animate: false,
+	motion: false,
 	unicode: true,
 	depth: "256",
 	width: DEFAULT_WIDTH,
@@ -39,7 +42,8 @@ export const PLAIN_TERMINAL: Terminal = {
  * The one place that decides styling. Colors on stdout when it is a TTY, not CI, `NO_COLOR` unset or
  * empty (any other value disables) and `TERM` not `dumb`; `FORCE_COLOR` (any value but `0` or `false`) forces them on, even when piped,
  * and `FORCE_COLOR=0` forces them off. Animation (live progress) on stderr under the same rules, never
- * forced: a forced color run in a log keeps no spinner frames. Unicode glyphs when the locale (`LC_ALL`,
+ * forced: a forced color run in a log keeps no spinner frames. Motion (the scanner and the label shimmer) goes
+ * with the animation unless `KHAZAD_REDUCED_MOTION` is set (any value but `0` or `false`). Unicode glyphs when the locale (`LC_ALL`,
  * `LC_CTYPE`, `LANG`) names UTF-8, or in Windows Terminal; else ASCII. Width from stdout's columns
  * (else `COLUMNS`, else 80), kept between 40 and 120 so a layout stays readable.
  */
@@ -47,10 +51,12 @@ export function detectTerminal(env: Environment, stdout: OutputStream, stderr: O
 	const blocked = present(env.NO_COLOR) || env.TERM === "dumb" || isSet(env.CI);
 	const forced = forcedColor(env.FORCE_COLOR);
 	const color = forced ?? (stdout.isTTY === true && !blocked);
+	const animate = stderr.isTTY === true && !blocked && forced !== false;
 
 	return {
 		color,
-		animate: stderr.isTTY === true && !blocked && forced !== false,
+		animate,
+		motion: animate && !isSet(env.KHAZAD_REDUCED_MOTION),
 		unicode: unicodeLocale(env),
 		depth: /^(truecolor|24bit)$/i.test(env.COLORTERM ?? "") ? "truecolor" : "256",
 		width: layoutWidth(stdout.columns ?? Number(env.COLUMNS ?? DEFAULT_WIDTH)),
