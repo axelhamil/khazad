@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { parseEnvelope } from "@packages/contract/envelope";
+import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
 import { containerUrl, FIXTURES, startContainers, stopContainers } from "@packages/test/helpers";
 import { CONTROL, stripAnsi } from "@packages/tui/ansi";
 import type { Environment } from "@packages/tui/terminal";
@@ -8,7 +9,6 @@ import { main } from "../main.ts";
 
 const TIMEOUT = 60_000;
 const CONTAINERS_UP_TIMEOUT = 600_000;
-const CONTAINERS_DOWN_TIMEOUT = 60_000;
 const SEED = join(import.meta.dir, "golden", "seed-events.sql");
 const QUERY = "SELECT id FROM events WHERE tenant_id = 8 ORDER BY created_at DESC LIMIT 20";
 const INDEX = "CREATE INDEX ON events (tenant_id, created_at)";
@@ -23,7 +23,7 @@ beforeAll(() => {
 
 afterAll(() => {
 	stopContainers();
-}, CONTAINERS_DOWN_TIMEOUT);
+}, CONTAINER_STOP_TIMEOUT);
 
 interface Captured {
 	code: number;

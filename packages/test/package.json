@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		"./container": "./src/container.ts",
 		"./helpers": "./src/helpers.ts",
 		"./hypopg-server": "./src/hypopg-server.ts",
 		"./pg-server": "./src/pg-server.ts"

@@ -3,6 +3,7 @@ import { copyFileSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseEnvelope } from "@packages/contract/envelope";
+import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
 import { at, commitSql, FIXTURES, listAt } from "@packages/test/helpers";
 import { startPgContainer } from "@packages/test/pg-server";
 
@@ -94,7 +95,7 @@ beforeAll(async () => {
 
 afterAll(() => {
 	server?.stop();
-});
+}, CONTAINER_STOP_TIMEOUT);
 
 async function khazad(args: string[]): Promise<Run> {
 	const child = Bun.spawn(["bun", MAIN, ...args], {

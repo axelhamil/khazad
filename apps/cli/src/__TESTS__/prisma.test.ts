@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { UsageError } from "@packages/kit/errors";
 import { importObject } from "@packages/kit/repo-modules";
 import { isObject } from "@packages/kit/values";
+import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
 import { at, commitSql, FIXTURES, listAt } from "@packages/test/helpers";
 import { type HypopgServer, startHypopgContainer } from "@packages/test/hypopg-server";
 import { SQL } from "bun";
@@ -32,7 +33,7 @@ beforeAll(async () => {
 
 afterAll(() => {
 	server?.stop();
-});
+}, CONTAINER_STOP_TIMEOUT);
 
 async function prismaClientLog(snippet: string): Promise<{ sql: string; params: unknown[] }[]> {
 	const { PrismaClient } = await importObject(join(APP, "src", "generated", "prisma", "client.ts"));

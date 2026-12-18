@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { Command } from "@packages/kit/command";
 import type { Session } from "@packages/pg/connection";
+import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
 import { containerUrl, FIXTURES, startContainers, stopContainers } from "@packages/test/helpers";
 import type { Terminal } from "@packages/tui/terminal";
 import { runCommand } from "../main.ts";
@@ -10,7 +11,6 @@ import { adviseIndexCommand, compareCommand, explainCommand } from "./commands.t
 
 const TIMEOUT = 60_000;
 const CONTAINERS_UP_TIMEOUT = 600_000;
-const CONTAINERS_DOWN_TIMEOUT = 60_000;
 const GOLDEN = join(import.meta.dir, "golden");
 const SEED = join(GOLDEN, "seed-events.sql");
 const QUERY_FILE = relative(FIXTURES, join(GOLDEN, "events-tenant.sql"));
@@ -25,7 +25,7 @@ beforeAll(() => {
 
 afterAll(() => {
 	stopContainers();
-}, CONTAINERS_DOWN_TIMEOUT);
+}, CONTAINER_STOP_TIMEOUT);
 
 function masked(text: string): string {
 	return text

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { failureEnvelope, successEnvelope } from "@packages/contract/envelope";
+import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
 import { commitSql } from "@packages/test/helpers";
 import { type HypopgServer, startHypopgContainer } from "@packages/test/hypopg-server";
 import { SQL } from "bun";
@@ -268,7 +269,7 @@ describe("runner on the pg18 eval container", () => {
 
 	afterAll(() => {
 		server?.stop();
-	});
+	}, CONTAINER_STOP_TIMEOUT);
 
 	test("each defect run twice yields the same rule ids and the same finding fingerprints", async () => {
 		const structural = (result: DefectResult) => result.found.filter((rule) => !NOISY_RULES.includes(rule));

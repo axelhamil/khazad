@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
 import { commitSql } from "@packages/test/helpers";
 import { startPgContainer } from "@packages/test/pg-server";
 import { SQL } from "bun";
@@ -81,7 +82,7 @@ for (const version of VERSIONS)
 			server = startPgContainer("khazad-trace", version);
 		}, CONTAINER_TIMEOUT);
 
-		afterAll(() => server?.stop());
+		afterAll(() => server?.stop(), CONTAINER_STOP_TIMEOUT);
 
 		for (const entry of LOCK_TABLE.filter((candidate) => (candidate.since ?? PG_VERSIONS.oldest) <= version))
 			test(`${entry.kind}: ${entry.lock}, rewrite ${entry.rewrite}, scan ${entry.scan}`, async () => {

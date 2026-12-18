@@ -2,13 +2,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
 import { containerUrl, FIXTURES, startContainers, stopContainers } from "@packages/test/helpers";
 import { loadConfig } from "../config/load-config.ts";
 import { main, runCommand } from "../main.ts";
 import { initCommand } from "./commands.ts";
 
 const CONTAINERS_UP_TIMEOUT = 600_000;
-const CONTAINERS_DOWN_TIMEOUT = 60_000;
 const TIMEOUT = 60_000;
 let url18 = "";
 let dir = "";
@@ -20,7 +20,7 @@ beforeAll(() => {
 
 afterAll(() => {
 	stopContainers();
-}, CONTAINERS_DOWN_TIMEOUT);
+}, CONTAINER_STOP_TIMEOUT);
 
 beforeEach(() => {
 	dir = mkdtempSync(join(tmpdir(), "khazad-init-"));
