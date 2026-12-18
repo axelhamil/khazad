@@ -1717,101 +1717,6 @@
 				},
 				"command": {
 					"type": "string",
-					"const": "agents"
-				},
-				"connection": {
-					"$ref": "#/$defs/Connection"
-				},
-				"server": {
-					"$ref": "#/$defs/Server"
-				},
-				"ok": {
-					"type": "boolean",
-					"const": true
-				},
-				"result": {
-					"type": "object",
-					"properties": {
-						"harness": {
-							"type": "string"
-						},
-						"dir": {
-							"type": "string"
-						},
-						"mode": {
-							"type": "string",
-							"enum": ["symlink", "copy"]
-						},
-						"written": {
-							"type": "array",
-							"items": {
-								"type": "string"
-							}
-						},
-						"skipped": {
-							"type": "array",
-							"items": {
-								"type": "object",
-								"properties": {
-									"path": {
-										"type": "string"
-									},
-									"reason": {
-										"type": "string"
-									}
-								},
-								"required": ["path", "reason"],
-								"additionalProperties": false
-							}
-						}
-					},
-					"required": ["harness", "dir", "mode", "written", "skipped"],
-					"additionalProperties": false
-				}
-			},
-			"required": ["schemaVersion", "command", "ok", "result"],
-			"additionalProperties": false
-		},
-		{
-			"type": "object",
-			"properties": {
-				"schemaVersion": {
-					"type": "number",
-					"const": 1
-				},
-				"command": {
-					"type": "string",
-					"const": "agents"
-				},
-				"connection": {
-					"$ref": "#/$defs/Connection"
-				},
-				"server": {
-					"$ref": "#/$defs/Server"
-				},
-				"ok": {
-					"type": "boolean",
-					"const": false
-				},
-				"error": {
-					"$ref": "#/$defs/Error"
-				},
-				"result": {
-					"type": "null"
-				}
-			},
-			"required": ["schemaVersion", "command", "ok", "error", "result"],
-			"additionalProperties": false
-		},
-		{
-			"type": "object",
-			"properties": {
-				"schemaVersion": {
-					"type": "number",
-					"const": 1
-				},
-				"command": {
-					"type": "string",
 					"const": "report"
 				},
 				"connection": {
@@ -2011,6 +1916,260 @@
 				"command": {
 					"type": "string",
 					"const": "rules"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "agents"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"harness": {
+							"type": "string"
+						},
+						"dir": {
+							"type": "string"
+						},
+						"mode": {
+							"type": "string",
+							"enum": ["symlink", "copy"]
+						},
+						"written": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"skipped": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"path": {
+										"type": "string"
+									},
+									"reason": {
+										"type": "string"
+									}
+								},
+								"required": ["path", "reason"],
+								"additionalProperties": false
+							}
+						},
+						"commands": {
+							"type": "object",
+							"properties": {
+								"dir": {
+									"type": "string"
+								},
+								"written": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"skipped": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"path": {
+												"type": "string"
+											},
+											"reason": {
+												"type": "string"
+											}
+										},
+										"required": ["path", "reason"],
+										"additionalProperties": false
+									}
+								}
+							},
+							"required": ["dir", "written", "skipped"],
+							"additionalProperties": false
+						}
+					},
+					"required": ["harness", "dir", "mode", "written", "skipped", "commands"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "agents"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "install"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"harness": {
+							"type": "string"
+						},
+						"dir": {
+							"type": "string"
+						},
+						"mode": {
+							"type": "string",
+							"enum": ["symlink", "copy"]
+						},
+						"written": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"skipped": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"path": {
+										"type": "string"
+									},
+									"reason": {
+										"type": "string"
+									}
+								},
+								"required": ["path", "reason"],
+								"additionalProperties": false
+							}
+						},
+						"commands": {
+							"type": "object",
+							"properties": {
+								"dir": {
+									"type": "string"
+								},
+								"written": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"skipped": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"path": {
+												"type": "string"
+											},
+											"reason": {
+												"type": "string"
+											}
+										},
+										"required": ["path", "reason"],
+										"additionalProperties": false
+									}
+								}
+							},
+							"required": ["dir", "written", "skipped"],
+							"additionalProperties": false
+						}
+					},
+					"required": ["harness", "dir", "mode", "written", "skipped", "commands"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "install"
 				},
 				"connection": {
 					"$ref": "#/$defs/Connection"

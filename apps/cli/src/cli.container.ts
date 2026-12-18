@@ -11,7 +11,7 @@ import { createReportCommands } from "@modules/report/report.module";
 import type { Command } from "@packages/kit/command";
 import { readIndexKeys, readPartitionRoots } from "@packages/pg/catalog";
 import type { Session } from "@packages/pg/connection";
-import { agentsInstallCommand } from "./commands/agents-install.ts";
+import { agentsInstallCommand, installCommand } from "./commands/install.ts";
 import { rulesCommand } from "./commands/rules.ts";
 
 const HELP_ORDER = [
@@ -27,6 +27,7 @@ const HELP_ORDER = [
 	"investigate",
 	"advise-index",
 	"report",
+	"install",
 	"agents",
 	"rules",
 ];
@@ -71,6 +72,7 @@ export const COMMANDS: Command<Session>[] = orderForHelp(
 		...createDrizzleCommands({ measurer: queryMeasurer }),
 		...createIndexAdvisorCommands(indexAdvisor),
 		...createReportCommands(),
+		installCommand,
 		agentsInstallCommand,
 		rulesCommand,
 	],

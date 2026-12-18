@@ -66,7 +66,7 @@ KEEP: buffers -94.8 %, time -96.4 %
 Every candidate was created for real, measured, then rolled back. Nothing was left behind.
 
 > [!TIP]
-> Already using Claude Code, Codex or OpenCode? Run `khazad agents install --harness claude` (or `codex`, `opencode`) and ask the `sql-optimizer` agent to look at a slow query. It measures before it claims.
+> Already using Claude Code, Codex or OpenCode? Run `khazad install --harness claude` (or `codex`, `opencode`) and ask the `sql-optimizer` agent to look at a slow query, or type `/khazad-slow`. It measures before it claims.
 
 ## Philosophy
 
@@ -114,7 +114,7 @@ Point `DATABASE_URL` (or `--url`) at your own local database to work on real dat
 | `khazad drizzle-ddl` | The migration SQL the repo's own drizzle-kit generates between two schema states |
 | `khazad report <run.json>` | Render a saved `--json` run as a markdown report or a short PR comment (`--format pr-comment`), no database |
 | `khazad rules [rule_id]` | Every finding rule id with one line, or the fiche of one: why it is slow, how to read it, the Drizzle fix, version notes, threshold |
-| `khazad agents install` | Install the `sql-optimizer` agent for Claude Code, OpenCode or Codex |
+| `khazad install` | Install the `sql-optimizer` agent and the `/khazad-*` commands for Claude Code, OpenCode or Codex (`agents install` is an alias) |
 
 `khazad --help` is the full contract: every option, every finding threshold, the verdict rules and the exit codes.
 
@@ -137,10 +137,10 @@ khazad advise-index --drizzle /tmp/orders.ts --repo ./packages/db   # winner as 
 ### With an AI agent
 
 ```sh
-khazad agents install --harness claude     # or codex, opencode
+khazad install --harness claude     # or codex, opencode
 ```
 
-This installs the `sql-optimizer` agent, which drives khazad: it measures before it claims, proposes a fix, proves it with `compare` and reports the numbers. The agent sources live in `tools/agents/`.
+This installs the `sql-optimizer` agent, which drives khazad: it measures before it claims, proposes a fix, proves it with `compare` and reports the numbers. It also installs three commands: `/khazad-audit` (index and table health plus the slowest statements), `/khazad-pr` (the Drizzle code the branch changes, measured against the local database) and `/khazad-slow` (the costliest statements, investigated one by one); on Codex they are skills, `$khazad-audit` and so on. Add `--dir` and `--commands-dir` to choose the folders, `--copy` to copy instead of link, `--force` to replace a file khazad did not write. The sources live in `tools/agents/`.
 
 ### In CI and scripts
 

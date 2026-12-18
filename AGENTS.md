@@ -9,7 +9,7 @@ CLI that measures and optimizes PostgreSQL queries on a local database, used by 
 - `packages/<name>` (`@packages/<name>`): technical kit (`kit`, `pg`, `contract`, `agents`, `test`, `typescript-config`); no command and no module import, but `pg` holds the catalog readers several modules share (see `packages/pg/AGENTS.md`).
 - `fixtures/`: SQL seeds, Drizzle snippets, the Drizzle fixture app and the planted defects of `eval/` (not workspaces: `bun install` in `fixtures/drizzle-app` and `fixtures/eval/drizzle-app`).
 - `bench/`: planted defects harness. `docs/`: `research/` (source report and notes), `plans/`, `known-limitations.md` (gaps not closed, each with its reason), `rules/<rule_id>.md` (one fiche per `RULE_IDS` entry, served by `khazad rules`, checked by `check:rules`).
-- `infra/`: `checks/` (repo check scripts and their tests, workspace `@infra/checks`), `docker/postgres-hypopg/` (the `pg18` compose image: PostgreSQL 18 + HypoPG). `tools/agents/`: harness neutral agent sources and their committed generated adapters (see its `AGENTS.md`), installed by `khazad agents install`.
+- `infra/`: `checks/` (repo check scripts and their tests, workspace `@infra/checks`), `docker/postgres-hypopg/` (the `pg18` compose image: PostgreSQL 18 + HypoPG). `tools/agents/`: harness neutral agent sources and their committed generated adapters (see its `AGENTS.md`), installed by `khazad install` (`agents install` kept as alias).
 
 Packages and modules ship TS source (`exports` point at `src/`), nothing builds; a module reaches another module only through a port bound in `apps/cli`.
 

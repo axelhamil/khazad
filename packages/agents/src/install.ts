@@ -12,7 +12,7 @@ import {
 	symlinkSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { type Harness, MARKDOWN_MARKER, TOML_MARKER } from "./generate.ts";
 
 /** How an adapter lands in the harness directory: a link to the generated file, or a copy of it. */
@@ -50,9 +50,23 @@ const DEFAULT_DIRS: Record<Harness, string[]> = {
 	codex: [".codex", "agents"],
 };
 
+const DEFAULT_COMMAND_DIRS: Record<Harness, string[]> = {
+	claude: [".claude", "commands"],
+	opencode: [".config", "opencode", "commands"],
+	codex: [".agents", "skills"],
+};
+
 /** Where a harness loads user level agents from: `~/.claude/agents`, `~/.config/opencode/agents`, `~/.codex/agents`. */
 export function defaultAgentsDir(harness: Harness, home = homedir()): string {
 	return join(home, ...DEFAULT_DIRS[harness]);
+}
+
+/**
+ * Where a harness loads user level slash commands from: `~/.claude/commands`,
+ * `~/.config/opencode/commands`, and for Codex (custom prompts are deprecated) skills in `$HOME/.agents/skills`.
+ */
+export function defaultCommandsDir(harness: Harness, home = homedir()): string {
+	return join(home, ...DEFAULT_COMMAND_DIRS[harness]);
 }
 
 /**
@@ -64,6 +78,8 @@ export function defaultAgentsDir(harness: Harness, home = homedir()): string {
  * each file lands through a temp file renamed over the target, so a reader never sees half a file, and a
  * failed rename removes its temp file before throwing.
  * Throws when `sourceDir` has no adapter for the harness.
+ * Commands use the same function with `sourceDir` set to `tools/agents/generated/commands`; a file in a
+ * subfolder (a Codex skill) keeps its relative path under `dir`.
  */
 export function installAdapters(options: InstallOptions): InstallReport {
 	const sources = listSources(options.sourceDir, options.harness);
@@ -72,14 +88,14 @@ export function installAdapters(options: InstallOptions): InstallReport {
 
 	mkdirSync(dir, { recursive: true });
 
-	if (sources[0] && realpathSync(dir) === realpathSync(join(sources[0], ".."))) {
+	if (realpathSync(dir) === realpathSync(resolve(options.sourceDir, options.harness))) {
 		report.skipped.push(...sources.map((source) => ({ path: source, reason: SOURCE_ITSELF })));
 
 		return report;
 	}
 
 	for (const source of sources) {
-		const target = join(dir, source.slice(source.lastIndexOf(sep) + 1));
+		const target = join(dir, relative(resolve(options.sourceDir, options.harness), source));
 		const skipReason = skipReasonOf(inspect(target, source, options.mode), options.force);
 
 		if (skipReason) {
@@ -88,6 +104,7 @@ export function installAdapters(options: InstallOptions): InstallReport {
 			continue;
 		}
 
+		mkdirSync(dirname(target), { recursive: true });
 		place(source, target, options.mode);
 		report.written.push(target);
 	}
@@ -105,11 +122,17 @@ function skipReasonOf(existing: Existing, force: boolean): string | undefined {
 
 function listSources(sourceDir: string, harness: Harness): string[] {
 	const dir = resolve(sourceDir, harness);
-	const names = existsSync(dir) ? readdirSync(dir).sort() : [];
+	const files = existsSync(dir) ? listFiles(dir) : [];
 
-	if (names.length === 0) throw new Error(`no generated adapter for ${harness} in ${dir}`);
+	if (files.length === 0) throw new Error(`no generated adapter for ${harness} in ${dir}`);
 
-	return names.map((name) => join(dir, name));
+	return files;
+}
+
+function listFiles(dir: string): string[] {
+	return readdirSync(dir, { withFileTypes: true })
+		.sort((a, b) => (a.name < b.name ? -1 : 1))
+		.flatMap((entry) => (entry.isDirectory() ? listFiles(join(dir, entry.name)) : [join(dir, entry.name)]));
 }
 
 function inspect(target: string, source: string, mode: InstallMode): Existing {
