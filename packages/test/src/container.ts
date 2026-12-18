@@ -81,7 +81,8 @@ export function publishedPort(name: string): string | undefined {
 	return /:(\d+)/.exec(docker(["port", name, "5432/tcp"]).stdout)?.[1];
 }
 
-function waitReady(name: string): void {
+/** Waits until the server of a running container accepts TCP connections. Contract: throws after 60 s. */
+export function waitReady(name: string): void {
 	for (let attempt = 0; attempt < READY_ATTEMPTS; attempt++) {
 		if (docker(["exec", name, "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres"]).ok) return;
 

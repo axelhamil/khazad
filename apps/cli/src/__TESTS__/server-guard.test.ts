@@ -4,7 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { UnsafeTargetError } from "@packages/kit/errors";
 import { checkoutContainer } from "@packages/test/checkout";
-import { CONTAINER_STOP_TIMEOUT, docker, type PgServer, startContainer } from "@packages/test/container";
+import {
+	CONTAINER_STOP_TIMEOUT,
+	docker,
+	type PgServer,
+	publishedPort,
+	startContainer,
+	waitReady,
+} from "@packages/test/container";
 import { commitSql, FIXTURES } from "@packages/test/helpers";
 import { loadEvalDatabase } from "../../../../bench/eval-database.ts";
 import { runCommand } from "../main.ts";
@@ -162,29 +169,31 @@ describe("a replicated server is refused on both sides", () => {
 				"-c",
 				`pg_basebackup -h ${address} -U postgres -D /tmp/standby -R -c fast && chmod 700 /tmp/standby && exec postgres -D /tmp/standby`,
 			]).orThrow("standby");
-			await attached();
 
-			const port = /:(\d+)/.exec(docker(["port", STANDBY, "5432/tcp"]).stdout)?.[1];
-			const standby = new URL(url);
+			try {
+				waitReady(STANDBY);
+				await replicas(1);
 
-			standby.port = port ?? "";
+				const standby = new URL(url);
 
-			await expect(explain(standby.href)).rejects.toThrow(/standby in recovery/);
-			await expect(explain(url)).rejects.toThrow(/physical replica is attached/);
+				standby.port = publishedPort(STANDBY) ?? "";
 
-			docker(["rm", "-f", STANDBY]);
-			await detached();
+				await expect(explain(standby.href)).rejects.toThrow(/standby in recovery/);
+				await expect(explain(url)).rejects.toThrow(/physical replica is attached/);
+			} finally {
+				docker(["rm", "-f", STANDBY]);
+				await replicas(0);
+			}
+
 			await expect(explain(url)).resolves.toBeDefined();
 		},
 		TIMEOUT,
 	);
 
-	const attached = () => replicationRows(1, "streaming");
-	const detached = () => replicationRows(0, "streaming");
-
-	async function replicationRows(expected: number, state: string): Promise<void> {
+	/** Counts every row, as the guard does: before the standby is ready they are the ones of pg_basebackup. */
+	async function replicas(expected: number): Promise<void> {
 		const primary = checkoutContainer(PRIMARY);
-		const count = ["-tAc", `SELECT count(*) FROM pg_stat_replication WHERE state = '${state}'`];
+		const count = ["-tAc", "SELECT count(*) FROM pg_stat_replication"];
 
 		for (let attempt = 0; attempt < 120; attempt++) {
 			const { stdout } = docker(["exec", primary, "psql", "-U", "postgres", "-d", "khazad", ...count]);
