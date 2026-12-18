@@ -1,6 +1,5 @@
 import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, listOption, type OptionSpec, type OptionValues, stringOption } from "@packages/kit/command";
-import { UsageError } from "@packages/kit/errors";
 import { bytes, int, truncate } from "@packages/kit/format";
 import type { Session } from "@packages/pg/connection";
 import type { Ui } from "@packages/tui/ui";
@@ -22,6 +21,7 @@ import { type Proposal, type Verification, verifyProposal } from "../services/ve
 const VERIFY_OPTIONS: OptionSpec = {
 	...QUERY_SOURCE_OPTIONS,
 	...READ_MEASURE_OPTIONS,
+	write: { type: "boolean" },
 	"after-file": { type: "string" },
 	...CANDIDATE_INDEX_OPTIONS,
 	"after-setup": { type: "string", multiple: true },
@@ -70,8 +70,6 @@ export const verifyCommand: Command<Session> = {
 
 async function readProposal(values: OptionValues, cwd: string): Promise<Proposal> {
 	const query = await readQuery(values, cwd);
-
-	if (query.writes) throw new UsageError("verify compares the rows of a read query: it cannot verify a write.");
 
 	const change = readCandidate(values, cwd, query);
 	const setups = setupScripts(change.setupPaths, "after-setup", cwd);

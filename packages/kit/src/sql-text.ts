@@ -268,3 +268,57 @@ export function quoteIdentifier(name: string): string {
 export function unquoteIdentifier(text: string): string {
 	return text.startsWith('"') ? text.slice(1, -1).replaceAll('""', '"') : text;
 }
+
+/** What a statement does to rows: `write` changes them, `lock` only locks them (`FOR UPDATE`, `FOR SHARE`), `read` neither. */
+export type StatementEffect = "read" | "lock" | "write";
+
+const DML_STARTS = new Set(["INSERT", "UPDATE", "DELETE", "MERGE"]);
+const ROW_LOCKS = [["UPDATE"], ["SHARE"], ["NO", "KEY", "UPDATE"], ["KEY", "SHARE"]];
+
+/**
+ * The effect of one statement, read from its tokens: DML at its start or in a `WITH` item writes, a row lock
+ * clause locks. A name such as `AS delete` is neither. Contract: a function that writes is not seen; khazad
+ * runs a `read` in a READ ONLY transaction, so the server refuses it.
+ */
+export function statementEffect(statement: Token[]): StatementEffect {
+	if (statement.some((_, index) => startsDml(statement, index))) return "write";
+
+	return rowLocks(statement).length > 0 ? "lock" : "read";
+}
+
+const AFTER_LOCK = new Set([")", "FOR", "LIMIT", "OFFSET", "FETCH"]);
+
+/**
+ * The row lock clauses of a statement, uppercased, in order (`FOR UPDATE OF A SKIP LOCKED`): two statements
+ * with the same list lock the same way on the rows they return.
+ */
+export function rowLocks(statement: Token[]): string[] {
+	return statement.flatMap((_, index) => (startsRowLock(statement, index) ? [lockClause(statement, index)] : []));
+}
+
+function lockClause(statement: Token[], start: number): string {
+	const words = statement.slice(start + 1).map((item) => item.text.toUpperCase());
+	const end = words.findIndex((word) => AFTER_LOCK.has(word));
+
+	return ["FOR", ...(end === -1 ? words : words.slice(0, end))].join(" ");
+}
+
+function startsDml(statement: Token[], index: number): boolean {
+	const previous = statement[index - 1];
+	const next = statement[index + 1];
+	const opens = previous === undefined || previous.text === "(" || previous.text === ")";
+
+	return opens && DML_STARTS.has(keywordAt(statement, index)) && (next?.kind === "word" || next?.kind === "identifier");
+}
+
+function startsRowLock(statement: Token[], index: number): boolean {
+	if (keywordAt(statement, index) !== "FOR") return false;
+
+	return ROW_LOCKS.some((lock) => lock.every((word, offset) => keywordAt(statement, index + 1 + offset) === word));
+}
+
+function keywordAt(statement: Token[], index: number): string {
+	const item = statement[index];
+
+	return item?.kind === "word" ? item.text.toUpperCase() : "";
+}

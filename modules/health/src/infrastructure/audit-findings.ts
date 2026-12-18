@@ -1,5 +1,5 @@
 import type { JsonObject } from "@packages/kit/values";
-import { INDEX_COLUMNS, INDEX_FROM, REDUNDANT_SQL } from "@packages/pg/catalog";
+import { FK_WITHOUT_INDEX, INDEX_COLUMNS, INDEX_FROM, REDUNDANT_SQL } from "@packages/pg/catalog";
 import type { Tx } from "@packages/pg/connection";
 import {
 	CACHE_HIT_MIN_RATIO,
@@ -102,12 +102,7 @@ const UNINDEXED_FK_SQL = `
 	FROM pg_constraint k
 	JOIN pg_class t ON t.oid = k.conrelid
 	JOIN pg_namespace n ON n.oid = t.relnamespace
-	WHERE k.contype = 'f'
-	  AND NOT EXISTS (
-	    SELECT 1 FROM pg_index i
-	    WHERE i.indrelid = k.conrelid AND i.indpred IS NULL AND i.indisvalid
-	      AND (string_to_array(i.indkey::text, ' ')::int2[])[1:cardinality(k.conkey)] @> k.conkey
-	      AND (string_to_array(i.indkey::text, ' ')::int2[])[1:cardinality(k.conkey)] <@ k.conkey)
+	WHERE ${FK_WITHOUT_INDEX}
 	ORDER BY table_name, constraint_name`;
 
 const DEAD_SQL = `

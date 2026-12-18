@@ -1,14 +1,17 @@
 import { DatabaseError, describeError, KhazadError, UsageError } from "@packages/kit/errors";
+import { type StatementEffect, splitStatements, tokenize, upperWords } from "@packages/kit/sql-text";
 import { isObject, type JsonObject, median, num, optNum, str } from "@packages/kit/values";
 import { type Capabilities, supports } from "@packages/pg/capabilities";
 import type { Row, Session, Tx } from "@packages/pg/connection";
 import { assertSafeSql, type MeasuredQuery } from "@packages/pg/guard";
 import type { Progress } from "@packages/tui/progress";
+import { unindexedCheckFindings } from "../domain/foreign-key-checks.ts";
 import {
 	type CreatedIndex,
 	type Measurement,
 	type PlanMode,
 	type RunMetrics,
+	runBuffers,
 	warmRuns,
 } from "../domain/measurement.ts";
 import {
@@ -20,6 +23,9 @@ import {
 	triggerTimes,
 	visitPlan,
 } from "../domain/plan-analysis.ts";
+import type { WriteEffects } from "../domain/write-effects.ts";
+import { unindexedChecks } from "./foreign-key-checks.ts";
+import { withEffects } from "./write-counters.ts";
 
 export interface SetupScript {
 	label: string;
@@ -46,9 +52,6 @@ const TEXT_PLAN_MAX_LINES = 80;
 const TABLE_NAME = /^("[^"]+"|[A-Za-z_][\w$]*)(\.("[^"]+"|[A-Za-z_][\w$]*))?$/;
 
 export async function measure(session: Session, input: MeasureInput): Promise<Measurement> {
-	if (input.checkResults && input.query.writes)
-		throw new UsageError("--check-results compares rows of a read query: it cannot wrap a writing statement.");
-
 	const mode = needsWrites(input) ? "write" : "read";
 
 	return session.transaction(mode, (tx) => measureInTransaction(tx, session.capabilities, input));
@@ -80,25 +83,35 @@ export async function withPreparedCatalog<T>(
 async function measureInTransaction(tx: Tx, capabilities: Capabilities, input: MeasureInput): Promise<Measurement> {
 	const created = await prepareCatalog(tx, input);
 	const execute = await prepareQuery(tx, input.query, input.params);
-	const options = explainOptions(capabilities, input.write);
-	const { representative, ...summary } = summarize(await explainRuns(tx, options, execute, input));
+	const options = explainOptions(capabilities, input.query.effect);
+	const runs = await explainRuns(tx, options, execute, input);
+	const { representative, findings, ...summary } = summarize(
+		runs.map(({ result }) => result),
+		runs.map(metricsOf),
+	);
 	const shownPlan = trimPlan(await explainText(tx, options, execute), input.full);
 	const plan = planOf(representative);
 	const used = indexesUsed(plan);
 	const indexOnly = created.length > 0 ? await indexOnlyCapable(tx, execute) : [];
+	const scannedByTriggers = firesTriggers(representative)
+		? runs.flatMap(({ effects }) => effects?.scannedIndexes ?? [])
+		: [];
+	const returnsRows = input.checkResults && input.query.effect !== "write";
 
 	return {
 		mode: input.mode,
 		explainOptions: options,
 		...summary,
+		findings: [...findings, ...unindexedCheckFindings(await unindexedChecks(tx, representative))],
 		plan: representative,
 		planShape: planShape(plan),
 		textPlan: shownPlan.text,
 		hiddenPlanLines: shownPlan.hidden,
 		rowCount: summary.median.rows,
-		resultHash: input.checkResults ? await resultHash(tx, input.query, execute) : undefined,
+		changes: runs[0]?.effects?.changes,
+		resultHash: returnsRows ? await resultHash(tx, input.query, execute) : undefined,
 		genericShape: input.mode === "generic" ? await genericShape(tx, capabilities, input.query) : undefined,
-		indexes: created.map((index) => createdIndex(index, used, indexOnly)),
+		indexes: created.map((index) => createdIndex(index, used, indexOnly, scannedByTriggers)),
 		indexesUsed: used,
 	};
 }
@@ -115,17 +128,35 @@ async function prepareCatalog(tx: Tx, input: MeasureInput): Promise<NewIndex[]> 
 	await analyzeTables(tx, input.analyzeTables);
 	await tx.rows(`SET LOCAL plan_cache_mode = ${input.mode === "generic" ? "force_generic_plan" : "force_custom_plan"}`);
 
+	if (input.query.effect === "write") await checkConstraintsNow(tx, input.setups);
+
 	return created;
 }
 
-function createdIndex(index: NewIndex, used: string[], indexOnly: string[]): CreatedIndex {
-	const { name, ddl, sizeBytes, table, visibleShare } = index;
+export async function checkConstraintsNow(tx: Tx, setups: SetupScript[]): Promise<void> {
+	if (setups.some(({ sql }) => setsConstraints(sql))) return;
+
+	await withContext("checking the deferred constraints with the statement", () =>
+		tx.rows("SET CONSTRAINTS ALL IMMEDIATE"),
+	);
+}
+
+function setsConstraints(sql: string): boolean {
+	return splitStatements(tokenize(sql)).some((statement) => {
+		const [first, second] = upperWords(statement);
+
+		return first === "SET" && second === "CONSTRAINTS";
+	});
+}
+
+function createdIndex(index: NewIndex, used: string[], indexOnly: string[], scanned: number[]): CreatedIndex {
+	const { oid, name, ddl, sizeBytes, table, visibleShare } = index;
 
 	return {
 		name,
 		ddl,
 		sizeBytes,
-		used: used.includes(name),
+		used: used.includes(name) || scanned.includes(oid),
 		table,
 		visibleShare,
 		indexOnly: indexOnly.includes(name),
@@ -249,12 +280,29 @@ export async function plannedJson(
 	params: unknown[],
 	explain: (execute: string) => Promise<Row[]>,
 ): Promise<JsonObject> {
+	return withPrepared(tx, query, params, async (execute) => jsonPlanOf(await explain(execute)));
+}
+
+export async function withPrepared<T>(
+	tx: Tx,
+	query: MeasuredQuery,
+	params: unknown[],
+	work: (execute: string) => Promise<T>,
+): Promise<T> {
 	const execute = await prepareQuery(tx, query, params);
 
+	const deallocate = () => tx.rows(`DEALLOCATE ${STATEMENT}`);
+
 	try {
-		return jsonPlanOf(await explain(execute));
-	} finally {
-		await tx.rows(`DEALLOCATE ${STATEMENT}`);
+		const result = await work(execute);
+
+		await deallocate();
+
+		return result;
+	} catch (error) {
+		await deallocate().catch(() => undefined);
+
+		throw error;
 	}
 }
 
@@ -301,33 +349,49 @@ function arrayLiteral(values: unknown[]): string {
 	return `{${items.join(",")}}`;
 }
 
-function explainOptions(capabilities: Capabilities, write: boolean): string[] {
+function explainOptions(capabilities: Capabilities, effect: StatementEffect): string[] {
 	const options = ["ANALYZE", "BUFFERS", "SETTINGS"];
 
-	if (supports(capabilities, "SERIALIZE") && !write) options.push("SERIALIZE");
+	if (supports(capabilities, "SERIALIZE") && effect !== "write") options.push("SERIALIZE");
 
 	if (supports(capabilities, "MEMORY")) options.push("MEMORY");
 
 	if (supports(capabilities, "IO")) options.push("IO");
 
-	if (write && supports(capabilities, "WAL")) options.push("WAL");
+	if (effect !== "read" && supports(capabilities, "WAL")) options.push("WAL");
 
 	return options;
 }
 
-async function explainRuns(tx: Tx, options: string[], execute: string, input: MeasureInput): Promise<JsonObject[]> {
-	const results: JsonObject[] = [];
+interface ExplainRun {
+	result: JsonObject;
+	effects: WriteEffects | undefined;
+}
+
+async function explainRuns(tx: Tx, options: string[], execute: string, input: MeasureInput): Promise<ExplainRun[]> {
+	const results: ExplainRun[] = [];
 	const { runs, progress } = input;
+	const statement = `EXPLAIN (${options.join(", ")}, FORMAT JSON) ${execute}`;
 
 	for (let run = 0; run < runs; run += 1) {
 		progress.step(run === 0 ? "cold run" : `warm run ${run}/${runs - 1}`, { done: run, total: runs });
 
-		const rows = await isolatedRun(tx, `EXPLAIN (${options.join(", ")}, FORMAT JSON) ${execute}`);
-
-		results.push(jsonPlanOf(rows));
+		results.push(
+			input.query.effect === "write"
+				? await writeRun(tx, statement)
+				: { result: jsonPlanOf(await isolatedRun(tx, statement)), effects: undefined },
+		);
 	}
 
 	return results;
+}
+
+async function writeRun(tx: Tx, statement: string): Promise<ExplainRun> {
+	return inSavepoint(tx, "khazad_run", async () => {
+		const { result, effects } = await withEffects(tx, () => withContext("EXPLAIN", () => tx.rows(statement)));
+
+		return { result: jsonPlanOf(result), effects };
+	});
 }
 
 export async function isolatedRun(tx: Tx, text: string, label = "EXPLAIN"): Promise<Row[]> {
@@ -393,11 +457,9 @@ interface Summary {
 	findings: Finding[];
 }
 
-function summarize(results: JsonObject[]): Summary {
-	const runs = results.map(metricsOf);
+function summarize(results: JsonObject[], runs: RunMetrics[]): Summary {
 	const warmResults = warmRuns(results);
-	const warm = warmResults.map(metricsOf);
-	const medianMetrics = medianOf(warm);
+	const medianMetrics = medianOf(warmRuns(runs));
 	const representative = closestTo(warmResults, medianMetrics.executionMs);
 	const [cold] = runs;
 
@@ -426,7 +488,23 @@ export function planOf(result: JsonObject): JsonObject {
 	return isObject(result.Plan) ? result.Plan : {};
 }
 
-function metricsOf(result: JsonObject): RunMetrics {
+function firesTriggers(result: JsonObject): boolean {
+	return triggerTimes(result).some(({ calls }) => calls > 0);
+}
+
+function triggerBuffers(result: JsonObject, effects: WriteEffects): number {
+	if (!firesTriggers(result)) return 0;
+
+	const plan = planOf(result);
+	const planned = runBuffers({
+		sharedHit: num(plan, "Shared Hit Blocks"),
+		sharedRead: num(plan, "Shared Read Blocks"),
+	});
+
+	return Math.max(0, effects.blocks - planned);
+}
+
+function metricsOf({ result, effects }: ExplainRun): RunMetrics {
 	const plan = planOf(result);
 	const serialization = isObject(result.Serialization) ? result.Serialization : undefined;
 
@@ -442,6 +520,10 @@ function metricsOf(result: JsonObject): RunMetrics {
 		jitMs: jitTime(result),
 		serializeMs: serialization ? optNum(serialization, "Time") : undefined,
 		serializeKb: serialization ? optNum(serialization, "Output Volume") : undefined,
+		triggerBuffers: effects ? triggerBuffers(result, effects) : undefined,
+		walRecords: optNum(plan, "WAL Records"),
+		walBytes: optNum(plan, "WAL Bytes"),
+		walFpi: optNum(plan, "WAL FPI"),
 		rows: num(plan, "Actual Rows") * Math.max(num(plan, "Actual Loops"), 1),
 	};
 }
@@ -449,6 +531,7 @@ function metricsOf(result: JsonObject): RunMetrics {
 function medianOf(runs: RunMetrics[]): RunMetrics {
 	const pick = (key: keyof RunMetrics) => median(runs.map((run) => run[key]).filter((value) => value !== undefined));
 	const optional = (key: keyof RunMetrics) => (runs.some((run) => run[key] !== undefined) ? pick(key) : undefined);
+	const wal = medianWal(runs);
 
 	return {
 		executionMs: pick("executionMs"),
@@ -462,7 +545,24 @@ function medianOf(runs: RunMetrics[]): RunMetrics {
 		jitMs: optional("jitMs"),
 		serializeMs: optional("serializeMs"),
 		serializeKb: optional("serializeKb"),
+		triggerBuffers: optional("triggerBuffers"),
+		...wal,
 		rows: pick("rows"),
+	};
+}
+
+function medianWal(runs: RunMetrics[]): Pick<RunMetrics, "walRecords" | "walBytes" | "walFpi"> {
+	const logged = runs.filter((run) => run.walRecords !== undefined);
+
+	if (logged.length === 0) return {};
+
+	const withoutPageImages = logged.filter((run) => run.walFpi === 0);
+	const kept = withoutPageImages.length > 0 ? withoutPageImages : logged;
+
+	return {
+		walRecords: median(kept.map((run) => run.walRecords ?? 0)),
+		walBytes: median(kept.map((run) => run.walBytes ?? 0)),
+		walFpi: median(kept.map((run) => run.walFpi ?? 0)),
 	};
 }
 

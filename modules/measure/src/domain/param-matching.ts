@@ -1,41 +1,10 @@
-import { quoteIdentifier, type Token, tokenize, unquoteIdentifier } from "@packages/kit/sql-text";
+import { quoteIdentifier, type Token, tokenize } from "@packages/kit/sql-text";
+import { isName, isWord, readTable, type TableRef, unquote } from "./sql-names.ts";
 
 const COMPARISONS = new Set(["=", "<", "<=", ">", ">=", "LIKE", "ILIKE"]);
-const NOT_ALIASES = new Set([
-	"WHERE",
-	"JOIN",
-	"INNER",
-	"LEFT",
-	"RIGHT",
-	"FULL",
-	"CROSS",
-	"NATURAL",
-	"LATERAL",
-	"ON",
-	"USING",
-	"GROUP",
-	"ORDER",
-	"LIMIT",
-	"OFFSET",
-	"UNION",
-	"EXCEPT",
-	"INTERSECT",
-	"HAVING",
-	"WINDOW",
-	"FOR",
-	"RETURNING",
-	"SET",
-	"AS",
-	"FETCH",
-]);
-const TABLE_KEYWORDS = new Set(["FROM", "JOIN", "UPDATE", "INTO"]);
+const TABLE_KEYWORDS = new Set(["FROM", "JOIN", "UPDATE", "INTO", "USING"]);
 const PAGE_SIZE = "10";
 const FIRST_PAGE = "0";
-
-export interface TableRef {
-	schema?: string;
-	name: string;
-}
 
 export interface ColumnRef {
 	qualifier?: string;
@@ -89,6 +58,21 @@ export function literalValue(clause: RowClause | undefined, type: string): Picke
 		return { text: "[]", rule: `${type} literal hidden by pg_stat_statements: Drizzle's empty '[]'` };
 
 	return undefined;
+}
+
+const WRITTEN_LITERALS: [RegExp, string][] = [
+	[/\[\]$/, "{}"],
+	[/^(smallint|integer|bigint|numeric|real|double precision)/, "1"],
+	[/^(text|character|citext)/, "khazad"],
+	[/^uuid$/, "00000000-0000-4000-8000-000000000001"],
+	[/^(date|timestamp)/, "2000-01-01"],
+	[/^interval$/, "1 day"],
+];
+
+export function writtenLiteral(type: string): PickedValue | undefined {
+	const text = literalValue(undefined, type)?.text ?? WRITTEN_LITERALS.find(([pattern]) => pattern.test(type))?.[1];
+
+	return text === undefined ? undefined : { text, rule: `a plain ${type}: no statistics say what is written` };
 }
 
 export function qualifiedName(table: TableRef): string {
@@ -147,7 +131,7 @@ function clauseBefore(tokens: Token[], index: number): RowClause | undefined {
 	return fetch === "FETCH" && (last === "FIRST" || last === "NEXT") ? "LIMIT" : undefined;
 }
 
-function matchAt(tokens: Token[], index: number): ParamMatch[] {
+export function matchAt(tokens: Token[], index: number): ParamMatch[] {
 	const param = Number(tokens[index]?.text.slice(1));
 	const anyMatch = matchAny(tokens, index, param);
 
@@ -232,7 +216,7 @@ function tableAliases(tokens: Token[]): Map<string, TableRef> {
 
 		index += 1;
 
-		if (tokens[index - 1]?.kind !== "word" || !TABLE_KEYWORDS.has(word)) continue;
+		if (tokens[index - 1]?.kind !== "word" || !TABLE_KEYWORDS.has(word) || rowLockAt(tokens, index - 1)) continue;
 
 		index = readTableList(tokens, index, tables);
 	}
@@ -260,31 +244,6 @@ function readTableList(tokens: Token[], start: number, tables: Map<string, Table
 	}
 }
 
-function readTable(tokens: Token[], start: number): { table: TableRef; alias: string; next: number } | undefined {
-	const first = tokens[start];
-
-	if (!isName(first) || NOT_ALIASES.has(first.text.toUpperCase())) return undefined;
-
-	const qualified = tokens[start + 1]?.text === "." && isName(tokens[start + 2]);
-	const table: TableRef = qualified
-		? { schema: unquote(first), name: unquote(tokens[start + 2] ?? first) }
-		: { name: unquote(first) };
-	let next = start + (qualified ? 3 : 1);
-
-	if (tokens[next]?.text.toUpperCase() === "AS") next += 1;
-
-	const aliasToken = tokens[next];
-
-	if (isName(aliasToken) && (aliasToken.kind === "identifier" || !NOT_ALIASES.has(aliasToken.text.toUpperCase())))
-		return { table, alias: unquote(aliasToken), next: next + 1 };
-
-	return { table, alias: table.name, next };
-}
-
-function isName(token: Token | undefined): token is Token {
-	return token?.kind === "word" || token?.kind === "identifier";
-}
-
-function unquote(token: Token): string {
-	return token.kind === "identifier" ? unquoteIdentifier(token.text) : token.text.toLowerCase();
+export function rowLockAt(tokens: Token[], index: number): boolean {
+	return isWord(tokens[index], "UPDATE") && isWord(tokens[index - 1], "FOR", "KEY");
 }

@@ -1,0 +1,483 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type CommandResult, outputSchemas } from "@packages/contract/outputs";
+import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
+import { commitSql, FIXTURES } from "@packages/test/helpers";
+import { type HypopgServer, startHypopgContainer } from "@packages/test/hypopg-server";
+import { compareCommand, explainCommand, investigateCommand, verifyCommand } from "./commands.ts";
+import { runJson } from "./run-json.ts";
+
+const TIMEOUT = 120_000;
+const CONTAINER_TIMEOUT = 300_000;
+
+let server: HypopgServer | undefined;
+let url = "";
+let scratch = "";
+
+beforeAll(async () => {
+	server = startHypopgContainer("khazad-test-writes-pg18");
+	url = new URL(server.url).href.replace(/\/khazad$/, "/writes");
+	scratch = mkdtempSync(join(tmpdir(), "khazad-writes-"));
+	await commitSql(server.url, "CREATE DATABASE writes");
+	await commitSql(url, "CREATE EXTENSION hypopg");
+	await commitSql(url, await Bun.file(join(FIXTURES, "seed-writes.sql")).text());
+}, CONTAINER_TIMEOUT);
+
+afterAll(() => {
+	server?.stop();
+}, CONTAINER_STOP_TIMEOUT);
+
+function sqlFile(name: string, text: string): string {
+	const path = join(scratch, name);
+
+	writeFileSync(path, text);
+
+	return path;
+}
+
+async function explain(sql: string, ...args: string[]): Promise<CommandResult<"explain">> {
+	return outputSchemas.explain.parse(
+		await runJson(explainCommand, ["--url", url, "--write", "--runs", "3", "-e", sql, ...args]),
+	);
+}
+
+async function compare(sql: string, ...args: string[]): Promise<CommandResult<"compare">> {
+	return outputSchemas.compare.parse(
+		await runJson(compareCommand, ["--url", url, "--write", "--runs", "3", "-e", sql, ...args]),
+	);
+}
+
+async function verify(sql: string, ...args: string[]): Promise<CommandResult<"verify">> {
+	return outputSchemas.verify.parse(
+		await runJson(verifyCommand, ["--url", url, "--write", "--runs", "2", "-e", sql, ...args]),
+	);
+}
+
+async function rewritten(sql: string, after: string, ...args: string[]) {
+	const result = await verify(sql, "--after-file", sqlFile("after.sql", after), ...args);
+	const sameRows = result.checks.find((check) => check.check === "same_rows" && check.scenario === "given");
+
+	return { ...result, sameRows, decision: result.verdict.decision };
+}
+
+describe("a write is measured with what the plan does not show", () => {
+	test(
+		"the rows it changes are counted per table, RETURNING or not, with its WAL",
+		async () => {
+			const { custom } = await explain("UPDATE orders SET note = 'y' WHERE id <= 100");
+
+			expect(custom.rowCount).toBe(0);
+			expect(custom.changes).toEqual([
+				{ table: "public.orders", inserted: 0, updated: 100, deleted: 0, hotUpdated: 100 },
+			]);
+			expect(custom.median.walRecords ?? 0).toBeGreaterThan(0);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a delete on a parent counts the blocks its foreign key check reads and names the unindexed key",
+		async () => {
+			const { custom } = await explain("DELETE FROM customers WHERE id = 4500");
+			const finding = custom.findings.find((item) => item.rule === "fk_without_index");
+
+			expect(custom.median.triggerBuffers ?? 0).toBeGreaterThan(500);
+			expect(custom.changes?.map(({ table }) => table)).toEqual(["public.carts", "public.customers"]);
+			expect(finding?.node).toBe("orders_customer_id_fkey");
+			expect(finding?.numbers.calls).toBe(1);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a write whose foreign keys are indexed, and one that fires no check on them, get no finding",
+		async () => {
+			const indexed = await explain("DELETE FROM orders WHERE id = 1");
+			const otherColumn = await explain("UPDATE customers SET credits = 0 WHERE id = 4500");
+
+			expect(indexed.custom.findings.map(({ rule }) => rule)).not.toContain("fk_without_index");
+			expect(otherColumn.custom.findings.map(({ rule }) => rule)).not.toContain("fk_without_index");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a deferred check runs with the statement, unless a setup sets the constraints itself",
+		async () => {
+			const trigger = "Trigger for constraint refunds_order_id_fkey";
+			const measured = await explain("DELETE FROM orders WHERE id = 1");
+			const deferred = sqlFile("deferred.sql", "SET CONSTRAINTS ALL DEFERRED;");
+			const kept = await explain("DELETE FROM orders WHERE id = 1", "--setup", deferred);
+
+			expect(measured.custom.textPlan).toContain(trigger);
+			expect(kept.custom.textPlan).not.toContain(trigger);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"an index used by the foreign key check alone counts as used and wins on buffers",
+		async () => {
+			const { verdict, after } = await compare(
+				"DELETE FROM customers WHERE id = 4500",
+				"--index",
+				"CREATE INDEX ON orders (customer_id)",
+			);
+
+			expect(after.indexes[0]?.used).toBe(true);
+			expect(verdict.decision).toBe("keep");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"an index on the updated column shows the HOT updates it costs",
+		async () => {
+			const { before, after } = await compare(
+				"UPDATE orders SET status = 'late' WHERE id % 500 = 1",
+				"--index",
+				"CREATE INDEX ON orders (status)",
+			);
+
+			expect(before.changes?.[0]?.hotUpdated).toBe(120);
+			expect(after.changes?.[0]?.hotUpdated).toBe(0);
+		},
+		TIMEOUT,
+	);
+});
+
+const PENDING = "UPDATE orders SET status = 'late' WHERE id IN (100, 200)";
+
+describe("compare on a rewritten write", () => {
+	test(
+		"another set of rows with the same count and no RETURNING is rejected, the right set is not",
+		async () => {
+			const wrong = await compare(PENDING, "--after-file", sqlFile("wrong.sql", PENDING.replace("200", "300")));
+			const right = await compare(
+				"UPDATE orders SET status = 'late' WHERE id + 0 IN (100, 200)",
+				"--after-file",
+				sqlFile("right.sql", PENDING),
+			);
+
+			expect(wrong.verdict.rule).toBe("same results");
+			expect(wrong.rowChanges?.status).toBe("fail");
+			expect(right.rowChanges?.status).toBe("pass");
+			expect(right.verdict.decision).toBe("keep");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"an index keeps the rows: no capture unless --check-results asks for it",
+		async () => {
+			const index = ["--index", "CREATE INDEX ON orders (status)"];
+			const statement = "UPDATE orders SET note = 'late' WHERE status = 'pending'";
+
+			expect((await compare(statement, ...index)).rowChanges).toBeUndefined();
+			expect((await compare(statement, ...index, "--check-results")).rowChanges?.status).toBe("pass");
+		},
+		TIMEOUT,
+	);
+});
+
+describe("verify --write proves the same rows change to the same content", () => {
+	test(
+		"the same rows with another value fail, the same value pass",
+		async () => {
+			const slow = "UPDATE orders SET note = 'a' WHERE id + 0 = 100";
+			const other = await rewritten(slow, "UPDATE orders SET note = 'b' WHERE id = 100");
+			const same = await rewritten(slow, "UPDATE orders SET note = 'a' WHERE id = 100");
+
+			expect([other.sameRows?.status, other.decision]).toEqual(["fail", "reject"]);
+			expect([same.sameRows?.status, same.decision]).toEqual(["pass", "keep"]);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"rows reached by a cascade, a trigger, a partition or a view are compared",
+		async () => {
+			const cases = [
+				["DELETE FROM customers WHERE id + 0 = 4600", "DELETE FROM customers WHERE id = 4600"],
+				["UPDATE documents SET body = 'x' WHERE id + 0 < 4", "UPDATE documents SET body = 'x' WHERE id < 4"],
+				["UPDATE readings SET region = 'us' WHERE id + 0 = 2", "UPDATE readings SET region = 'us' WHERE id = 2"],
+				["UPDATE readings SET value = 0 WHERE id + 0 = 2", "UPDATE readings_eu SET value = 0 WHERE id = 2"],
+				[
+					"UPDATE pro_customers SET credits = 9 WHERE id + 0 = 10",
+					"UPDATE pro_customers SET credits = 9 WHERE id = 10",
+				],
+			];
+
+			for (const [slow = "", fast = ""] of cases) {
+				const { sameRows } = await rewritten(slow, fast);
+
+				expect([fast, sameRows?.status]).toEqual([fast, "pass"]);
+			}
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a rewrite that skips what a trigger writes elsewhere fails",
+		async () => {
+			const slow = "UPDATE documents SET body = body, version = 2 WHERE id < 4";
+			const { sameRows } = await rewritten(slow, "UPDATE documents SET version = 2 WHERE id < 3");
+
+			expect(sameRows?.status).toBe("fail");
+			expect(sameRows?.reason).toContain("public.document_history");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"INSERT, ON CONFLICT, MERGE and a data-modifying CTE pass when equivalent and fail when not",
+		async () => {
+			const upsert = (qty: number) =>
+				`INSERT INTO stock VALUES (1, ${qty}, 'a'), (90001, ${qty}, 'b') ON CONFLICT (sku) DO UPDATE SET qty = excluded.qty`;
+			const merge = (qty: number) =>
+				`MERGE INTO stock s USING (VALUES (1, ${qty}, 'a'), (90001, ${qty}, 'b')) f(sku, qty, label) ON s.sku = f.sku
+				 WHEN MATCHED THEN UPDATE SET qty = f.qty WHEN NOT MATCHED THEN INSERT VALUES (f.sku, f.qty, f.label)`;
+			const moved = (id: number) =>
+				`WITH gone AS (DELETE FROM carts WHERE id = ${id} RETURNING id) INSERT INTO feed SELECT id, 1 FROM gone`;
+
+			expect((await rewritten(upsert(5), merge(5))).sameRows?.status).toBe("pass");
+			expect((await rewritten(upsert(5), merge(6))).sameRows?.status).toBe("fail");
+			expect((await rewritten(moved(7), moved(7).replace("id = 7", "id = 7 AND true"))).sameRows?.status).toBe("pass");
+			expect((await rewritten(moved(7), moved(8))).sameRows?.status).toBe("fail");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a rewrite that skips updates with no effect changes the same content and passes",
+		async () => {
+			const all = "UPDATE orders SET status = 'done' WHERE id <= 200";
+			const { sameRows } = await rewritten(all, `${all} AND status <> 'done'`);
+
+			expect(sameRows?.status).toBe("pass");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"sequence, random uuid and clock values are named and left out, never a failure",
+		async () => {
+			const insert = "INSERT INTO logs (what) SELECT status FROM orders WHERE id + 0 <= 3";
+			const same = await rewritten(insert, "INSERT INTO logs (what) SELECT status FROM orders WHERE id <= 3");
+			const other = await rewritten(insert, "INSERT INTO logs (what) SELECT status FROM orders WHERE id <= 4");
+
+			expect(same.sameRows?.status).toBe("pass");
+			expect(same.sameRows?.excluded).toEqual(["public.logs.at", "public.logs.id", "public.logs.token"]);
+			expect(other.sameRows?.status).toBe("fail");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a clock value the rewrite forgets, or rows picked at random, are inconclusive and never kept",
+		async () => {
+			const touch = "UPDATE logs SET what = 'x', at = clock_timestamp() WHERE id + 0 = 5";
+			const forgotten = await rewritten(touch, "UPDATE logs SET what = 'x' WHERE id = 5");
+			const picked = "UPDATE orders SET note = 'r' WHERE id IN (SELECT id FROM orders ORDER BY random() LIMIT 5)";
+			const random = await rewritten(picked, `${picked} AND id > 0`);
+
+			expect([forgotten.sameRows?.status, forgotten.decision]).toEqual(["inconclusive", "reject"]);
+			expect([random.sameRows?.status, random.decision]).toEqual(["inconclusive", "reject"]);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"rows no trigger can capture are inconclusive with the table named, and a rewrite of them is not kept",
+		async () => {
+			const { sameRows, decision } = await rewritten(
+				"UPDATE animals SET name = 'x' WHERE id + 0 = 150",
+				"UPDATE animals SET name = 'x' WHERE id = 150",
+			);
+
+			expect(sameRows?.status).toBe("inconclusive");
+			expect(sameRows?.reason).toContain("public.dogs");
+			expect(decision).toBe("reject");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a rewrite that changes no row on the given params is not kept: nothing is proved",
+		async () => {
+			const { sameRows, verdict } = await rewritten(
+				"UPDATE orders SET note = 'x' WHERE id + 0 = -1",
+				"UPDATE orders SET note = 'x' WHERE id = -1",
+			);
+
+			expect(sameRows?.status).toBe("pass");
+			expect(verdict.decision).toBe("reject");
+			expect(verdict.reason).toContain("not proved");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"other RETURNING rows fail, even when the table ends the same",
+		async () => {
+			const update = "UPDATE orders SET note = 'x' WHERE id = 5 RETURNING id";
+			const { sameRows } = await rewritten(update, update.replace("RETURNING id", "RETURNING id, note"));
+
+			expect(sameRows?.status).toBe("fail");
+			expect(sameRows?.reason).toContain("RETURNING");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"an index on a write gets the same check and is kept",
+		async () => {
+			const result = await verify(
+				"UPDATE orders SET note = 'late' WHERE status = 'pending'",
+				"--index",
+				"CREATE INDEX ON orders (status)",
+			);
+
+			expect(result.checks.map(({ check, status }) => [check, status])).toEqual([
+				["same_rows", "pass"],
+				["no_regression", "pass"],
+				["generic_plan", "pass"],
+				["write_cost", "pass"],
+			]);
+			expect(result.verdict.decision).toBe("keep");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a row lock is compared on the rows it returns, and a rewrite that drops the lock is not kept",
+		async () => {
+			const locked = "SELECT id FROM orders WHERE id + 0 = 100 FOR UPDATE";
+			const same = await rewritten(locked, "SELECT id FROM orders WHERE id = 100 FOR UPDATE");
+			const dropped = await rewritten(locked, "SELECT id FROM orders WHERE id = 100");
+
+			expect([same.sameRows?.status, same.decision]).toEqual(["pass", "keep"]);
+			expect([dropped.sameRows?.status, dropped.decision]).toEqual(["inconclusive", "reject"]);
+		},
+		TIMEOUT,
+	);
+});
+
+test(
+	"write_cost updates the indexed key to another value, so the index cost is not hidden by a HOT update",
+	async () => {
+		const result = await verify(
+			"UPDATE orders SET note = 'late' WHERE status = 'pending'",
+			"--index",
+			"CREATE INDEX ON orders (status)",
+		);
+		const numbers = result.checks.find(({ check }) => check === "write_cost")?.numbers ?? {};
+
+		expect(numbers.update_wal_records_with ?? 0).toBeGreaterThanOrEqual(
+			(numbers.update_wal_records_without ?? 0) + 100,
+		);
+	},
+	TIMEOUT,
+);
+
+async function investigated(sql: string, ...args: string[]) {
+	const result = outputSchemas.investigate.parse(
+		await runJson(investigateCommand, ["--url", url, "--write", "--runs", "1", "-e", sql, ...args]),
+	);
+	const [statement] = result.statements;
+	const params = (name: string) => statement?.scenarios.find((scenario) => scenario.name === name)?.params;
+
+	return { statement, hot: params("hot"), cold: params("cold") };
+}
+
+describe("investigate finds the values of a write whose literals are hidden", () => {
+	test(
+		"SET takes another value than the rows have, a key in WHERE takes a real row",
+		async () => {
+			const { statement, hot, cold } = await investigated("UPDATE orders SET status = $1 WHERE id = $2");
+
+			expect(hot).toEqual(["pending", "1"]);
+			expect(cold).toEqual(["done", "60000"]);
+			expect(statement?.measurements.map(({ scenario, mode }) => `${scenario} ${mode}`)).toEqual([
+				"hot custom",
+				"hot generic",
+				"cold custom",
+				"cold generic",
+			]);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"INSERT takes new keys and real parents, tuple by tuple",
+		async () => {
+			const customers = await investigated(
+				"INSERT INTO customers (id, email, plan, credits) VALUES ($1, $2, $3, $4), ($5, $6, $7, $8)",
+			);
+			const orders = await investigated("INSERT INTO orders VALUES ($1, $2, $3, $4, $5)");
+			const literal = await investigated("INSERT INTO logs (what) SELECT $1 FROM feed LIMIT $2");
+
+			expect([customers.hot?.[0], customers.hot?.[4]]).toEqual(["5001", "5002"]);
+			expect(customers.hot?.[1]).not.toBe(customers.hot?.[5]);
+			expect(customers.hot?.[2]).toBe("pro");
+			expect(orders.hot?.[0]).toBe("60001");
+			expect(literal.hot?.[1]).toBe("10");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"an upsert and a MERGE meet a row that exists, then one that does not",
+		async () => {
+			const upsert = await investigated(
+				"INSERT INTO stock (sku, qty, label) VALUES ($1, $2, $3) ON CONFLICT (sku) DO UPDATE SET qty = $4",
+			);
+			const merge = await investigated(
+				`MERGE INTO stock s USING (VALUES ($1::int, $2::int)) f(sku, qty) ON s.sku = f.sku
+				 WHEN MATCHED THEN UPDATE SET qty = f.qty WHEN NOT MATCHED THEN INSERT VALUES (f.sku, f.qty, $3)`,
+			);
+
+			expect([upsert.hot?.[0], upsert.cold?.[0]]).toEqual(["1", "20001"]);
+			expect([merge.hot?.[0], merge.cold?.[0]]).toEqual(["1", "20001"]);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"DELETE on a parent takes rows its foreign keys let go, and the missing index is found",
+		async () => {
+			const { hot, cold, statement } = await investigated("DELETE FROM customers WHERE id = $1");
+
+			expect([hot, cold]).toEqual([["4001"], ["5000"]]);
+			expect(statement?.findings.map(({ rule }) => rule)).toContain("fk_without_index");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"expressions and counters take a plain value, a data-modifying CTE maps each statement",
+		async () => {
+			const counter = await investigated("UPDATE customers SET credits = credits + $1 WHERE id = $2");
+			const moved = await investigated(
+				"WITH gone AS (DELETE FROM carts WHERE id = $1 RETURNING id) INSERT INTO feed SELECT id, $2 FROM gone",
+			);
+
+			expect(counter.hot).toEqual(["1", "1"]);
+			expect(moved.hot?.[0]).toBe("1");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a write refused on the derived values asks for --params, a value nobody can find is named",
+		async () => {
+			await expect(investigated("DELETE FROM customers WHERE plan = $1")).rejects.toThrow(/--params/);
+			await expect(investigated("DELETE FROM feed WHERE sku = ANY(string_to_array($1, ',')::int[])")).rejects.toThrow(
+				/\$1 \(text\).*--params/,
+			);
+		},
+		TIMEOUT,
+	);
+});

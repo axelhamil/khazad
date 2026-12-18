@@ -26,6 +26,8 @@ Not configurable: a threshold that moves between machines would make a baseline 
 | `JIT_SHORT_QUERY_MS` | 1000 | jit_on_short_query: execution under (ms) |
 | `PLANNING_MIN_MS` | 1 | planning_exceeds_execution: planning at least (ms) |
 | `TRIGGER_MAX_SHARE` | 0.1 | trigger_time: trigger share of execution above |
+| `TRIGGER_MIN_MS` | 1 | trigger_time: trigger time at least (ms) |
+| `FK_CHECK_MIN_PAGES` | 100 | fk_without_index on a measured write: pages its foreign key checks scan at least |
 | `SHARED_READ_MIN_BLOCKS` | 100 | shared_read_on_warm_runs: warm reads at least |
 | `SERIALIZE_MAX_SHARE` | 0.3 | serialize_heavy: serialization share above |
 | `STALE_MOD_SHARE` | 0.1 | stale_stats: rows modified since ANALYZE / rows above, and pages grew, live rows fell by this share or VACUUM ran since |

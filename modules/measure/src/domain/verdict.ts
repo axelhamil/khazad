@@ -1,5 +1,7 @@
 import { ms, pct } from "@packages/kit/format";
 import { type CreatedIndex, type Measurement, runBuffers, warmRuns } from "./measurement.ts";
+import { type RowProof, unprovedReason } from "./row-changes.ts";
+import { changesText } from "./write-effects.ts";
 
 const MIN_GAIN = 0.1;
 const TIME_ONLY_MIN_GAIN = 0.3;
@@ -54,7 +56,16 @@ function gainsOf(before: Measurement, after: Measurement): Gains {
 	};
 }
 
-function resultsDiffer(before: Measurement, after: Measurement): string | undefined {
+function resultsDiffer(before: Measurement, after: Measurement, proof: RowProof | undefined): string | undefined {
+	if (proof?.changes.status === "fail") return `results differ: ${proof.changes.reason}`;
+
+	if (proof) return unprovedReason(proof);
+
+	const changedBefore = changesText(before.changes ?? []);
+	const changedAfter = changesText(after.changes ?? []);
+
+	if (changedBefore !== changedAfter) return `results differ: ${changedBefore} before, ${changedAfter} after`;
+
 	if (before.rowCount !== after.rowCount)
 		return `results differ: ${before.rowCount} rows before, ${after.rowCount} after`;
 
@@ -71,9 +82,9 @@ function verdictOf(gains: Gains, decision: Verdict["decision"], rule: string, re
 	return { decision, rule, reason, bufferChange: -gains.buffers, timeChange: -gains.time };
 }
 
-export function decide(before: Measurement, after: Measurement, withIndex: boolean): Verdict {
+export function decide(before: Measurement, after: Measurement, withIndex: boolean, proof?: RowProof): Verdict {
 	const gains = gainsOf(before, after);
-	const difference = resultsDiffer(before, after);
+	const difference = resultsDiffer(before, after, proof);
 
 	if (difference) return verdictOf(gains, "reject", "same results", difference);
 

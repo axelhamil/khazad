@@ -45,6 +45,8 @@ const MEMOIZE_MIN_LOOKUPS = 100;
 const JIT_SHORT_QUERY_MS = 1000;
 const PLANNING_MIN_MS = 1;
 const TRIGGER_MAX_SHARE = 0.1;
+const TRIGGER_MIN_MS = 1;
+export const FK_CHECK_MIN_PAGES = 100;
 const SHARED_READ_MIN_BLOCKS = 100;
 const SERIALIZE_MAX_SHARE = 0.3;
 const STALE_MOD_SHARE = 0.1;
@@ -71,6 +73,12 @@ export const FINDING_THRESHOLDS: readonly [string, number, string][] = [
 	["JIT_SHORT_QUERY_MS", JIT_SHORT_QUERY_MS, "jit_on_short_query: execution under (ms)"],
 	["PLANNING_MIN_MS", PLANNING_MIN_MS, "planning_exceeds_execution: planning at least (ms)"],
 	["TRIGGER_MAX_SHARE", TRIGGER_MAX_SHARE, "trigger_time: trigger share of execution above"],
+	["TRIGGER_MIN_MS", TRIGGER_MIN_MS, "trigger_time: trigger time at least (ms)"],
+	[
+		"FK_CHECK_MIN_PAGES",
+		FK_CHECK_MIN_PAGES,
+		"fk_without_index on a measured write: pages its foreign key checks scan at least",
+	],
 	["SHARED_READ_MIN_BLOCKS", SHARED_READ_MIN_BLOCKS, "shared_read_on_warm_runs: warm reads at least"],
 	["SERIALIZE_MAX_SHARE", SERIALIZE_MAX_SHARE, "serialize_heavy: serialization share above"],
 	[
@@ -594,7 +602,7 @@ const planningHeavy: PlanRule = ({ planningMs, executionMs }) => {
 const triggersHeavy: PlanRule = ({ triggers, executionMs }) => {
 	const triggerMs = triggers.reduce((total, trigger) => total + trigger.ms, 0);
 
-	if (triggerMs <= executionMs * TRIGGER_MAX_SHARE || triggerMs <= 0) return undefined;
+	if (triggerMs <= executionMs * TRIGGER_MAX_SHARE || triggerMs < TRIGGER_MIN_MS) return undefined;
 
 	const share = round((triggerMs / Math.max(executionMs, 0.001)) * 100);
 

@@ -59,7 +59,7 @@ const CONTEXT: CommandContext<Session> = {
 
 const QUERY: AdviceQuery = {
 	context: CONTEXT,
-	query: { text: "SELECT 1", paramCount: 0, writes: false, line: 1 } satisfies MeasuredQuery,
+	query: { text: "SELECT 1", paramCount: 0, effect: "read", line: 1 } satisfies MeasuredQuery,
 	params: [],
 };
 
