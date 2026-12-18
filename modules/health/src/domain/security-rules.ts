@@ -17,8 +17,6 @@ export const DEFAULT_SENSITIVE_COLUMNS = ["password", "token", "secret", "api_ke
 
 export const PROTECTED_VALUE_MARKERS = ["hash", "digest", "encrypt", "cipher"];
 
-export const EXTERNAL_ACCESS_EXTENSIONS = ["dblink", "postgres_fdw", "file_fdw"];
-
 const ENVIRONMENT_NOTE = "a fact of this server: check the prod role and settings by hand";
 
 const SCHEMA_NOTE = "follows the migrations to prod";

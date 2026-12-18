@@ -10,6 +10,8 @@ A superuser skips every permission check and every row level security policy, an
 
 Listed under Security by `khazad audit --security` when `--app-role` (or `security.appRole`) is given. The finding names the role; scope `environment`: an environment fact: local roles rarely match prod, check the prod role by hand.
 
+`khazad migrations lint` flags a migration's `ALTER | CREATE ROLE | USER ... SUPERUSER` at its `file:line`, for any role: the node is the role.
+
 ## How to fix
 
 Create a dedicated login role for the app, without `SUPERUSER`, and grant it only what the app needs:
@@ -29,6 +31,8 @@ Run migrations (drizzle-kit) with another role that owns the tables.
 ## Threshold
 
 Fires when `pg_roles.rolsuper` is true for the app role. Without an app role the rule is listed as not checked.
+
+In a migration: `SUPERUSER` among the options of `ALTER ROLE`, `ALTER USER`, `CREATE ROLE` or `CREATE USER`.
 
 ## Sources
 

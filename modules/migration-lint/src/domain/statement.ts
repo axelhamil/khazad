@@ -28,6 +28,7 @@ export type Action =
 			columnsSql?: string;
 	  }
 	| { type: "validate_constraint"; name: string }
+	| { type: "disable_row_security" }
 	| { type: "other" };
 
 export interface TableRef {
@@ -169,6 +170,8 @@ function parseAction(sql: string, tokens: Token[]): Action {
 
 	if (first === "ALTER") return parseAlterColumn(sql, tokens);
 
+	if (disablesRowSecurity(tokens)) return { type: "disable_row_security" };
+
 	if (first === "VALIDATE" && word(tokens, 1) === "CONSTRAINT") {
 		const name = tokens[2];
 
@@ -176,6 +179,12 @@ function parseAction(sql: string, tokens: Token[]): Action {
 	}
 
 	return { type: "other" };
+}
+
+function disablesRowSecurity(tokens: Token[]): boolean {
+	const from = skipWords(tokens, 0, ["NO", "FORCE"]) || skipWords(tokens, 0, ["DISABLE"]);
+
+	return from > 0 && skipWords(tokens, from, ["ROW", "LEVEL", "SECURITY"]) === from + 3;
 }
 
 function parseAdd(sql: string, tokens: Token[]): Action {

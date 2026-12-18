@@ -10,6 +10,8 @@ The function runs with its owner's rights but resolves unqualified names with th
 
 Listed under Security by `khazad audit --security`; one finding per function, with its argument types. Scope `schema`: the function comes from a migration.
 
+`khazad migrations lint` flags the `CREATE [OR REPLACE] FUNCTION | PROCEDURE ... SECURITY DEFINER` of a migration without `SET search_path`, at its `file:line`; the node is the function name.
+
 ## How to fix
 
 Pin the path, `pg_temp` last, and limit who can call it:
@@ -26,6 +28,8 @@ REVOKE EXECUTE ON FUNCTION f() FROM PUBLIC;
 ## Threshold
 
 Fires on `prosecdef` functions without a `search_path=` entry in `proconfig` whose ACL (or its default) gives `EXECUTE` to `PUBLIC`; functions of an extension and system schemas excluded.
+
+In a migration: `SECURITY DEFINER` without a `SET search_path` clause in the same statement, whatever the `EXECUTE` grants (a later `REVOKE` is not followed).
 
 ## Sources
 

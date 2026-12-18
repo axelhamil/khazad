@@ -41,10 +41,27 @@ export const CODE_SECURITY_RULE_IDS = [
 ] as const;
 
 /**
+ * The security rule ids only `migrations lint` emits, read from drizzle-kit SQL migrations. The lint
+ * also emits the catalog ids a migration statement plants (a grant to `PUBLIC`, a role attribute).
+ */
+export const MIGRATION_SECURITY_RULE_IDS = ["rls_disabled", "policy_dropped"] as const;
+
+/**
  * Every security rule id: plain data, a subset of `RULE_IDS` appended after the plan rules. Their
  * fiches use `SECURITY_FICHE_HEADINGS`.
  */
-export const SECURITY_RULE_IDS = [...CATALOG_SECURITY_RULE_IDS, ...CODE_SECURITY_RULE_IDS] as const;
+export const SECURITY_RULE_IDS = [
+	...CATALOG_SECURITY_RULE_IDS,
+	...CODE_SECURITY_RULE_IDS,
+	...MIGRATION_SECURITY_RULE_IDS,
+] as const;
+
+/**
+ * Extensions that let the database reach the network, the server's files or a foreign server:
+ * flagged as `external_access_extension` by `audit --security` when installed and by `migrations
+ * lint` when a migration creates one. Plain data shared by both.
+ */
+export const EXTERNAL_ACCESS_EXTENSIONS: readonly string[] = ["dblink", "postgres_fdw", "file_fdw"];
 
 /** One catalog security rule id from `CATALOG_SECURITY_RULE_IDS`. */
 export type CatalogSecurityRuleId = (typeof CATALOG_SECURITY_RULE_IDS)[number];

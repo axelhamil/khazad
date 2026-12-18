@@ -1,14 +1,9 @@
-import type { CatalogSecurityRuleId } from "@packages/contract/rule-ids";
+import { type CatalogSecurityRuleId, EXTERNAL_ACCESS_EXTENSIONS } from "@packages/contract/rule-ids";
 import { UsageError } from "@packages/kit/errors";
 import { bool, type JsonObject, str, strList } from "@packages/kit/values";
 import { textArray } from "@packages/pg/catalog";
 import type { Tx } from "@packages/pg/connection";
-import {
-	EXTERNAL_ACCESS_EXTENSIONS,
-	PROTECTED_VALUE_MARKERS,
-	type SecurityFinding,
-	securityFinding,
-} from "../domain/security-rules.ts";
+import { PROTECTED_VALUE_MARKERS, type SecurityFinding, securityFinding } from "../domain/security-rules.ts";
 import { tenantPolicyDrift, tenantTablesWithoutRls } from "./tenant-rls-findings.ts";
 
 export interface SecurityInput {

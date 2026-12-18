@@ -78,6 +78,8 @@ export const SARIF_LEVEL: Record<RuleId, SarifLevel> = {
 	mass_assignment: "error",
 	like_unescaped_input: "warning",
 	limit_from_input: "warning",
+	rls_disabled: "error",
+	policy_dropped: "warning",
 };
 
 /** What code scanning ranks a security rule by: its CVSS-like severity (0.0 to 10.0) and its CWE number. */
@@ -117,6 +119,8 @@ export const SECURITY_RULE_META: Record<SecurityRuleId, SecurityRuleMeta> = {
 	mass_assignment: { severity: 7.5, cwe: 915 },
 	like_unescaped_input: { severity: 5.3, cwe: 155 },
 	limit_from_input: { severity: 5.3, cwe: 770 },
+	rls_disabled: { severity: 8.0, cwe: 863 },
+	policy_dropped: { severity: 6.5, cwe: 863 },
 };
 
 interface SarifRule {

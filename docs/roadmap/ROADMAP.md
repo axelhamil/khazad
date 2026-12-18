@@ -57,7 +57,7 @@ Phases P0 (done) then waves 1 to 5. 32 tickets in `tickets/`, each gets its own 
 | KZD-26 | [Adversarial read-only sql-verifier agent](tickets/KZD-26-sql-verifier-agent.md) | E4 | M | KZD-05, KZD-08 | 3 | done |
 | KZD-27 | [Database security audit from the catalog](tickets/KZD-27-database-security-audit.md) | E8 | M | KZD-01, KZD-04 | 2 | done |
 | KZD-28 | [Drizzle security footguns: lost filters, unbounded writes, mass assignment](tickets/KZD-28-drizzle-footguns.md) | E8 | M | KZD-04, KZD-18 | 3 | done |
-| KZD-29 | [Migration security lint](tickets/KZD-29-migration-security-lint.md) | E8 | S | KZD-04, KZD-15, KZD-27 | 3 | todo |
+| KZD-29 | [Migration security lint](tickets/KZD-29-migration-security-lint.md) | E8 | S | KZD-04, KZD-15, KZD-27 | 3 | done |
 | KZD-30 | [khazad security: one entry point, /khazad-security and the agent's security pass](tickets/KZD-30-security-entry-point.md) | E3 | M | KZD-05, KZD-06, KZD-09, KZD-18, KZD-21, KZD-27, KZD-28, KZD-29 | 4 | todo |
 | KZD-31 | [Prisma: emitted SQL, schema DDL and @@index fixes](tickets/KZD-31-prisma.md) | E8 | L | none | 2 | done |
 | KZD-32 | [Terminal UI: a modern, animated human output](tickets/KZD-32-terminal-ui.md) | E5 | L | KZD-09 | 2 | done |
