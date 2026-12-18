@@ -8,7 +8,7 @@ import type {
 	IndexMeasurer,
 	Verdict,
 } from "../application/ports/index-measurer.port.ts";
-import { type Candidate, columnUses, generateCandidates } from "../domain/candidates.ts";
+import { type Candidate, columnUses, generateCandidates, orderWithoutScreening } from "../domain/candidates.ts";
 import { indexDdl, indexName } from "../domain/index-ddl.ts";
 
 export interface AdviceDeps {
@@ -48,6 +48,12 @@ export interface AdviceResult {
 	reason?: string;
 }
 
+interface Generated {
+	candidates: Candidate[];
+	unscreened: Candidate[];
+	partitioned: Set<string>;
+}
+
 interface Measured {
 	candidate: Candidate;
 	ddl: string;
@@ -63,8 +69,8 @@ const PARTITIONED_ROLLOUT =
 	"partitioned table: CREATE INDEX on the parent cannot run CONCURRENTLY. To avoid the lock in production, CREATE INDEX ON ONLY the parent, CREATE INDEX CONCURRENTLY on each partition, then ALTER INDEX <parent index> ATTACH PARTITION <each partition index>.";
 
 export async function adviseIndex(deps: AdviceDeps, session: Session, input: AdviceInput): Promise<AdviceResult> {
-	const { candidates, partitioned } = await candidatesOf(deps, session, input);
-	const screening = await screen(deps.measurer, session, input, candidates);
+	const generated = await candidatesOf(deps, session, input);
+	const screening = await screen(deps.measurer, session, input, generated);
 	const measured = await measureEach(deps.measurer, session, input, screening.candidates);
 	const tried = measured.map(triedEntry);
 	const best = bestKeep(measured);
@@ -72,16 +78,12 @@ export async function adviseIndex(deps: AdviceDeps, session: Session, input: Adv
 	if (!best) return { tried, method: screening.method, reason: noWinnerReason(measured) };
 
 	const winner = await rendered(deps.renderers, input, best);
-	const rollout = partitioned.has(best.candidate.table) ? PARTITIONED_ROLLOUT : undefined;
+	const rollout = generated.partitioned.has(best.candidate.table) ? PARTITIONED_ROLLOUT : undefined;
 
 	return { winner: rollout ? { ...winner, rollout } : winner, tried, method: screening.method };
 }
 
-async function candidatesOf(
-	deps: AdviceDeps,
-	session: Session,
-	input: AdviceInput,
-): Promise<{ candidates: Candidate[]; partitioned: Set<string> }> {
+async function candidatesOf(deps: AdviceDeps, session: Session, input: AdviceInput): Promise<Generated> {
 	input.query.context.progress.step("reading the plan");
 
 	const planUses = columnUses(await deps.measurer.verbosePlan(session, input.query));
@@ -91,7 +93,9 @@ async function candidatesOf(
 	const existing = tables.length > 0 ? await deps.catalog.list(session, tables) : [];
 	const candidates = generateCandidates(uses, existing, input.maxKeyColumns);
 
-	return { candidates, partitioned: new Set(roots.values()) };
+	const unscreened = orderWithoutScreening(candidates, uses, input.maxKeyColumns);
+
+	return { candidates, unscreened, partitioned: new Set(roots.values()) };
 }
 
 async function partitionRoots(
@@ -112,7 +116,7 @@ async function screen(
 	measurer: IndexMeasurer,
 	session: Session,
 	input: AdviceInput,
-	candidates: Candidate[],
+	{ candidates, unscreened }: Generated,
 ): Promise<{ method: AdviceResult["method"]; candidates: Candidate[] }> {
 	input.query.context.progress.step(`screening ${candidates.length} candidates`);
 
@@ -121,7 +125,7 @@ async function screen(
 	for (const params of paramSets(input)) {
 		const hypothetical = await measurer.hypothetical(session, { ...input.query, params }, candidates.map(indexDdl));
 
-		if (hypothetical.method === "unavailable") return { method: "all", candidates: candidates.slice(0, input.top) };
+		if (hypothetical.method === "unavailable") return { method: "all", candidates: unscreened.slice(0, input.top) };
 
 		rankings.push(rankedByCost(candidates, hypothetical.costs));
 	}

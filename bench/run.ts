@@ -10,7 +10,7 @@ import { isObject } from "@packages/kit/values";
 import { assertLocalDatabase } from "@packages/pg/guard";
 import { startHypopgContainer } from "@packages/test/hypopg-server";
 import { DEFECTS, type Defect, NOISY_RULES, objectKey } from "./defects.ts";
-import { dropEvalDatabase, loadEvalDatabase } from "./eval-database.ts";
+import { dropEvalDatabase, loadEvalDatabase, withoutHypopgUrl } from "./eval-database.ts";
 import { type Finding, findingsIn } from "./findings.ts";
 import { spawnKhazad } from "./khazad-process.ts";
 import { type AdvisorWinner, type DefectResult, score } from "./score.ts";
@@ -20,11 +20,11 @@ const CONTAINER = "khazad-eval-pg18";
 
 /**
  * Runs one defect through the khazad binary, as a user would, with `--url` and `--json`, and judges
- * its output against the manifest; a failed run also gets the first stderr line of khazad as a reason.
+ * its output against the manifest, on the copy without HypoPG when the defect asks for it; a failed run also gets the first stderr line of khazad as a reason.
  */
 export async function runDefect(defect: Defect, url: string): Promise<DefectResult> {
 	const { stdout, stderr, exitCode } = await spawnKhazad(
-		[defect.command, ...defect.args, "--url", url, "--json"],
+		[defect.command, ...defect.args, "--url", defect.withoutHypopg ? withoutHypopgUrl(url) : url, "--json"],
 		ROOT,
 	);
 	const result = judge(defect, exitCode, stdout);
@@ -147,7 +147,12 @@ function advisorReasons(defect: Defect, result: unknown, winner: AdvisorWinner |
 
 	if (!winnerColumns && !noWinner) return [];
 
-	if (!outputSchemas["advise-index"].safeParse(result).success) return ["no advise-index result"];
+	const advice = outputSchemas["advise-index"].safeParse(result);
+
+	if (!advice.success) return ["no advise-index result"];
+
+	if (defect.withoutHypopg && advice.data.method !== "all")
+		return ["screened by hypopg where a run without it was expected"];
 
 	if (noWinner) return winner ? [`unexpected winner (${winner.columns.join(", ")}): no candidate should win`] : [];
 

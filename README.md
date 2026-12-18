@@ -168,7 +168,7 @@ CREATE INDEX "khazad_adv_orders_customer_id_status"
 KEEP: buffers -94.8 %, time -98.2 %
 ```
 
-With a range and an `ORDER BY ... LIMIT`, the best column order depends on the data, so both are measured: [sort before range](https://dev.to/yugabyte/esr-equality-sort-range-rule-for-yugabytedb-indexes-fi4) reads the [first rows in order](https://www.postgresql.org/docs/18/indexes-ordering.html), range first wins when the range keeps few rows. Here `amount > 9500` keeps 5 % of the tenant: 23 buffers, against 467 with the range first.
+With a range and an `ORDER BY ... LIMIT`, the best column order depends on the data, so both are measured, with or without HypoPG: [sort before range](https://dev.to/yugabyte/esr-equality-sort-range-rule-for-yugabytedb-indexes-fi4) reads the [first rows in order](https://www.postgresql.org/docs/18/indexes-ordering.html), range first wins when the range keeps few rows. Here `amount > 9500` keeps 5 % of the tenant: 23 buffers, against 467 with the range first.
 
 ```text
 $ khazad advise-index --file fixtures/eval/defects/advisor-sorted-range.sql --params '[3, 9500]'

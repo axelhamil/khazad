@@ -5,6 +5,7 @@ import { SQL } from "bun";
 import { EVAL_SCHEMA, EVAL_SECURITY, EVAL_SEED } from "./defects.ts";
 
 const EVAL_DATABASE = "khazad_eval";
+const PLAIN_DATABASE = "khazad_eval_plain";
 const EVAL_ROLE = "khazad_eval_app";
 const EVAL_MARK = "created by khazad bench:run";
 
@@ -12,7 +13,7 @@ const EVAL_MARK = "created by khazad bench:run";
  * Recreates database `khazad_eval` on the server of `serverUrl`, a local throwaway one, and commits the
  * eval schema and its security defects, then the seed on one connection since `setseed` holds per
  * session, with HypoPG when the server has it, then runs ANALYZE from a new connection, as on a dev
- * database loaded earlier.
+ * database loaded earlier. Last, copies it without HypoPG (`withoutHypopgUrl`), the server most users have.
  * Returns the URL of `khazad_eval`. Contract: an existing `khazad_eval` is dropped only when it carries
  * the bench's comment, else a UsageError, so `--url` never drops a database the bench did not create.
  */
@@ -23,25 +24,44 @@ export async function loadEvalDatabase(serverUrl: string): Promise<string> {
 	await commitSql(evalUrl, await Bun.file(EVAL_SECURITY).text());
 	await commitSql(evalUrl, await Bun.file(EVAL_SEED).text());
 	await commitSql(evalUrl, "ANALYZE");
+	await copyWithoutHypopg(serverUrl);
 
 	return evalUrl;
 }
 
+/** The URL of the copy of the eval database that has no HypoPG, on the same server as `evalUrl`. */
+export function withoutHypopgUrl(evalUrl: string): string {
+	const url = new URL(evalUrl);
+
+	url.pathname = `/${PLAIN_DATABASE}`;
+
+	return url.href;
+}
+
+async function copyWithoutHypopg(serverUrl: string): Promise<void> {
+	await assertOwnDatabase(serverUrl, PLAIN_DATABASE, EVAL_MARK);
+	await commitSql(serverUrl, `DROP DATABASE IF EXISTS ${PLAIN_DATABASE} WITH (FORCE)`);
+	await commitSql(serverUrl, `CREATE DATABASE ${PLAIN_DATABASE} TEMPLATE ${EVAL_DATABASE}`);
+	await commitSql(serverUrl, `COMMENT ON DATABASE ${PLAIN_DATABASE} IS '${EVAL_MARK}'`);
+	await commitSql(withoutHypopgUrl(serverUrl), "DROP EXTENSION IF EXISTS hypopg");
+}
+
 /**
- * Drops database `khazad_eval` and the cluster level role `khazad_eval_app` the security defects create,
- * so a `--url` server keeps nothing of the bench. Contract: the database is dropped only when it carries
+ * Drops database `khazad_eval`, its copy without HypoPG and the cluster level role `khazad_eval_app` the security defects create,
+ * so a `--url` server keeps nothing of the bench. Contract: a database is dropped only when it carries
  * the bench's comment (else nothing is dropped, role included); never throws on a role that is still in use
  * elsewhere, it only warns on stderr.
  */
 export async function dropEvalDatabase(serverUrl: string): Promise<void> {
-	const [existing] = await queryRows(
+	const databases = [EVAL_DATABASE, PLAIN_DATABASE];
+	const foreign = await queryRows(
 		serverUrl,
-		`SELECT shobj_description(oid, 'pg_database') AS mark FROM pg_database WHERE datname = '${EVAL_DATABASE}'`,
+		`SELECT 1 FROM pg_database WHERE datname IN ('${databases.join("', '")}') AND shobj_description(oid, 'pg_database') IS DISTINCT FROM '${EVAL_MARK}'`,
 	);
 
-	if (isObject(existing) && existing.mark !== EVAL_MARK) return;
+	if (foreign.length > 0) return;
 
-	await commitSql(serverUrl, `DROP DATABASE IF EXISTS ${EVAL_DATABASE} WITH (FORCE)`);
+	for (const name of databases) await commitSql(serverUrl, `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
 
 	try {
 		await commitSql(serverUrl, `DROP ROLE IF EXISTS ${EVAL_ROLE}`);
