@@ -5,7 +5,7 @@ import { STYLE } from "./theme.ts";
 const CALLOUT = /<blockquote>\n<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\n?/g;
 const GROUPS: readonly Page["group"][] = ["Start", "Rules", "Project"];
 const NAV_ORDER: Record<"Start" | "Project", readonly string[]> = {
-	Start: ["index.html", "cli.html", "security.html"],
+	Start: ["index.html", "demos.html", "cli.html", "security.html"],
 	Project: ["roadmap/index.html", "known-limitations.html", "state.html", "contributing.html", "releasing.html"],
 };
 

@@ -36,6 +36,7 @@ function baseFiles(readme: string): Record<string, string> {
 		"docs/known-limitations.md": "# Known limitations\n\ntext\n",
 		"docs/state.md": "# State\n\ntext\n",
 		"docs/github-action.md": "# GitHub Action\n\ntext\n",
+		"docs/demos.md": "# Demos\n\ntext\n",
 		"docs/assets/hero-dark.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>",
 		"docs/assets/hero-light.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>",
 		"docs/roadmap/ROADMAP.md": "# Roadmap\n\n[ticket](tickets/KZD-99-x.md)\n",
@@ -81,6 +82,15 @@ describe("buildSite", () => {
 
 		expect(files.has("assets/hero-light.svg")).toBe(true);
 		expect(String(files.get("index.html"))).toContain('src="assets/hero-light.svg"');
+	});
+
+	test("rewrites a video source and its poster relative to the page", async () => {
+		const { files } = await buildWith(
+			"video",
+			'# khazad\n\n<video src="docs/assets/hero-dark.svg" poster="docs/assets/hero-light.svg" controls></video>\n',
+		);
+
+		expect(String(files.get("index.html"))).toContain('src="assets/hero-dark.svg" poster="assets/hero-light.svg"');
 	});
 
 	test("links a repo file that is not a page to its GitHub source", async () => {
