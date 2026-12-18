@@ -57,9 +57,34 @@ describe("pluginProblems", () => {
 
 		const problems = pluginProblems(root);
 
-		expect(problems).toHaveLength(2);
-		expect(problems[0]).toContain("plugin.json: version");
+		expect(problems).toHaveLength(3);
+		expect(problems[0]).toContain(".claude-plugin/plugin.json: version");
 		expect(problems[1]).toContain("bin/khazad: version");
+		expect(problems[2]).toContain("plugins/khazad-mcp/.claude-plugin/plugin.json: version");
+	});
+
+	test("reports an MCP plugin that runs whatever khazad bunx finds first", async () => {
+		const path = join(root, "plugins", "khazad-mcp", ".claude-plugin", "plugin.json");
+
+		await writeFile(path, (await readFile(path, "utf8")).replace(/khazad@[\d.]+/, "khazad"));
+
+		expect(pluginProblems(root)).toEqual([
+			expect.stringContaining("khazad-mcp/.claude-plugin/plugin.json: version not found"),
+		]);
+	});
+
+	test("release-please bumps the khazad the MCP plugin runs", async () => {
+		const config = JSON.parse(await readFile(join(REPO, "release-please-config.json"), "utf8"));
+		const manifest = JSON.parse(
+			await readFile(join(REPO, "plugins", "khazad-mcp", ".claude-plugin", "plugin.json"), "utf8"),
+		);
+
+		expect(config.packages["."]["extra-files"]).toContainEqual({
+			type: "json",
+			path: "plugins/khazad-mcp/.claude-plugin/plugin.json",
+			jsonpath: "$.mcpServers.khazad.args[0]",
+		});
+		expect(manifest.mcpServers.khazad.args[0]).toMatch(/^khazad@\d+\.\d+\.\d+$/);
 	});
 
 	test("reports a marketplace entry that does not match the plugin name", async () => {
@@ -75,8 +100,8 @@ describe("pluginProblems", () => {
 
 		const problems = pluginProblems(root);
 
-		expect(problems).toHaveLength(1);
 		expect(problems[0]).toContain("khazad-mcp");
+		expect(problems[0]).toContain("not found");
 	});
 
 	test("reports a missing manifest", async () => {

@@ -5,6 +5,6 @@
 	"repository": "https://github.com/axelhamil/khazad",
 	"license": "MIT",
 	"mcpServers": {
-		"khazad": { "command": "bunx", "args": ["khazad", "mcp"] }
+		"khazad": { "command": "bunx", "args": ["khazad@0.1.1", "mcp"] }
 	}
 }
