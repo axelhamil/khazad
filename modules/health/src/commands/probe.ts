@@ -1,6 +1,6 @@
 import { type CommandResult, outputSchemas } from "@packages/contract/outputs";
 import { type Command, stringOption } from "@packages/kit/command";
-import { age, bytes, int, pct } from "@packages/kit/format";
+import { ago, bytes, int, pct } from "@packages/kit/format";
 import { type JsonObject, num, optNum, optStr, str } from "@packages/kit/values";
 import { EXPLAIN_OPTIONS } from "@packages/pg/capabilities";
 import { readExtensions, readSettings } from "@packages/pg/catalog";
@@ -101,15 +101,11 @@ function tablesText(tables: JsonObject[], ui: Ui): string {
 			int(num(row, "reltuples")),
 			int(num(row, "pages")),
 			pct(optNum(row, "dead_ratio")),
-			agoText(optNum(row, "analyze_age")),
-			agoText(optNum(row, "vacuum_age")),
+			ago(optNum(row, "analyze_age")),
+			ago(optNum(row, "vacuum_age")),
 			pct(optNum(row, "hot_ratio")),
 			int(num(row, "seq_scan")),
 			int(num(row, "idx_scan")),
 		]),
 	);
-}
-
-function agoText(seconds: number | undefined): string {
-	return seconds === undefined ? "never" : `${age(seconds)} ago`;
 }

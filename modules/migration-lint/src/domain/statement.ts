@@ -1,6 +1,5 @@
-import { splitStatements, type Token, tokenize } from "@packages/kit/sql-text";
+import { identifierName, lineAt, splitStatements, type Token, tokenize } from "@packages/kit/sql-text";
 import {
-	identifierName,
 	indexAtDepthZero,
 	keywordAt,
 	parenGroup,
@@ -124,10 +123,6 @@ function parseStatement(sql: string, tokens: Token[]): Statement {
 
 function wordIndex(tokens: Token[], wanted: string, within: number): number {
 	return tokens.slice(0, within).findIndex((_, index) => word(tokens, index) === wanted);
-}
-
-function lineAt(sql: string, offset: number): number {
-	return sql.slice(0, offset).split("\n").length;
 }
 
 function parseCreateTable(sql: string, tokens: Token[], tableAt: number) {

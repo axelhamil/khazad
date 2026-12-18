@@ -1,6 +1,7 @@
 import { UsageError } from "@packages/kit/errors";
 import type { Session, Tx } from "@packages/pg/connection";
 import type { MeasuredQuery } from "@packages/pg/guard";
+import type { RunSetup } from "@packages/pg/repo-driver";
 import {
 	hasBadGenericPlan,
 	type ScenarioComparison,
@@ -10,7 +11,7 @@ import {
 	verifyVerdict,
 	writeCostChecks,
 } from "../domain/verification.ts";
-import { type MeasureInput, measure, type SetupScript, withPreparedCatalog } from "../infrastructure/measure.ts";
+import { type MeasureInput, measure, withPreparedCatalog } from "../infrastructure/measure.ts";
 import { givenScenario, type VerifyScenario, verifyScenarios } from "../infrastructure/param-mapping.ts";
 import { measureWriteCosts } from "../infrastructure/write-cost.ts";
 import { measureCandidate } from "./comparison.ts";
@@ -20,7 +21,7 @@ import type { MeasureSettings } from "./query-input.ts";
 export interface Proposal {
 	query: MeasuredQuery;
 	params: unknown[] | undefined;
-	candidate: { query: MeasuredQuery; indexes: string[]; setups: SetupScript[] };
+	candidate: { query: MeasuredQuery; indexes: string[]; setups: RunSetup[] };
 	tenantColumns: string[];
 }
 

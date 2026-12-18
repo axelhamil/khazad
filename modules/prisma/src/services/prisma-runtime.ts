@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { KhazadError, UsageError } from "@packages/kit/errors";
-import { importObject, packageRoot, tryResolve } from "@packages/kit/repo-modules";
+import { importObject, installedPackage, tryResolve, unresolvedPackage } from "@packages/kit/repo-modules";
 import { isObject, type JsonObject } from "@packages/kit/values";
 import {
 	type PrismaGenerator,
@@ -85,19 +85,15 @@ function schemaFiles(path: string): SchemaFile[] {
 }
 
 export function resolvePrismaPackage(name: string, packageDir: string): InstalledPackage | undefined {
-	const entry = tryResolve(`${name}/package.json`, packageDir) ?? tryResolve(name, packageDir);
-	const root = entry ? packageRoot(entry, name) : undefined;
+	const found = installedPackage(name, packageDir, `${name}/package.json`) ?? installedPackage(name, packageDir);
 
-	return root ? { version: root.version, path: root.dir } : undefined;
+	return found ? { version: found.version, path: found.dir } : undefined;
 }
 
 export function requirePrismaClient(packageDir: string): InstalledPackage {
 	const client = resolvePrismaPackage("@prisma/client", packageDir);
 
-	if (!client)
-		throw new KhazadError(
-			`cannot resolve @prisma/client from ${packageDir}: run the repo's install, or point --repo at the package using Prisma.`,
-		);
+	if (!client) throw unresolvedPackage("@prisma/client", packageDir, "Prisma");
 
 	return client;
 }

@@ -1,15 +1,9 @@
 import type { CatalogSecurityRuleId } from "@packages/contract/rule-ids";
+import { type PlanlessFinding, planlessFinding } from "@packages/kit/planless-finding";
 
 type SecurityScope = "schema" | "environment";
 
-export interface SecurityFinding {
-	rule: CatalogSecurityRuleId;
-	node: string;
-	path: "";
-	costMs: 0;
-	buffers: 0;
-	numbers: Record<string, number>;
-	hint: string;
+export interface SecurityFinding extends PlanlessFinding<CatalogSecurityRuleId> {
 	scope: SecurityScope;
 }
 
@@ -67,15 +61,7 @@ const ADVICE: Record<CatalogSecurityRuleId, string> = {
 export function securityFinding(rule: CatalogSecurityRuleId, object: string, detail?: string): SecurityFinding {
 	const scope = SCOPES[rule];
 	const facts = detail ? `${object} (${detail})` : object;
+	const hint = `${facts}: ${ADVICE[rule]}; ${scope === "schema" ? SCHEMA_NOTE : ENVIRONMENT_NOTE}`;
 
-	return {
-		rule,
-		node: object,
-		path: "",
-		costMs: 0,
-		buffers: 0,
-		numbers: {},
-		hint: `${facts}: ${ADVICE[rule]}; ${scope === "schema" ? SCHEMA_NOTE : ENVIRONMENT_NOTE}`,
-		scope,
-	};
+	return { ...planlessFinding(rule, object, hint), scope };
 }

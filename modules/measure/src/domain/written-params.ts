@@ -1,6 +1,6 @@
-import { type Token, tokenize } from "@packages/kit/sql-text";
+import { identifierName, isName, isWord, type Token, tokenize } from "@packages/kit/sql-text";
 import { matchAt, type ParamMatch, rowLockAt, tableAliases } from "./param-matching.ts";
-import { isName, isWord, readTable, type TableRef, unquote } from "./sql-names.ts";
+import { readTable, type TableRef } from "./sql-names.ts";
 
 type KeyRule = "fresh" | "existing" | "existing then fresh";
 
@@ -210,7 +210,7 @@ function readAssignment(source: Source, { start, end }: Range, assign: Assign): 
 	if (equals === -1 || equals >= end) return;
 
 	if (!columns) {
-		if (isName(first)) assign({ start: equals + 1, end }, { column: unquote(first) }, 0, "fresh");
+		if (isName(first)) assign({ start: equals + 1, end }, { column: identifierName(first) }, 0, "fresh");
 
 		return;
 	}
@@ -320,7 +320,7 @@ function columnList(source: Source, open: number): { names: string[]; next: numb
 	const names = insideOf(source, open).flatMap(({ start }) => {
 		const token = tokens[start];
 
-		return isName(token) ? [unquote(token)] : [];
+		return isName(token) ? [identifierName(token)] : [];
 	});
 
 	return { names, next: closingOf(source, open) + 1 };

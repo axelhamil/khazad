@@ -1,3 +1,4 @@
+import { planlessFinding } from "@packages/kit/planless-finding";
 import { type Measurement, type PlanMode, runBuffers } from "./measurement.ts";
 import { type Finding, GENERIC_WORSE_FACTOR } from "./plan-analysis.ts";
 
@@ -42,16 +43,7 @@ export function genericWorse(measured: ScenarioRun[]): DossierFinding[] {
 export function nPlusOne(calls: number, position: number): DossierFinding[] {
 	if (calls <= 1) return [];
 
-	return [
-		{
-			rule: "n_plus_one",
-			node: `statement ${position}`,
-			path: "",
-			costMs: 0,
-			buffers: 0,
-			numbers: { calls },
-			hint: `the same statement runs ${calls} times with different params: batch it (inArray, a join, or db.query with relations)`,
-			scenario: "all",
-		},
-	];
+	const hint = `the same statement runs ${calls} times with different params: batch it (inArray, a join, or db.query with relations)`;
+
+	return [{ ...planlessFinding("n_plus_one", `statement ${position}`, hint, { calls }), scenario: "all" }];
 }

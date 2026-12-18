@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { KhazadError, UsageError } from "./errors.ts";
+import { ancestors } from "./files.ts";
 import { isObject, type JsonObject, str } from "./values.ts";
 
 /**
@@ -25,12 +26,16 @@ export function tryResolve(specifier: string, fromDir: string): string | undefin
 export function resolveFrom(specifier: string, packageDir: string, orm: string): string {
 	const resolved = tryResolve(specifier, packageDir);
 
-	if (!resolved)
-		throw new KhazadError(
-			`cannot resolve ${specifier} from ${packageDir}: run the repo's install, or point --repo at the package using ${orm}.`,
-		);
+	if (!resolved) throw unresolvedPackage(specifier, packageDir, orm);
 
 	return resolved;
+}
+
+/** The error of a package the repo does not resolve, `orm` naming the library the package is expected to use. */
+export function unresolvedPackage(specifier: string, packageDir: string, orm: string): KhazadError {
+	return new KhazadError(
+		`cannot resolve ${specifier} from ${packageDir}: run the repo's install, or point --repo at the package using ${orm}.`,
+	);
 }
 
 /** Imports a module and checks it is an object namespace. Contract: throws a KhazadError otherwise. */
@@ -55,31 +60,53 @@ export async function importUserFile(path: string, cwd: string): Promise<JsonObj
 	return importObject(absolute);
 }
 
-/** The directory, version and manifest of an installed package. */
-export interface PackageRoot {
+/** A user snippet: its default export, called with what its command binds (`db`, `prisma`, `orm`). */
+export type Snippet = (input: JsonObject) => unknown;
+
+/**
+ * The default export of a snippet file. Contract: throws a UsageError showing `signature`, the function it
+ * must export, when the default export is not a function.
+ */
+export async function loadSnippet(path: string, cwd: string, signature: string): Promise<Snippet> {
+	const loaded = await importUserFile(path, cwd);
+	const main = loaded.default;
+
+	if (typeof main !== "function") throw new UsageError(`${path} must export default a function ${signature}`);
+
+	return (input) => main(input);
+}
+
+/** A package the repo resolves from its own install: the resolved file, its directory, version and manifest. */
+export interface InstalledPackage {
+	entry: string;
 	dir: string;
 	version: string;
 	manifest: JsonObject;
 }
 
 /**
- * Directory and manifest of the package `name` that owns a resolved entry file, walking up from it.
- * Contract: undefined when no enclosing package.json carries that name.
+ * The package `name` as the repo at `packageDir` resolves it (see `tryResolve`), through `specifier` when the
+ * wanted entry is not the main one. Contract: undefined when it is not installed there.
  */
-export function packageRoot(entryPath: string, name: string): PackageRoot | undefined {
-	let current = dirname(entryPath);
+export function installedPackage(name: string, packageDir: string, specifier = name): InstalledPackage | undefined {
+	const entry = tryResolve(specifier, packageDir);
 
-	while (dirname(current) !== current) {
-		const manifestPath = join(current, "package.json");
-		const manifest: unknown = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, "utf8")) : undefined;
+	if (!entry) return undefined;
+
+	for (const dir of ancestors(dirname(entry))) {
+		const manifest = readManifest(dir);
 
 		if (isObject(manifest) && manifest.name === name)
-			return { dir: current, version: str(manifest, "version"), manifest };
-
-		current = dirname(current);
+			return { entry, dir, version: str(manifest, "version"), manifest };
 	}
 
 	return undefined;
+}
+
+function readManifest(dir: string): unknown {
+	const path = join(dir, "package.json");
+
+	return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined;
 }
 
 /**
@@ -87,12 +114,10 @@ export function packageRoot(entryPath: string, name: string): PackageRoot | unde
  * Contract: throws a UsageError naming `orm` when the directory has no package.json.
  */
 export function dependencyNames(packageDir: string, orm: string): string[] {
-	const manifestPath = join(packageDir, "package.json");
+	const manifest = readManifest(packageDir);
 
-	if (!existsSync(manifestPath))
+	if (manifest === undefined)
 		throw new UsageError(`no package.json in ${packageDir}: --repo must be the package that depends on ${orm}.`);
-
-	const manifest: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
 
 	if (!isObject(manifest)) return [];
 

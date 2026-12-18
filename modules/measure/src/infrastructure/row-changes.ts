@@ -1,4 +1,5 @@
 import { describeError, KhazadError } from "@packages/kit/errors";
+import { quoteLiteral } from "@packages/kit/sql-text";
 import { isObject, type JsonObject, num, optStr, str } from "@packages/kit/values";
 import { textArray } from "@packages/pg/catalog";
 import type { Row, Session, Tx } from "@packages/pg/connection";
@@ -181,7 +182,7 @@ async function installCapture(tx: Tx, tables: string[]): Promise<void> {
 		for (const { event, transitions } of EVENTS)
 			await tx.rows(
 				`CREATE TRIGGER khazad_${event.toLowerCase()} AFTER ${event} ON ${name} REFERENCING ${transitions}
-				 FOR EACH STATEMENT EXECUTE FUNCTION pg_temp.khazad_capture(${quoteText(root)})`,
+				 FOR EACH STATEMENT EXECUTE FUNCTION pg_temp.khazad_capture(${quoteLiteral(root)})`,
 			);
 }
 
@@ -202,10 +203,6 @@ async function captureTargets(tx: Tx, tables: string[]): Promise<{ name: string;
 	);
 
 	return rows.map((row) => ({ name: str(row, "name"), root: str(row, "root") }));
-}
-
-function quoteText(text: string): string {
-	return `'${text.replaceAll("'", "''")}'`;
 }
 
 async function keepReturned(tx: Tx, rows: Row[]): Promise<void> {

@@ -4,7 +4,7 @@ import { type CommandContext, flagOption, listOption, stringOption } from "@pack
 import { KhazadError, UsageError } from "@packages/kit/errors";
 import { truncate } from "@packages/kit/format";
 import type { CapturedQuery } from "@packages/kit/query-groups";
-import { importUserFile } from "@packages/kit/repo-modules";
+import { loadSnippet, type Snippet } from "@packages/kit/repo-modules";
 import { isObject, type JsonObject } from "@packages/kit/values";
 import type { Session } from "@packages/pg/connection";
 import { assertSafeSql } from "@packages/pg/guard";
@@ -21,23 +21,12 @@ export async function captureDrizzle(
 ): Promise<{ repo: RepoDrizzle; captured: Captured }> {
 	const repo = await loadRepoDrizzle(resolve(context.cwd, repoDir), stringOption(context.values, "driver"));
 	const schema = await loadSchema(listOption(context.values, "schema"), context.cwd);
-	const snippet = await loadSnippet(snippetPath, context.cwd);
+	const snippet = await loadSnippet(snippetPath, context.cwd, "({ db, orm }) => ...");
 	const captured = flagOption(context.values, "run")
 		? await runMode(measurer, context, repo, schema, snippet, scaleScript)
 		: await buildMode(repo, schema, snippet);
 
 	return { repo, captured };
-}
-
-type Snippet = (input: JsonObject) => unknown;
-
-async function loadSnippet(path: string, cwd: string): Promise<Snippet> {
-	const loaded = await importUserFile(path, cwd);
-	const main = loaded.default;
-
-	if (typeof main !== "function") throw new UsageError(`${path} must export default a function ({ db, orm }) => ...`);
-
-	return (input) => main(input);
 }
 
 export interface Captured {

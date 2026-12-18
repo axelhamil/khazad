@@ -1,4 +1,5 @@
 import type { CommandResult } from "@packages/contract/outputs";
+import { planlessFinding } from "@packages/kit/planless-finding";
 import { type MigrationFinding, reviewMigrations } from "../domain/migration-review.ts";
 import { readMigrations } from "../infrastructure/migration-files.ts";
 
@@ -16,15 +17,6 @@ export function lintMigrations({ dir, cwd, pgVersion }: MigrationsLintInput): Mi
 	return { dir, pgVersion, migrations: review.migrations, findings: review.findings.map(contractFinding) };
 }
 
-function contractFinding(finding: MigrationFinding): MigrationsLint["findings"][number] {
-	return {
-		rule: finding.rule,
-		node: finding.node,
-		path: "",
-		costMs: 0,
-		buffers: 0,
-		numbers: {},
-		hint: finding.hint,
-		location: { file: finding.file, line: finding.line },
-	};
+function contractFinding({ rule, node, hint, file, line }: MigrationFinding): MigrationsLint["findings"][number] {
+	return { ...planlessFinding(rule, node, hint), location: { file, line } };
 }

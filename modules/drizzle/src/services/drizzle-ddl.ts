@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { KhazadError, UsageError } from "@packages/kit/errors";
 import { importObject, tryResolve } from "@packages/kit/repo-modules";
 import { isObject, type JsonObject, str } from "@packages/kit/values";
-import { findDrizzleConfigs } from "./drizzle-facts.ts";
+import { findDrizzleConfigs } from "./drizzle-configs.ts";
 import { loadKitApi, migrationStatements, resolveCasing } from "./drizzle-kit.ts";
 import { loadRepoOrm } from "./drizzle-runtime.ts";
 

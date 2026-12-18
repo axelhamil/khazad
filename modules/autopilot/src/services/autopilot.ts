@@ -5,6 +5,7 @@ import { type Envelope, successEnvelope } from "@packages/contract/envelope";
 import { type CommandResult, outputSchemas } from "@packages/contract/outputs";
 import { storedVerdict } from "@packages/contract/verifier";
 import { describeError, errorKind, KhazadError } from "@packages/kit/errors";
+import { writeAtomic, writeJson } from "@packages/kit/files";
 import { statementFingerprint } from "@packages/kit/fingerprint";
 import type { Progress } from "@packages/tui/progress";
 import type { AgentCli } from "../application/ports/agent-cli.port.ts";
@@ -22,8 +23,6 @@ import {
 	readAgentCalls,
 	readEnvelopeFile,
 	writeFailure,
-	writeJson,
-	writeText,
 } from "../infrastructure/run-files.ts";
 import { analysisOf, type HookContext, verdictOf } from "./agent-answers.ts";
 import { type StageTally, stageTally } from "./stage-tally.ts";
@@ -288,7 +287,7 @@ function queryArgs({ query }: QueryWork): string[] {
 function candidateFile(work: QueryWork, query: string): string {
 	const path = stageFile(work, "candidate");
 
-	writeText(path, `${query}\n`);
+	writeAtomic(path, `${query}\n`);
 
 	return path;
 }
@@ -346,7 +345,7 @@ async function reportStage(pipeline: Pipeline, queries: readonly QueryOutcome[],
 
 	const documents = await queryDocuments(pipeline, queries);
 
-	writeText(file, renderAutopilotReport({ run: run.manifest.id, top: run.manifest.top, queries, documents, agent }));
+	writeAtomic(file, renderAutopilotReport({ run: run.manifest.id, top: run.manifest.top, queries, documents, agent }));
 	tally.ran("report");
 
 	return file;

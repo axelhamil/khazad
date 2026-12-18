@@ -1,4 +1,4 @@
-import { type Token, unquoteIdentifier } from "@packages/kit/sql-text";
+import { identifierName, isName, isWord, parenStep, type Token } from "@packages/kit/sql-text";
 
 export interface QualifiedName {
 	name: string;
@@ -10,10 +10,6 @@ export function word(tokens: readonly Token[], index: number): string | undefine
 	const token = tokens[index];
 
 	return token?.kind === "word" ? token.text.toUpperCase() : undefined;
-}
-
-export function isWord(token: Token, expected: string): boolean {
-	return token.kind === "word" && token.text.toUpperCase() === expected;
 }
 
 export function skipWords(tokens: readonly Token[], index: number, words: readonly string[]): number {
@@ -47,7 +43,7 @@ export function splitTopLevel(tokens: readonly Token[]): Token[][] {
 	let depth = 0;
 
 	for (const token of tokens) {
-		depth += depthStep(token);
+		depth += parenStep(token);
 
 		if (token.text === "," && token.kind === "symbol" && depth === 0) parts.push([]);
 		else parts[parts.length - 1]?.push(token);
@@ -64,7 +60,7 @@ export function parenGroup(tokens: readonly Token[], open: number): { inner: Tok
 	for (let index = open; index < tokens.length; index++) {
 		const token = tokens[index];
 
-		if (token) depth += depthStep(token);
+		if (token) depth += parenStep(token);
 
 		if (depth === 0) return { inner: tokens.slice(open + 1, index), close: index };
 	}
@@ -82,7 +78,7 @@ export function indexAtDepthZero(tokens: readonly Token[], from: number, test: (
 
 		if (depth === 0 && test(token)) return index;
 
-		depth += depthStep(token);
+		depth += parenStep(token);
 	}
 
 	return -1;
@@ -97,20 +93,4 @@ export function textOf(sql: string, tokens: readonly Token[]): string {
 	const last = tokens[tokens.length - 1];
 
 	return first && last ? sql.slice(first.start, last.end) : "";
-}
-
-function depthStep(token: Token): number {
-	if (token.kind !== "symbol") return 0;
-
-	if (token.text === "(") return 1;
-
-	return token.text === ")" ? -1 : 0;
-}
-
-function isName(token: Token | undefined): token is Token {
-	return token?.kind === "word" || token?.kind === "identifier";
-}
-
-export function identifierName(token: Token): string {
-	return token.kind === "identifier" ? unquoteIdentifier(token.text) : token.text.toLowerCase();
 }

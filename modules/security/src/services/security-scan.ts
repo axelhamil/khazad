@@ -1,7 +1,8 @@
 import { join, relative } from "node:path";
 import type { CommandResult } from "@packages/contract/outputs";
 import { DRIZZLE_FOOTGUN_RULE_IDS } from "@packages/contract/rule-ids";
-import type { RepoPackage, RepoPackages } from "../application/ports/repo-packages.port.ts";
+import { planlessFinding } from "@packages/kit/planless-finding";
+import { type InstalledPackage, installedPackage } from "@packages/kit/repo-modules";
 import { CODE_HINTS, CODE_RULES } from "../domain/code-findings.ts";
 import { type Advisory, DRIZZLE_ORM_ADVISORIES } from "../domain/drizzle-orm-advisories.ts";
 import { TENANT_RULE, type TenantTable, tenantHint } from "../domain/tenant-findings.ts";
@@ -22,9 +23,9 @@ export interface SecurityScanInput {
 	tenantColumns: string[];
 }
 
-export async function scanSecurity(packages: RepoPackages, input: SecurityScanInput): Promise<SecurityReport> {
-	const drizzleOrm = packages.resolve("drizzle-orm", input.repo);
-	const typescript = packages.resolve("typescript", input.repo);
+export async function scanSecurity(input: SecurityScanInput): Promise<SecurityReport> {
+	const drizzleOrm = installedPackage("drizzle-orm", input.repo);
+	const typescript = installedPackage("typescript", input.repo);
 	const ts = typescript ? await loadTypeScript(typescript) : undefined;
 	const files = ts ? sourceFiles(input.paths) : [];
 	const tenantTables = ts ? repoTenantTables(ts, input) : [];
@@ -40,7 +41,7 @@ export async function scanSecurity(packages: RepoPackages, input: SecurityScanIn
 	};
 }
 
-async function loadTypeScript(typescript: RepoPackage): Promise<TypeScriptApi | undefined> {
+async function loadTypeScript(typescript: InstalledPackage): Promise<TypeScriptApi | undefined> {
 	const loaded: unknown = await import(typescript.entry);
 	const api = typeof loaded === "object" && loaded !== null ? Reflect.get(loaded, "default") : undefined;
 
@@ -68,7 +69,7 @@ function codeFindingsOf(ts: TypeScriptApi, file: string, cwd: string, tenantTabl
 	return [...injections, ...tenants].sort((a, b) => (a.location?.line ?? 0) - (b.location?.line ?? 0));
 }
 
-function versionFindings(drizzleOrm: RepoPackage | undefined, input: SecurityScanInput): Finding[] {
+function versionFindings(drizzleOrm: InstalledPackage | undefined, input: SecurityScanInput): Finding[] {
 	if (!drizzleOrm) return [];
 
 	const manifest = join(input.repo, "package.json");
@@ -97,13 +98,13 @@ function finding(
 	hint: string,
 	location: Finding["location"] | undefined,
 ): Finding {
-	return { rule, node, path: "", costMs: 0, buffers: 0, numbers: {}, hint, ...(location ? { location } : {}) };
+	return { ...planlessFinding(rule, node, hint), ...(location ? { location } : {}) };
 }
 
 function notChecked(
 	repo: string,
 	ts: TypeScriptApi | undefined,
-	drizzleOrm: RepoPackage | undefined,
+	drizzleOrm: InstalledPackage | undefined,
 ): SecurityReport["notChecked"] {
 	const entries: SecurityReport["notChecked"] = [];
 

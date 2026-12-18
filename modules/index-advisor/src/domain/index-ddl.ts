@@ -1,11 +1,10 @@
+import { fnv1a } from "@packages/kit/fnv1a";
 import { quoteIdentifier } from "@packages/kit/sql-text";
 import type { Candidate } from "./candidates.ts";
 
 const PREFIX = "khazad_adv";
 const MAX_IDENTIFIER_BYTES = 63;
 const HASH_LENGTH = 8;
-const FNV_OFFSET = 0x811c9dc5;
-const FNV_PRIME = 0x01000193;
 
 export function indexName(candidate: Candidate): string {
 	const relation = candidate.table.slice(candidate.table.indexOf(".") + 1);
@@ -14,7 +13,9 @@ export function indexName(candidate: Candidate): string {
 
 	if (byteLength(full) <= MAX_IDENTIFIER_BYTES) return full;
 
-	return `${cutToBytes(full, MAX_IDENTIFIER_BYTES - HASH_LENGTH - 1)}_${fnv1a(full)}`;
+	const hash = fnv1a(new TextEncoder().encode(full)).toString(16).padStart(HASH_LENGTH, "0");
+
+	return `${cutToBytes(full, MAX_IDENTIFIER_BYTES - HASH_LENGTH - 1)}_${hash}`;
 }
 
 export function indexDdl(candidate: Candidate): string {
@@ -40,12 +41,4 @@ function cutToBytes(text: string, max: number): string {
 	}
 
 	return cut;
-}
-
-function fnv1a(text: string): string {
-	let hash = FNV_OFFSET;
-
-	for (const byte of new TextEncoder().encode(text)) hash = Math.imul(hash ^ byte, FNV_PRIME) >>> 0;
-
-	return hash.toString(16).padStart(HASH_LENGTH, "0");
 }

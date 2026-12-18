@@ -1,4 +1,4 @@
-import { age, bytes, distinctCount, int, ms, pct } from "@packages/kit/format";
+import { ago, bytes, distinctCount, int, ms, pct } from "@packages/kit/format";
 import type { Ui } from "@packages/tui/ui";
 import type { DossierFinding } from "../domain/dossier-rules.ts";
 import type { IndexRow, TableRow, TableStatistics } from "../infrastructure/investigate-facts.ts";
@@ -112,10 +112,6 @@ function staleText(row: TableRow): string {
 	const vacuumed = row.vacuumedSinceAnalyze ? ", vacuumed" : "";
 
 	return `yes (${int(row.modifiedSinceAnalyze)} mod, ${int(row.pages)} -> ${int(row.currentPages)} pages, ${int(row.liveRows)} live${vacuumed})`;
-}
-
-function ago(seconds: number | undefined): string {
-	return seconds === undefined ? "never" : `${age(seconds)} ago`;
 }
 
 function indexesText(indexes: InvestigatedStatement["indexes"], ui: Ui): string {

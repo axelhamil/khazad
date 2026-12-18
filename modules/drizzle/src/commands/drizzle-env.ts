@@ -5,7 +5,8 @@ import { UsageError } from "@packages/kit/errors";
 
 import type { Session } from "@packages/pg/connection";
 import type { Ui } from "@packages/tui/ui";
-import { type DrizzleConfigFacts, type DrizzleEnv, readDrizzleEnv } from "../services/drizzle-facts.ts";
+import type { DrizzleConfigFacts } from "../services/drizzle-configs.ts";
+import { type DrizzleEnv, readDrizzleEnv } from "../services/drizzle-facts.ts";
 
 export const drizzleEnvCommand: Command<Session> = {
 	name: "drizzle-env",

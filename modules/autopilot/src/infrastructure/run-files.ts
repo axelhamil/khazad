@@ -1,14 +1,5 @@
-import {
-	appendFileSync,
-	existsSync,
-	mkdirSync,
-	readdirSync,
-	readFileSync,
-	renameSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
-import { dirname, join } from "node:path";
+import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import {
 	type AgentCall,
 	AUTOPILOT_DIR,
@@ -20,6 +11,7 @@ import {
 } from "@packages/contract/autopilot";
 import { type Envelope, parseEnvelope } from "@packages/contract/envelope";
 import { UsageError } from "@packages/kit/errors";
+import { writeJson } from "@packages/kit/files";
 
 export interface RunDir {
 	dir: string;
@@ -89,17 +81,4 @@ export function readAgentCalls(run: RunDir): AgentCall[] {
 
 			return parsed?.ok ? [parsed.value] : [];
 		});
-}
-
-export function writeJson(path: string, value: unknown): void {
-	writeText(path, `${JSON.stringify(value, null, "\t")}\n`);
-}
-
-export function writeText(path: string, text: string): void {
-	mkdirSync(dirname(path), { recursive: true });
-
-	const temp = `${path}.${process.pid}.tmp`;
-
-	writeFileSync(temp, text);
-	renameSync(temp, path);
 }

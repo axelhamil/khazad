@@ -1,13 +1,8 @@
 import { KhazadError, UsageError } from "@packages/kit/errors";
-import { importObject, importUserFile } from "@packages/kit/repo-modules";
+import { importObject, loadSnippet } from "@packages/kit/repo-modules";
 import { isObject, type JsonObject, str } from "@packages/kit/values";
-import {
-	findDrizzleConfigs,
-	migratorTransaction,
-	type ResolvedKit,
-	resolveDrizzleKit,
-	resolveDrizzleOrm,
-} from "./drizzle-facts.ts";
+import { findDrizzleConfigs } from "./drizzle-configs.ts";
+import { migratorTransaction, type ResolvedKit, resolveDrizzleKit, resolveDrizzleOrm } from "./drizzle-facts.ts";
 import { loadRepoOrm } from "./drizzle-runtime.ts";
 
 const CASINGS = ["snake_case", "camelCase"];
@@ -88,13 +83,8 @@ interface SchemaStates {
 
 export async function loadStates(snippetPath: string, cwd: string, repoDir: string): Promise<SchemaStates> {
 	const { orm, pgCore } = await loadRepoOrm(repoDir);
-	const loaded = await importUserFile(snippetPath, cwd);
-	const main = loaded.default;
-
-	if (typeof main !== "function")
-		throw new UsageError(`${snippetPath} must export default a function ({ orm, pgCore }) => ({ before, after }).`);
-
-	const result: unknown = await main({ orm, pgCore });
+	const snippet = await loadSnippet(snippetPath, cwd, "({ orm, pgCore }) => ({ before, after }).");
+	const result: unknown = await snippet({ orm, pgCore });
 
 	if (!isObject(result) || !isObject(result.before) || !isObject(result.after))
 		throw new UsageError(

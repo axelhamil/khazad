@@ -3,8 +3,8 @@ import { callSiteTracker } from "@packages/kit/call-sites";
 import { type CommandContext, flagOption } from "@packages/kit/command";
 import { describeError, UsageError } from "@packages/kit/errors";
 import type { CapturedQuery } from "@packages/kit/query-groups";
-import { importUserFile } from "@packages/kit/repo-modules";
-import { isObject, type JsonObject } from "@packages/kit/values";
+import { loadSnippet, type Snippet } from "@packages/kit/repo-modules";
+import { isObject } from "@packages/kit/values";
 import type { Session } from "@packages/pg/connection";
 import { guardedRunUrl, openRawConnection, runRolledBack } from "@packages/pg/repo-driver";
 import type { QueryMeasurer } from "../application/ports/query-measurer.port.ts";
@@ -22,8 +22,6 @@ export interface PrismaCaptured {
 	queries: CapturedQuery[];
 }
 
-type Snippet = (input: JsonObject) => unknown;
-
 export interface SnippetInput {
 	context: CommandContext<Session>;
 	snippet: string;
@@ -38,23 +36,13 @@ export async function capturePrisma(
 	const { context } = input;
 	const schema = input.schema ? resolve(context.cwd, input.schema) : undefined;
 	const repo = loadRepoPrisma(resolve(context.cwd, input.repo), schema);
-	const snippet = await loadSnippet(input.snippet, context.cwd);
+	const snippet = await loadSnippet(input.snippet, context.cwd, "({ prisma, Prisma }) => ...");
 	const client = await loadClient(repo);
 	const captured = flagOption(context.values, "run")
 		? await runMode(measurer, context, { repo, client, snippet })
 		: await recordMode(context, client, snippet);
 
 	return { repo, captured };
-}
-
-async function loadSnippet(path: string, cwd: string): Promise<Snippet> {
-	const loaded = await importUserFile(path, cwd);
-	const main = loaded.default;
-
-	if (typeof main !== "function")
-		throw new UsageError(`${path} must export default a function ({ prisma, Prisma }) => ...`);
-
-	return (input) => main(input);
 }
 
 async function recordMode(

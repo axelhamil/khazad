@@ -4,6 +4,7 @@ import { isObject, type JsonObject, median, num, optNum, str } from "@packages/k
 import { type Capabilities, supports } from "@packages/pg/capabilities";
 import type { Row, Session, Tx } from "@packages/pg/connection";
 import { assertSafeSql, type MeasuredQuery } from "@packages/pg/guard";
+import type { RunSetup } from "@packages/pg/repo-driver";
 import type { Progress } from "@packages/tui/progress";
 import { costlyChecks, unindexedCheckFindings } from "../domain/foreign-key-checks.ts";
 import {
@@ -28,15 +29,10 @@ import { unindexedChecks } from "./foreign-key-checks.ts";
 import { switchesToGeneric } from "./plan-choice.ts";
 import { withEffects } from "./write-counters.ts";
 
-export interface SetupScript {
-	label: string;
-	sql: string;
-}
-
 export interface MeasureInput {
 	query: MeasuredQuery;
 	params: unknown[];
-	setups: SetupScript[];
+	setups: RunSetup[];
 	indexes: string[];
 	analyzeTables: string[];
 	runs: number;
@@ -141,7 +137,7 @@ async function prepareCatalog(tx: Tx, input: MeasureInput): Promise<NewIndex[]> 
 	return created;
 }
 
-export async function checkConstraintsNow(tx: Tx, setups: SetupScript[]): Promise<void> {
+export async function checkConstraintsNow(tx: Tx, setups: RunSetup[]): Promise<void> {
 	if (setups.some(({ sql }) => setsConstraints(sql))) return;
 
 	await withContext("checking the deferred constraints with the statement", () =>
@@ -173,7 +169,7 @@ function createdIndex(index: NewIndex, used: string[], indexOnly: string[], scan
 
 export const SETUP_SEED = 0.42;
 
-export async function runSetups(tx: Tx, setups: SetupScript[]): Promise<void> {
+export async function runSetups(tx: Tx, setups: RunSetup[]): Promise<void> {
 	if (setups.length > 0) await tx.rows(`SELECT setseed(${SETUP_SEED})`);
 
 	for (const setup of setups) {

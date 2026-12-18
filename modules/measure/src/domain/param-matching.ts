@@ -1,5 +1,5 @@
-import { quoteIdentifier, type Token, tokenize } from "@packages/kit/sql-text";
-import { isName, isWord, readTable, type TableRef, unquote } from "./sql-names.ts";
+import { identifierName, isName, isWord, quoteIdentifier, type Token, tokenize } from "@packages/kit/sql-text";
+import { readTable, type TableRef } from "./sql-names.ts";
 
 const COMPARISONS = new Set(["=", "<", "<=", ">", ">=", "LIKE", "ILIKE"]);
 const TABLE_KEYWORDS = new Set(["FROM", "JOIN", "UPDATE", "INTO", "USING"]);
@@ -219,13 +219,13 @@ function columnEndingAt(tokens: Token[], index: number): ColumnRef | undefined {
 
 	if (!isName(last)) return undefined;
 
-	const column = unquote(last);
+	const column = identifierName(last);
 	const dot = tokens[index - 1];
 	const qualifier = tokens[index - 2];
 
 	if (dot?.text !== "." || !isName(qualifier)) return { column };
 
-	return { qualifier: unquote(qualifier), column };
+	return { qualifier: identifierName(qualifier), column };
 }
 
 export function tableAliases(tokens: Token[]): Map<string, TableRef> {

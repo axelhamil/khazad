@@ -1,15 +1,7 @@
-const FNV_OFFSET = 0x811c9dc5;
-const FNV_PRIME = 0x01000193;
+import { fnv1a } from "@packages/kit/fnv1a";
 
 export function hashText(text: string): number {
-	let hash = FNV_OFFSET;
-
-	for (let index = 0; index < text.length; index++) {
-		hash ^= text.charCodeAt(index);
-		hash = Math.imul(hash, FNV_PRIME);
-	}
-
-	return hash >>> 0;
+	return fnv1a(Array.from({ length: text.length }, (_, index) => text.charCodeAt(index)));
 }
 
 export function nextPrimeAbove(start: number): number {

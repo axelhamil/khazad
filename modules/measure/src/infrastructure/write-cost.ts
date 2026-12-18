@@ -3,10 +3,11 @@ import { quoteIdentifier } from "@packages/kit/sql-text";
 import { median, num, optStr, str } from "@packages/kit/values";
 import { type Capabilities, supports } from "@packages/pg/capabilities";
 import type { Session, Tx } from "@packages/pg/connection";
+import type { RunSetup } from "@packages/pg/repo-driver";
 import { warmRuns } from "../domain/measurement.ts";
 import { nodeBuffers } from "../domain/plan-analysis.ts";
 import type { WriteCost, WriteSample, WriteSamples } from "../domain/verification.ts";
-import { createIndexes, inSavepoint, isolatedRun, jsonPlanOf, planOf, runSetups, type SetupScript } from "./measure.ts";
+import { createIndexes, inSavepoint, isolatedRun, jsonPlanOf, planOf, runSetups } from "./measure.ts";
 
 const SAMPLE_ROWS = 100;
 const WRITE_RUNS = 4;
@@ -18,7 +19,7 @@ interface WriteTarget {
 	rows: number;
 }
 
-export async function measureWriteCosts(session: Session, setups: SetupScript[], ddls: string[]): Promise<WriteCost[]> {
+export async function measureWriteCosts(session: Session, setups: RunSetup[], ddls: string[]): Promise<WriteCost[]> {
 	if (ddls.length === 0) return [];
 
 	return session.transaction("write", async (tx) => {
