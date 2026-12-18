@@ -84,11 +84,9 @@ function drizzleTarget(values: OptionValues): DrizzleTarget | undefined {
 }
 
 function securityInput(context: CommandContext<Session>): SecurityInput {
-	const sensitiveColumns = csvOption(context.values, "sensitive-columns");
-
 	return {
 		appRole: stringOption(context.values, "app-role"),
-		sensitiveColumns: sensitiveColumns.length > 0 ? sensitiveColumns : DEFAULT_SENSITIVE_COLUMNS,
+		sensitiveColumns: csvOption(context.values, "sensitive-columns"),
 		tenantColumns: listOption(context.values, "tenant-column"),
 	};
 }

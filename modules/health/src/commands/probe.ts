@@ -1,11 +1,11 @@
-import { outputSchemas } from "@packages/contract/outputs";
+import { type CommandResult, outputSchemas } from "@packages/contract/outputs";
 import { type Command, stringOption } from "@packages/kit/command";
 import { age, bytes, int, pct } from "@packages/kit/format";
 import { type JsonObject, num, optNum, optStr, str } from "@packages/kit/values";
 import { EXPLAIN_OPTIONS } from "@packages/pg/capabilities";
 import { readExtensions, readSettings } from "@packages/pg/catalog";
 import type { Session } from "@packages/pg/connection";
-import { findPostgresImages, type ImageRef, resolveRepo } from "@packages/pg/repo-images";
+import { findPostgresImages, resolveRepo } from "@packages/pg/repo-images";
 import type { Ui } from "@packages/tui/ui";
 import { readTopTables, TOP_TABLES } from "../infrastructure/top-tables.ts";
 
@@ -25,31 +25,15 @@ export const probeCommand: Command<Session> = {
 			tables: await readTopTables(tx),
 		}));
 		const mismatches = images.filter((image) => image.major !== undefined && image.major !== capabilities.major);
-		const json = { server: capabilities, repo, images, mismatches, ...data };
+		const probe = outputSchemas.probe.parse({ server: capabilities, repo, images, mismatches, ...data });
 
-		return { text: probeText(json, context.ui), json: outputSchemas.probe.parse(json) };
+		return { text: probeText(probe, context.ui), json: probe };
 	},
 };
 
-interface ProbeJson {
-	server: {
-		version: string;
-		versionNum: number;
-		major: number;
-		explainOptions: string[];
-		expectedButRefused: string[];
-		buffersImplied: boolean;
-		plannerFeatures: { since: number; feature: string; consequence: string }[];
-	};
-	repo: string | undefined;
-	images: ImageRef[];
-	mismatches: ImageRef[];
-	settings: JsonObject[];
-	extensions: JsonObject[];
-	tables: JsonObject[];
-}
+type Probe = CommandResult<"probe">;
 
-function probeText(probe: ProbeJson, ui: Ui): string {
+function probeText(probe: Probe, ui: Ui): string {
 	const server = probe.server;
 	const refused =
 		server.expectedButRefused.length > 0
@@ -82,7 +66,7 @@ function probeText(probe: ProbeJson, ui: Ui): string {
 	].join("\n");
 }
 
-function imagesText(probe: ProbeJson): string {
+function imagesText(probe: Probe): string {
 	if (!probe.repo) return "no repo found (not in a git repository, pass --repo)";
 
 	if (probe.images.length === 0) return `no postgres image found in compose files or Dockerfiles under ${probe.repo}`;

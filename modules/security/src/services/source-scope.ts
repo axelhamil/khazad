@@ -3,7 +3,8 @@ import { type CodeHit, excerptOf } from "../domain/code-findings.ts";
 
 export type TypeScriptApi = typeof TS;
 
-interface ImportedName {
+interface LocalImport {
+	local: string;
 	module: string;
 	name: string;
 }
@@ -11,7 +12,7 @@ interface ImportedName {
 export interface FileScope {
 	ts: TypeScriptApi;
 	source: TS.SourceFile;
-	imports: Map<string, ImportedName>;
+	imports: Map<string, LocalImport>;
 	declarations: Map<string, TS.Node[]>;
 	reported: Set<TS.Node>;
 	hits: CodeHit[];
@@ -31,7 +32,7 @@ export function fileScope(ts: TypeScriptApi, fileName: string, text: string): Fi
 	return {
 		ts,
 		source,
-		imports: importsByName(ts, source),
+		imports: new Map(importedNames(ts, source).map((imported) => [imported.local, imported])),
 		declarations: declarationsByName(ts, source),
 		reported: new Set(),
 		hits: [],
@@ -58,19 +59,14 @@ export function isImportedNamespace(scope: FileScope, name: string): boolean {
 	return scope.imports.get(name)?.name === NAMESPACE;
 }
 
-function singleDeclaration(scope: FileScope, name: string, depth: number): TS.Node | undefined {
-	const declarations = scope.declarations.get(name) ?? [];
-	const [declaration] = declarations;
-
-	return depth < MAX_RESOLVE_DEPTH && declarations.length === 1 ? declaration : undefined;
-}
-
 function constInitializer(scope: FileScope, node: TS.Node, depth: number): TS.Expression | undefined {
-	if (!scope.ts.isIdentifier(node)) return undefined;
+	if (!scope.ts.isIdentifier(node) || depth >= MAX_RESOLVE_DEPTH) return undefined;
 
-	const declaration = singleDeclaration(scope, node.text, depth);
+	const [declaration, ...others] = scope.declarations.get(node.text) ?? [];
 
-	return declaration && isConstDeclaration(scope.ts, declaration) ? declaration.initializer : undefined;
+	if (!declaration || others.length > 0) return undefined;
+
+	return isConstDeclaration(scope.ts, declaration) ? declaration.initializer : undefined;
 }
 
 export function visibleDeclaration(scope: FileScope, identifier: TS.Identifier, depth: number): TS.Node | undefined {
@@ -133,6 +129,42 @@ export function unwrap(ts: TypeScriptApi, node: TS.Node): TS.Node {
 	return node;
 }
 
+export function methodName(ts: TypeScriptApi, call: TS.CallExpression): string | undefined {
+	return ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : undefined;
+}
+
+export function chainAbove(
+	ts: TypeScriptApi,
+	anchor: TS.CallExpression,
+): { top: TS.CallExpression; calls: TS.CallExpression[] } {
+	const calls = [anchor];
+	let top = anchor;
+
+	for (let next = parentCall(ts, top); next; next = parentCall(ts, top)) {
+		top = next;
+		calls.push(next);
+	}
+
+	return { top, calls };
+}
+
+function parentCall(ts: TypeScriptApi, call: TS.CallExpression): TS.CallExpression | undefined {
+	const access = call.parent;
+
+	if (!ts.isPropertyAccessExpression(access) || access.expression !== call) return undefined;
+
+	return ts.isCallExpression(access.parent) && access.parent.expression === access ? access.parent : undefined;
+}
+
+export function declaredValue(ts: TypeScriptApi, declaration: TS.Node): TS.Expression | undefined {
+	let current = declaration;
+
+	while (ts.isBindingElement(current) || ts.isObjectBindingPattern(current) || ts.isArrayBindingPattern(current))
+		current = current.parent;
+
+	return ts.isVariableDeclaration(current) ? current.initializer : undefined;
+}
+
 function declarationContainer(ts: TypeScriptApi, declaration: TS.Node): TS.Node | undefined {
 	for (let node = declaration.parent; node; node = node.parent)
 		if (ts.isBlock(node) || ts.isSourceFile(node) || ts.isFunctionLike(node) || ts.isIterationStatement(node, false))
@@ -149,26 +181,28 @@ function scriptKind(ts: TypeScriptApi, fileName: string): TS.ScriptKind {
 	return /\.[cm]?js$/.test(fileName) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
 }
 
-function importsByName(ts: TypeScriptApi, source: TS.SourceFile): Map<string, ImportedName> {
-	const imports = new Map<string, ImportedName>();
-
-	for (const statement of source.statements) {
-		if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+export function importedNames(ts: TypeScriptApi, source: TS.SourceFile): LocalImport[] {
+	return source.statements.flatMap((statement) => {
+		if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) return [];
 
 		const module = statement.moduleSpecifier.text;
-		const clause = statement.importClause;
-		const bindings = clause?.namedBindings;
 
-		if (clause?.name) imports.set(clause.name.text, { module, name: "default" });
+		return clauseNames(ts, statement.importClause).map(({ local, name }) => ({ local, module, name }));
+	});
+}
 
-		if (bindings && ts.isNamespaceImport(bindings)) imports.set(bindings.name.text, { module, name: NAMESPACE });
+function clauseNames(ts: TypeScriptApi, clause: TS.ImportClause | undefined): { local: string; name: string }[] {
+	const bindings = clause?.namedBindings;
+	const names = clause?.name ? [{ local: clause.name.text, name: "default" }] : [];
 
-		if (bindings && ts.isNamedImports(bindings))
-			for (const element of bindings.elements)
-				imports.set(element.name.text, { module, name: (element.propertyName ?? element.name).text });
-	}
+	if (!bindings) return names;
 
-	return imports;
+	if (ts.isNamespaceImport(bindings)) return [...names, { local: bindings.name.text, name: NAMESPACE }];
+
+	return [
+		...names,
+		...bindings.elements.map(({ name, propertyName }) => ({ local: name.text, name: (propertyName ?? name).text })),
+	];
 }
 
 function declarationsByName(ts: TypeScriptApi, source: TS.SourceFile): Map<string, TS.Node[]> {

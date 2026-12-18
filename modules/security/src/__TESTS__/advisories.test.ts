@@ -1,36 +1,24 @@
 import { describe, expect, test } from "bun:test";
-import { type Advisory, DRIZZLE_ORM_ADVISORIES } from "../domain/drizzle-orm-advisories.ts";
-import { advisoryProblems, matchingAdvisories } from "../services/advisories.ts";
+import { DRIZZLE_ORM_ADVISORIES } from "../domain/drizzle-orm-advisories.ts";
+import { matchingAdvisories } from "../services/advisories.ts";
 
-const SOUND: Advisory = {
-	id: "GHSA-gpj5-g38j-94v9",
-	cve: "CVE-2026-39356",
-	summary: "SQL injection via improperly escaped SQL identifiers",
-	source: "https://github.com/advisories/GHSA-gpj5-g38j-94v9",
-	ranges: [{ introduced: "0.0.0", fixed: "0.45.2" }],
-};
+const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
 describe("the committed drizzle-orm advisory table", () => {
-	test("has a sound shape", () => {
-		expect(advisoryProblems(DRIZZLE_ORM_ADVISORIES)).toEqual([]);
-	});
+	test("has a sound shape: GHSA id, CVE id, https source, summary, ordered semver ranges", () => {
+		for (const { id, cve, source, summary, ranges } of DRIZZLE_ORM_ADVISORIES) {
+			expect(id).toMatch(/^GHSA(?:-[23456789cfghjmpqrvwx]{4}){3}$/);
+			expect(cve).toMatch(/^CVE-\d{4}-\d{4,}$/);
+			expect(source).toMatch(/^https:\/\/\S+$/);
+			expect(summary.trim()).not.toBe("");
+			expect(ranges).not.toBeEmpty();
 
-	test("rejects an entry without an https source URL", () => {
-		expect(advisoryProblems([{ ...SOUND, source: "" }])).toEqual([
-			"GHSA-gpj5-g38j-94v9: the source must be an https URL",
-		]);
-	});
-
-	test("rejects an inverted range", () => {
-		expect(advisoryProblems([{ ...SOUND, ranges: [{ introduced: "0.45.2", fixed: "0.30.0" }] }])).toEqual([
-			"GHSA-gpj5-g38j-94v9: range 0.45.2 to 0.30.0 is inverted or empty",
-		]);
-	});
-
-	test("rejects a version that is no semver", () => {
-		expect(advisoryProblems([{ ...SOUND, ranges: [{ introduced: "0", fixed: "0.45.2" }] }])).toEqual([
-			'GHSA-gpj5-g38j-94v9: "0" is no semver version',
-		]);
+			for (const { introduced, fixed } of ranges) {
+				expect(introduced).toMatch(VERSION);
+				expect(fixed).toMatch(VERSION);
+				expect(Bun.semver.order(introduced, fixed)).toBe(-1);
+			}
+		}
 	});
 });
 

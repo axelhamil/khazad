@@ -1,5 +1,4 @@
 import type { Session } from "@packages/pg/connection";
-import { DEFAULT_SENSITIVE_COLUMNS } from "./domain/security-rules.ts";
 import { readSecurityAudit, type SecurityAudit, type SecurityInput } from "./infrastructure/security-findings.ts";
 
 /**
@@ -8,10 +7,5 @@ import { readSecurityAudit, type SecurityAudit, type SecurityInput } from "./inf
  */
 export const catalogSecurity = {
 	read: (session: Session, input: SecurityInput): Promise<SecurityAudit> =>
-		session.transaction("read", (tx) =>
-			readSecurityAudit(tx, {
-				...input,
-				sensitiveColumns: input.sensitiveColumns.length > 0 ? input.sensitiveColumns : DEFAULT_SENSITIVE_COLUMNS,
-			}),
-		),
+		session.transaction("read", (tx) => readSecurityAudit(tx, input)),
 };
