@@ -306,12 +306,16 @@ CREATE INDEX CONCURRENTLY "users_email_idx" ON "users" USING btree ("email");
 
 **khazad.** The GitHub Action runs khazad on the pull request against the service Postgres of your job, uploads SARIF to code scanning and keeps one comment up to date. Inputs and a full workflow: [docs/github-action.md](docs/github-action.md).
 
+<!-- x-release-please-start-version -->
+
 ```yaml
-- uses: axelhamil/khazad@v1
+- uses: axelhamil/khazad@v0.1.1
   with:
     setup-command: psql "$DATABASE_URL" -f db/schema.sql
     snippets: khazad/orders-list.ts
 ```
+
+<!-- x-release-please-end -->
 
 **Fix.** Old debt does not block new work: `baseline accept` keeps known findings in a committed `.khazad/baseline.json`, and `--fail-on new` fails only on what it does not hold. `--record`, `diff` and `report` cover the same outside the Action. Exit codes are in the [commands](#commands) reference.
 

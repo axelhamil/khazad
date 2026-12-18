@@ -2,11 +2,16 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { CryptoHasher, spawnSync } from "bun";
+import manifest from "../../.release-please-manifest.json";
+import releaseConfig from "../../release-please-config.json";
+import { actionPinProblems } from "./action-pins.ts";
 import { buildPackage } from "./build-package.ts";
+import { trackedFiles } from "./tracked-files.ts";
 
 const REQUIRED_DIRS = ["tools/agents/generated", "docs/rules"];
 const FORBIDDEN = [/__TESTS__/, /\.test\.ts$/, /^fixtures\//, /\.superpowers/, /^src\//, /^apps\//];
 const NPM_TOKENS = ["NODE_AUTH_TOKEN", "NPM_TOKEN"];
+const RELEASE_HISTORY = "CHANGELOG.md";
 
 /** Problems of the file list `npm pack` would publish: assets missing, tests, fixtures or sources inside. */
 export function packedFileProblems(files: readonly string[]): string[] {
@@ -38,6 +43,15 @@ export function installScriptProblems(readme: string, scriptSha256: string): str
 	return readme.includes(scriptSha256) ? [] : [`README.md must pin the sha256 of scripts/install.sh: ${scriptSha256}`];
 }
 
+function docPinProblems(root: string): string[] {
+	const docs = trackedFiles(root, ["*.md"])
+		.filter((path) => path !== RELEASE_HISTORY)
+		.map((path) => ({ path, text: readFileSync(join(root, path), "utf8") }));
+	const bumpedPaths = releaseConfig.packages["."]["extra-files"].map((file) => file.path);
+
+	return actionPinProblems(docs, manifest["."], bumpedPaths);
+}
+
 function packedFiles(packageDir: string): string[] {
 	const result = spawnSync(["npm", "pack", "--dry-run", "--json"], { cwd: packageDir });
 
@@ -66,6 +80,7 @@ async function main(): Promise<number> {
 				readFileSync(join(root, "README.md"), "utf8"),
 				new CryptoHasher("sha256").update(script).digest("hex"),
 			),
+			...docPinProblems(root),
 		];
 
 		for (const problem of problems) console.error(problem);

@@ -21,7 +21,11 @@
 	],
 	"packages": {
 		".": {
-			"extra-files": [{ "type": "generic", "path": "action.yml" }]
+			"extra-files": [
+				{ "type": "generic", "path": "action.yml" },
+				{ "type": "generic", "path": "README.md" },
+				{ "type": "generic", "path": "docs/github-action.md" }
+			]
 		}
 	}
 }

@@ -6,6 +6,7 @@ Versions, tags and `CHANGELOG.md` are written by [release-please](https://github
 
 - `.github/workflows/release.yml` runs on every push to `dev` with a GitHub App token (`vars.BOT_CLIENT_ID`, `secrets.BOT_PRIVATE_KEY`); without the variable the job is skipped.
 - It reads the Conventional Commits since the last release and opens or updates one release pull request (`chore: release <version>`) that bumps `package.json`, `.release-please-manifest.json` and writes `CHANGELOG.md`.
+- It also bumps the version in the `extra-files` of `release-please-config.json`: the CLI `action.yml` installs and the release tag in the `uses: axelhamil/khazad` examples of the docs, between `x-release-please-start-version` and `x-release-please-end` HTML comments. `check:package` fails on an example that pins another ref or that the next release would not bump.
 - Sections come from `release-please-config.json`: Features, Bug Fixes, Performance, Refactor, Reverts; `docs`, `test`, `chore` and `ci` stay out of the changelog.
 - Versioning: `bump-minor-pre-major` keeps breaking changes on the minor while in `0.x`; the first release is `0.1.0`.
 - Merging the release pull request creates the tag `v<version>` and the GitHub release.
