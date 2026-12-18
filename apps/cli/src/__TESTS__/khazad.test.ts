@@ -374,7 +374,22 @@ describe("audit --security", () => {
 				 CREATE POLICY via_parent ON children USING (parent_id IN (SELECT id FROM parents WHERE tenant_id = 1));
 				 CREATE TABLE drifted (id int, tenant_id int, owner_id int);
 				 ALTER TABLE drifted ENABLE ROW LEVEL SECURITY;
-				 CREATE POLICY own ON drifted USING (owner_id = 1);`,
+				 CREATE POLICY own ON drifted USING (owner_id = 1);
+				 CREATE TABLE leaky (id int, tenant_id int);
+				 ALTER TABLE leaky ENABLE ROW LEVEL SECURITY;
+				 CREATE POLICY tenant_iso ON leaky USING (tenant_id = 1);
+				 CREATE POLICY public_read ON leaky FOR SELECT USING (true);
+				 CREATE TABLE loose (id int, tenant_id int);
+				 ALTER TABLE loose ENABLE ROW LEVEL SECURITY;
+				 CREATE POLICY via_any_parent ON loose USING (EXISTS (SELECT 1 FROM parents p WHERE p.tenant_id = 1));
+				 CREATE TABLE gated (id int, tenant_id int, owner_id int);
+				 ALTER TABLE gated ENABLE ROW LEVEL SECURITY;
+				 CREATE POLICY tenant_gate ON gated AS RESTRICTIVE USING (tenant_id = 1);
+				 CREATE POLICY own ON gated USING (owner_id = 1);
+				 CREATE TABLE half_gated (id int, tenant_id int, owner_id int);
+				 ALTER TABLE half_gated ENABLE ROW LEVEL SECURITY;
+				 CREATE POLICY tenant_gate ON half_gated AS RESTRICTIVE FOR SELECT USING (tenant_id = 1);
+				 CREATE POLICY own ON half_gated USING (owner_id = 1);`,
 			);
 
 			try {
@@ -388,7 +403,12 @@ describe("audit --security", () => {
 
 				expect(flagged(output, "tenant_table_without_rls")).toEqual(["public.open_notes", "public.parents"]);
 				expect(flagged(output, "rls_enabled_without_policy")).toEqual(["public.locked"]);
-				expect(flagged(output, "rls_policy_tenant_drift")).toEqual(["public.drifted"]);
+				expect(flagged(output, "rls_policy_tenant_drift")).toEqual([
+					"public.drifted",
+					"public.half_gated",
+					"public.leaky",
+					"public.loose",
+				]);
 			} finally {
 				await commitSql(url18, "DROP DATABASE khazad_tenant");
 			}

@@ -43,7 +43,7 @@ export function createSecurityCommand(deps: SecurityCheckDeps): Command<Session>
 			"                  and join conditions name no tenant column, is reported; a predicate it cannot read (a",
 			"                  variable, a helper, $dynamic) is skipped; mark an admin query with a comment",
 			"                  `// khazad-ignore tenant_predicate_missing` on its line or above its statement; the catalog",
-			"                  side lists its tables without RLS and RLS whose policies read no tenant column",
+			"                  side lists its tables without RLS and RLS with a policy that opens every tenant",
 			"  --migrations D  drizzle-kit out folder (config drizzle.migrations, default <repo>/drizzle when it exists):",
 			"                  the security rules of `migrations lint`, no lock rule",
 			"  --app-role N    role the app connects as (config security.appRole), --sensitive-columns as in audit",

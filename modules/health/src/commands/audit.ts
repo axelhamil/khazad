@@ -50,9 +50,9 @@ export function createAuditCommand(renderer: DdlRenderer): Command<Session> {
 			`  --sensitive-columns a,b  column name fragments (config security.sensitiveColumns, default`,
 			`                           ${DEFAULT_SENSITIVE_COLUMNS.join(",")}), reported as hints`,
 			"  --tenant-column C        tenant column, `col`, `table.col` or `schema.table.col`, repeatable (config",
-			"                           tenantColumns): its tables without RLS, and RLS whose policies read no tenant",
-			"                           column, are reported; without it those rules are listed as not checked. RLS",
-			"                           on without any policy is reported on every table",
+			"                           tenantColumns): its tables without RLS, and RLS with a permissive policy that",
+			"                           opens every tenant, are reported; without it those rules are listed as not",
+			"                           checked. RLS on without any policy is reported on every table",
 		].join("\n"),
 		run: async (context) => {
 			const target = drizzleTarget(context.values);

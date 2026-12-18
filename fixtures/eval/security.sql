@@ -60,6 +60,21 @@ CREATE POLICY via_task ON sec.tenant_comments
 CREATE TABLE sec.tenant_invoices (id int PRIMARY KEY, tenant_id int NOT NULL, owner_id int NOT NULL);
 ALTER TABLE sec.tenant_invoices ENABLE ROW LEVEL SECURITY;
 CREATE POLICY own_rows ON sec.tenant_invoices USING (owner_id = current_setting('app.user_id')::int);
+-- rls_policy_tenant_drift: tenant_receipts' tenant policy is OR'ed with a permissive USING (true) one,
+-- tenant_files' policy reads another table's tenant_id without tying it to the row: both show every tenant.
+-- tenant_orders' owner policy sits under a restrictive tenant policy, which keeps the isolation.
+CREATE TABLE sec.tenant_receipts (id int PRIMARY KEY, tenant_id int NOT NULL);
+ALTER TABLE sec.tenant_receipts ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON sec.tenant_receipts USING (tenant_id = current_setting('app.tenant_id')::int);
+CREATE POLICY public_read ON sec.tenant_receipts FOR SELECT USING (true);
+CREATE TABLE sec.tenant_files (id int PRIMARY KEY, tenant_id int NOT NULL);
+ALTER TABLE sec.tenant_files ENABLE ROW LEVEL SECURITY;
+CREATE POLICY via_any_task ON sec.tenant_files
+	USING (EXISTS (SELECT 1 FROM sec.tenant_tasks t WHERE t.tenant_id = current_setting('app.tenant_id')::int));
+CREATE TABLE sec.tenant_orders (id int PRIMARY KEY, tenant_id int NOT NULL, owner_id int NOT NULL);
+ALTER TABLE sec.tenant_orders ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant_gate ON sec.tenant_orders AS RESTRICTIVE USING (tenant_id = current_setting('app.tenant_id')::int);
+CREATE POLICY own_rows ON sec.tenant_orders USING (owner_id = current_setting('app.user_id')::int);
 
 -- public_default_privileges: new tables in sec_open go to PUBLIC, those in sec to one role. Last, so the
 -- tables above keep their own grants.

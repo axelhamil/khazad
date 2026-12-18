@@ -22,6 +22,7 @@ const PLANTED = [
 	"execute_dynamic_string at eval/drizzle-app/src/security/execute-dynamic.ts:7",
 	"sql_string_concatenation at eval/drizzle-app/src/security/concatenated-query.ts:8",
 	"tenant_predicate_missing at eval/drizzle-app/src/security/tenant-missing.ts:9",
+	"tenant_predicate_missing at eval/drizzle-app/src/security/tenant-or.ts:9",
 	"where_may_be_undefined at eval/drizzle-app/src/security/lost-filter.ts:14",
 	"write_without_where at eval/drizzle-app/src/security/write-without-where.ts:8",
 	"mass_assignment at eval/drizzle-app/src/security/mass-assignment.ts:12",
@@ -49,6 +50,8 @@ const PLANTED = [
 	"sensitive_column_plain_text on sec.accounts.password",
 	"tenant_table_without_rls on sec.tenant_projects",
 	"rls_policy_tenant_drift on sec.tenant_invoices",
+	"rls_policy_tenant_drift on sec.tenant_receipts",
+	"rls_policy_tenant_drift on sec.tenant_files",
 	"rls_enabled_without_policy on sec.tenant_notes",
 ];
 
@@ -66,6 +69,7 @@ const CONTROLS = [
 	"tenant_table_without_rls on sec.tenant_tasks",
 	"rls_policy_tenant_drift on sec.tenant_tasks",
 	"rls_policy_tenant_drift on sec.tenant_comments",
+	"rls_policy_tenant_drift on sec.tenant_orders",
 	"rls_enabled_without_policy on sec.tenant_tasks",
 ];
 

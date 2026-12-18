@@ -542,6 +542,15 @@ export const DEFECTS: readonly Defect[] = [
 		},
 	},
 	{
+		id: "tenant-predicate-or",
+		command: "security",
+		args: tenantScan("tenant-or.ts"),
+		expect: {
+			rules: ["tenant_predicate_missing"],
+			location: { rule: "tenant_predicate_missing", file: join(SECURITY_DIR, "tenant-or.ts"), line: 9 },
+		},
+	},
+	{
 		id: "tenant-predicate-owner-join",
 		command: "security",
 		args: tenantScan("tenant-owner-join.ts"),
@@ -564,12 +573,15 @@ export const DEFECTS: readonly Defect[] = [
 			flagged: [
 				{ rule: "tenant_table_without_rls", object: "sec.tenant_projects" },
 				{ rule: "rls_policy_tenant_drift", object: "sec.tenant_invoices" },
+				{ rule: "rls_policy_tenant_drift", object: "sec.tenant_receipts" },
+				{ rule: "rls_policy_tenant_drift", object: "sec.tenant_files" },
 				{ rule: "rls_enabled_without_policy", object: "sec.tenant_notes" },
 			],
 			notFlagged: [
 				{ rule: "tenant_table_without_rls", object: "sec.tenant_tasks" },
 				{ rule: "rls_policy_tenant_drift", object: "sec.tenant_tasks" },
 				{ rule: "rls_policy_tenant_drift", object: "sec.tenant_comments" },
+				{ rule: "rls_policy_tenant_drift", object: "sec.tenant_orders" },
 				{ rule: "rls_enabled_without_policy", object: "sec.tenant_tasks" },
 			],
 		},
