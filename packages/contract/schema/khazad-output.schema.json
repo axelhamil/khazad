@@ -2685,6 +2685,55 @@
 						"report": {
 							"description": "absolute path of report.md, absent while an agent hook is pending",
 							"type": "string"
+						},
+						"agent": {
+							"type": "object",
+							"properties": {
+								"cli": {
+									"description": "the agent CLI spawned at the hooks (claude, opencode), null when none",
+									"type": ["string", "null"]
+								},
+								"reason": {
+									"description": "why no agent CLI was spawned: --agent none, none on PATH, or a harness session",
+									"type": "string"
+								},
+								"model": {
+									"description": "--model, as passed to the agent CLI",
+									"type": "string"
+								},
+								"calls": {
+									"type": "integer",
+									"minimum": -9007199254740991,
+									"maximum": 9007199254740991,
+									"description": "agent CLI calls of the whole run, resumes included"
+								},
+								"inputTokens": {
+									"type": "number"
+								},
+								"outputTokens": {
+									"type": "number"
+								},
+								"cacheReadTokens": {
+									"type": "number"
+								},
+								"cacheWriteTokens": {
+									"type": "number"
+								},
+								"costUsd": {
+									"type": "number",
+									"description": "as the agent CLI reported it, 0 when it reported none"
+								}
+							},
+							"required": [
+								"cli",
+								"calls",
+								"inputTokens",
+								"outputTokens",
+								"cacheReadTokens",
+								"cacheWriteTokens",
+								"costUsd"
+							],
+							"additionalProperties": false
 						}
 					},
 					"required": ["run", "dir", "top", "resumed", "stages", "queries", "pending"],

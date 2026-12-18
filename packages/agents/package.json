@@ -5,6 +5,7 @@
 	"type": "module",
 	"exports": {
 		"./generate": "./src/generate.ts",
+		"./headless": "./src/headless.ts",
 		"./install": "./src/install.ts",
 		"./sync": "./src/sync.ts",
 		"./token-budget": "./src/token-budget.ts"

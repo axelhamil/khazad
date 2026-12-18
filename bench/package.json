@@ -8,6 +8,7 @@
 		"test": "bun test --isolate"
 	},
 	"dependencies": {
+		"@packages/agents": "workspace:*",
 		"@packages/contract": "workspace:*",
 		"@packages/kit": "workspace:*",
 		"@packages/pg": "workspace:*",
