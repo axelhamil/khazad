@@ -6,7 +6,7 @@
 		{
 			"name": "khazad",
 			"source": "./",
-			"description": "The sql-optimizer agent and the /khazad-audit, /khazad-pr, /khazad-slow and /khazad-autopilot commands"
+			"description": "The sql-optimizer agent and the /khazad-audit, /khazad-pr, /khazad-security, /khazad-slow and /khazad-autopilot commands"
 		}
 	]
 }

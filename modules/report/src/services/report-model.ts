@@ -1,6 +1,6 @@
 import type { Envelope } from "@packages/contract/envelope";
 import { type CommandResult, outputSchemas } from "@packages/contract/outputs";
-import { SARIF_LEVEL } from "@packages/contract/sarif";
+import { SARIF_LEVEL, securitySeverityOf } from "@packages/contract/sarif";
 import { storedVerdict } from "@packages/contract/verifier";
 import { UsageError } from "@packages/kit/errors";
 import { truncate } from "@packages/kit/format";
@@ -23,8 +23,9 @@ const PLAN_LINES = 60;
  * The report model of a `--json` run: findings with their severity (the SARIF level of the rule),
  * statements with their plan excerpt and verdict, index proposals with their Drizzle line.
  * Contract: a pure function of the envelope; throws `UsageError` for a failed run or a command with no template
- * (`explain`, `compare`, `investigate`, `advise-index`, `drizzle` and `verify` have one). A verify run shows the
- * proposed verdict and the sql-verifier's, or `unverified` when none is attached.
+ * (`explain`, `compare`, `investigate`, `advise-index`, `drizzle`, `verify` and `security` have one). A verify run
+ * shows the proposed verdict and the sql-verifier's, or `unverified` when none is attached. A security rule's
+ * finding carries its `security-severity` band, from any command.
  */
 export function modelOf(envelope: Envelope): ReportModel {
 	if (!envelope.ok)
@@ -43,9 +44,11 @@ export function modelOf(envelope: Envelope): ReportModel {
 			return drizzleModel(outputSchemas.drizzle.parse(envelope.result));
 		case "verify":
 			return verifyModel(outputSchemas.verify.parse(envelope.result));
+		case "security":
+			return securityModel(outputSchemas.security.parse(envelope.result));
 		default:
 			throw new UsageError(
-				`no report template for ${envelope.command}: render an investigate, explain, compare, advise-index, drizzle or verify run`,
+				`no report template for ${envelope.command}: render an investigate, explain, compare, advise-index, drizzle, verify or security run`,
 			);
 	}
 }
@@ -64,6 +67,7 @@ function finding(source: ContractFinding, subject: string): ReportFinding {
 		buffers: source.buffers,
 		costMs: source.costMs,
 		location: source.location ? `${source.location.file}:${source.location.line}` : undefined,
+		security: securitySeverityOf(source.rule),
 	};
 }
 
@@ -207,4 +211,18 @@ function verification(result: CommandResult<"verify">): ReportVerification {
 	if (result.verified.decision === "confirmed") return { proposed, verified, reason: result.verified.reason };
 
 	return { proposed, verified, reason: result.verified.reason, counterexample: { ...result.verified.counterexample } };
+}
+
+function securityModel(result: CommandResult<"security">): ReportModel {
+	return {
+		...emptyModel("security"),
+		findings: result.findings.map((item) => finding(item, sourceOf(item))),
+		skipped: result.notChecked.map((entry) => `not checked: ${entry.rules.join(", ")}: ${entry.reason}`),
+	};
+}
+
+function sourceOf(item: CommandResult<"security">["findings"][number]): string {
+	if (item.scope) return `catalog, ${item.scope}`;
+
+	return item.location?.file.endsWith(".sql") ? "migration" : "code";
 }

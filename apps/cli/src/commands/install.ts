@@ -33,7 +33,7 @@ const SHARED: Pick<Command<unknown>, "summary" | "options" | "help"> = {
 		"  --dir D           agents directory (default ~/.claude/agents, ~/.config/opencode/agents, ~/.codex/agents);",
 		"                    also the commands directory when --commands-dir is not given",
 		"  --commands-dir C  commands directory (default ~/.claude/commands, ~/.config/opencode/commands, and for Codex",
-		"                    skills in $HOME/.agents/skills): /khazad-audit, /khazad-pr, /khazad-slow, /khazad-autopilot",
+		"                    skills in $HOME/.agents/skills): /khazad-audit, /khazad-pr, /khazad-security, /khazad-slow, /khazad-autopilot",
 		"                    ($khazad-audit... on Codex)",
 		"  --copy            copy the files instead of linking them to tools/agents/generated (default outside a checkout)",
 		"  --force           replace a file khazad did not write; without it such a file is skipped and reported",

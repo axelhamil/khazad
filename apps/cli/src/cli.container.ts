@@ -3,6 +3,7 @@ import { createDrizzleCommands } from "@modules/drizzle/drizzle.module";
 import { installedPackage } from "@modules/drizzle/installed-packages";
 import { renderIndexDdl } from "@modules/drizzle/services/drizzle-ddl";
 import { captureStatements, drizzleSummary } from "@modules/drizzle/services/emitted-statements";
+import { catalogSecurity } from "@modules/health/catalog-security";
 import { createHealthCommands } from "@modules/health/health.module";
 import { createIndexAdvisorCommands, type IndexAdvisorDeps } from "@modules/index-advisor/index-advisor.module";
 import type { EmittedQuerySource } from "@modules/measure/application/ports/emitted-query-source.port";
@@ -10,6 +11,7 @@ import { indexMeasurer } from "@modules/measure/index-measurer";
 import { createMeasureCommands } from "@modules/measure/measure.module";
 import { queryMeasurer } from "@modules/measure/query-measurer";
 import { createMigrationLintCommands } from "@modules/migration-lint/migration-lint.module";
+import { migrationSecurity } from "@modules/migration-lint/security-lint";
 import { createPrismaCommands } from "@modules/prisma/prisma.module";
 import { capturePrismaStatements } from "@modules/prisma/services/emitted-statements";
 import { renderPrismaIndex } from "@modules/prisma/services/prisma-ddl";
@@ -114,7 +116,11 @@ export const COMMANDS: Command<Session>[] = orderForHelp(
 		...createHealthCommands({ renderer: { render: renderIndexDdl } }),
 		...createMeasureCommands({ emittedQueries }),
 		...createDrizzleCommands({ measurer: queryMeasurer }),
-		...createSecurityCommands({ packages: { resolve: installedPackage } }),
+		...createSecurityCommands({
+			packages: { resolve: installedPackage },
+			migrations: migrationSecurity,
+			catalog: catalogSecurity,
+		}),
 		...createPrismaCommands({ measurer: queryMeasurer }),
 		...createIndexAdvisorCommands(indexAdvisor),
 		...createAutopilotCommands(autopilot),

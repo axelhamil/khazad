@@ -1,6 +1,12 @@
 import { EXIT } from "@packages/contract/exit-codes";
 import { RULE_IDS } from "@packages/contract/rule-ids";
-import type { ContractFinding } from "@packages/contract/sarif";
+import {
+	type ContractFinding,
+	isSecuritySeverity,
+	SECURITY_SEVERITY_FLOOR,
+	type SecuritySeverity,
+	securitySeverityOf,
+} from "@packages/contract/sarif";
 import type { CommandFinding, CommandOutput } from "@packages/kit/command";
 import { errorKind, UsageError } from "@packages/kit/errors";
 
@@ -11,10 +17,12 @@ export type Regressions = (findings: readonly CommandFinding[]) => readonly unkn
 export type FailOn = (findings: readonly CommandFinding[]) => boolean;
 
 const KNOWN_RULES = new Set<string>(RULE_IDS);
+const SEVERITIES = Object.keys(SECURITY_SEVERITY_FLOOR).join(", ");
 
 /**
  * Reads `--fail-on`: `none` never fails, `any` fails on any finding, `new` fails when `regressions`
- * returns something (a finding the baseline does not cover), a comma list of rule ids fails
+ * returns something (a finding the baseline does not cover), a security severity (`critical`, `high`,
+ * `medium`, `low`) fails on a security finding of that band or above, a comma list of rule ids fails
  * when one of them is found. Contract: throws a UsageError naming the unknown ids and listing the valid ones.
  */
 export function parseFailOn(raw: string, regressions: Regressions): FailOn {
@@ -24,6 +32,8 @@ export function parseFailOn(raw: string, regressions: Regressions): FailOn {
 
 	if (raw === "new") return (findings) => regressions(findings).length > 0;
 
+	if (isSecuritySeverity(raw)) return (findings) => findings.some((finding) => reaches(finding, raw));
+
 	const rules = raw
 		.split(",")
 		.map((rule) => rule.trim())
@@ -32,12 +42,18 @@ export function parseFailOn(raw: string, regressions: Regressions): FailOn {
 
 	if (rules.length === 0 || unknown.length > 0)
 		throw new UsageError(
-			`--fail-on expects none, any, new or rule ids separated by commas (unknown: ${unknown.map((rule) => `"${rule}"`).join(", ") || "empty"}). Valid ids: ${RULE_IDS.join(", ")}.`,
+			`--fail-on expects none, any, new, a security severity (${SEVERITIES}) or rule ids separated by commas (unknown: ${unknown.map((rule) => `"${rule}"`).join(", ") || "empty"}). Valid ids: ${RULE_IDS.join(", ")}.`,
 		);
 
 	const wanted = new Set(rules);
 
 	return (findings) => findings.some((finding) => wanted.has(finding.rule));
+}
+
+function reaches(finding: CommandFinding, floor: SecuritySeverity): boolean {
+	const band = securitySeverityOf(finding.rule);
+
+	return band !== undefined && SECURITY_SEVERITY_FLOOR[band] >= SECURITY_SEVERITY_FLOOR[floor];
 }
 
 /** Every finding a command output reports, the only ones `--fail-on` sees. */

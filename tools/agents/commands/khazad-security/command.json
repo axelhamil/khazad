@@ -1,0 +1,6 @@
+{
+	"name": "khazad-security",
+	"description": "Check the security of a Drizzle repo and its local PostgreSQL database with khazad: injection routes in the code, migrations, roles, grants and RLS, drizzle-orm CVEs. Read only.",
+	"argumentHint": "[package dir]",
+	"readOnlyCode": true
+}

@@ -123,6 +123,30 @@ export const SECURITY_RULE_META: Record<SecurityRuleId, SecurityRuleMeta> = {
 	policy_dropped: { severity: 6.5, cwe: 863 },
 };
 
+/**
+ * Lowest `security-severity` of each band, as GitHub code scanning ranks them: `--fail-on high` fails
+ * on a finding whose rule scores 7.0 or more.
+ */
+export const SECURITY_SEVERITY_FLOOR = { critical: 9.0, high: 7.0, medium: 4.0, low: 0.1 } as const;
+
+/** One band of `SECURITY_SEVERITY_FLOOR`. */
+export type SecuritySeverity = keyof typeof SECURITY_SEVERITY_FLOOR;
+
+/** Whether `value` names a band of `SECURITY_SEVERITY_FLOOR`. */
+export function isSecuritySeverity(value: string): value is SecuritySeverity {
+	return Object.hasOwn(SECURITY_SEVERITY_FLOOR, value);
+}
+
+/** The band a rule id falls in, undefined for a rule that is not a security rule. */
+export function securitySeverityOf(rule: string): SecuritySeverity | undefined {
+	if (!isSecurityRule(rule)) return undefined;
+
+	const score = SECURITY_RULE_META[rule].severity;
+	const bands: SecuritySeverity[] = ["critical", "high", "medium", "low"];
+
+	return bands.find((band) => score >= SECURITY_SEVERITY_FLOOR[band]);
+}
+
 interface SarifRule {
 	id: RuleId;
 	defaultConfiguration: { level: SarifLevel };

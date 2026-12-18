@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		"./security-lint": "./src/security-lint.ts",
 		"./migration-lint.module": "./src/migration-lint.module.ts"
 	},
 	"scripts": {

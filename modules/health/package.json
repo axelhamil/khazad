@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		"./catalog-security": "./src/catalog-security.ts",
 		"./health.module": "./src/health.module.ts"
 	},
 	"scripts": {

@@ -40,3 +40,7 @@ function filesUnder(path: string): string[] {
 function isSkipped(file: string): boolean {
 	return file.split(/[\\/]/).some((segment) => SKIPPED_DIRS.has(segment));
 }
+
+export function existingDir(path: string): string | undefined {
+	return existsSync(path) && statSync(path).isDirectory() ? path : undefined;
+}

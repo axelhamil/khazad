@@ -2,6 +2,8 @@ import { compareText } from "@packages/kit/values";
 
 export type Severity = "error" | "warning" | "note";
 
+type SecurityBand = "critical" | "high" | "medium" | "low";
+
 export interface ReportVerdict {
 	decision: string;
 	rule: string;
@@ -19,6 +21,7 @@ export interface ReportFinding {
 	buffers: number;
 	costMs: number;
 	location?: string;
+	security?: SecurityBand;
 }
 
 export interface ReportStatement {
@@ -55,7 +58,29 @@ export interface ReportModel {
 
 export const SEVERITIES: readonly Severity[] = ["error", "warning", "note"];
 
-export function bySeverity(findings: readonly ReportFinding[]): ReportFinding[] {
+const SECURITY_BANDS: readonly SecurityBand[] = ["critical", "high", "medium", "low"];
+
+export function securityFindings(findings: readonly ReportFinding[]): ReportFinding[] {
+	return findings
+		.filter((finding) => finding.security !== undefined)
+		.sort(
+			(a, b) =>
+				bandRank(a) - bandRank(b) ||
+				compareText(a.rule, b.rule) ||
+				compareText(a.location ?? a.node, b.location ?? b.node) ||
+				compareText(a.hint, b.hint),
+		);
+}
+
+export function otherFindings(findings: readonly ReportFinding[]): ReportFinding[] {
+	return bySeverity(findings.filter((finding) => finding.security === undefined));
+}
+
+function bandRank(finding: ReportFinding): number {
+	return finding.security ? SECURITY_BANDS.indexOf(finding.security) : SECURITY_BANDS.length;
+}
+
+function bySeverity(findings: readonly ReportFinding[]): ReportFinding[] {
 	return [...findings].sort(
 		(a, b) =>
 			SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) ||
