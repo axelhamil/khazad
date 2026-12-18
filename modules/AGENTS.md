@@ -8,7 +8,7 @@
   - `infrastructure/`: SQL and `Tx` work (a reader shared with another module goes to `@packages/pg/catalog`);
   - `application/ports/`: the ports the module needs;
   - root `src/<adapter>.ts`: what another module consumes through its own port (`query-measurer.ts`, `index-measurer.ts`).
-- Another module's capability goes through a port: the module declares its own copy of the interface in `src/application/ports/<noun>.port.ts`, `apps/cli/src/cli.container.ts` binds it. Never import another module, an app or `bench`; `@packages/*` only.
+- Another module's capability goes through a port: the module declares its own copy of the interface in `src/application/ports/<noun>.port.ts`, `apps/cli/src/cli.container.ts` binds it. A module imports `@packages/*` only.
 - `domain/` is pure: imports nothing outside its own `domain/`, `@packages/kit` and `@packages/contract/rule-ids` (no runtime built-in, no Zod either), holds no `Session` or `Tx`.
 - `commands/` is the top layer with the module file and the root adapters: `services/`, `infrastructure/`, `domain/` and `application/` never import it; what a command and a service share lives in the service.
 - `package.json` `exports` list only the files another workspace imports (by `apps/cli` or its tests), no barrel `index.ts`; each exported symbol has a JSDoc (`check:kit-jsdoc`). `apps/cli` reaches a module only through its module file, its ports and these `exports`.
