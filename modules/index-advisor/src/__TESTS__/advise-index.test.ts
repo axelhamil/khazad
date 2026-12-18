@@ -84,14 +84,18 @@ interface Scenario {
 	existing?: ExistingIndex[];
 	hypothetical?: HypotheticalCost[];
 	measured?: Record<string, { verdict: Verdict; size: number }>;
+	byParams?: Record<string, { hypothetical: HypotheticalCost[]; measured: Record<string, Verdict> }>;
 	drizzle?: boolean;
 	roots?: { table: string; root: string }[];
 	renderFails?: boolean;
 }
 
 function deps(scenario: Scenario) {
-	const withIndexes = mock(async (_session: Session, _input: AdviceQuery, ddls: string[]) => {
-		const result = scenario.measured?.[ddls[0] ?? ""] ?? { verdict: verdict("reject (noise)", 0), size: 8192 };
+	const withIndexes = mock(async (_session: Session, query: AdviceQuery, ddls: string[]) => {
+		const forParams = scenario.byParams?.[JSON.stringify(query.params)]?.measured[ddls[0] ?? ""];
+		const result = forParams
+			? { verdict: forParams, size: 8192 }
+			: (scenario.measured?.[ddls[0] ?? ""] ?? { verdict: verdict("reject (noise)", 0), size: 8192 });
 
 		return { verdict: result.verdict, indexSizeBytes: result.size };
 	});
@@ -107,10 +111,18 @@ function deps(scenario: Scenario) {
 			readQuery: async () => ({ query: QUERY.query, params: [] }),
 			verbosePlan: async () => TENANT_PLAN,
 			withIndexes,
-			hypothetical: async (_session, _input, ddls) =>
-				scenario.hypothetical
-					? { method: "hypopg", costs: scenario.hypothetical.filter((cost) => ddls.includes(cost.ddl)) }
-					: { method: "unavailable", costs: [] },
+			readAlsoParams: () => [],
+			hypothetical: async (_session, query, ddls) =>
+				scenario.byParams
+					? {
+							method: "hypopg",
+							costs: (scenario.byParams[JSON.stringify(query.params)]?.hypothetical ?? []).filter((cost) =>
+								ddls.includes(cost.ddl),
+							),
+						}
+					: scenario.hypothetical
+						? { method: "hypopg", costs: scenario.hypothetical.filter((cost) => ddls.includes(cost.ddl)) }
+						: { method: "unavailable", costs: [] },
 		},
 		catalog: {
 			list: async () => scenario.existing ?? [],
@@ -123,8 +135,16 @@ function deps(scenario: Scenario) {
 	return { dependencies, withIndexes, render };
 }
 
-function input(overrides: { top?: number; render?: AdviceInput["render"] } = {}) {
-	return { query: QUERY, maxKeyColumns: 3, top: overrides.top ?? 3, render: overrides.render };
+function input(overrides: { top?: number; render?: AdviceInput["render"]; params?: unknown[][] } = {}): AdviceInput {
+	const [params = [], ...alsoParams] = overrides.params ?? [];
+
+	return {
+		query: { ...QUERY, params },
+		alsoParams,
+		maxKeyColumns: 3,
+		top: overrides.top ?? 3,
+		render: overrides.render,
+	};
 }
 
 const DRIZZLE_REPO: AdviceInput["render"] = { orm: "drizzle", repo: "/repo", schema: ["/s.ts"] };
@@ -274,6 +294,50 @@ describe("advise-index use case", () => {
 		expect(result.winner).toBeUndefined();
 		expect(result.reason).toBe("no candidate wins");
 		expect(result.tried).toHaveLength(3);
+	});
+
+	test("a candidate the hot params never use is screened and kept on the cold ones, said in its verdict", async () => {
+		const { dependencies } = deps({
+			byParams: {
+				'["paris"]': { hypothetical: [], measured: { [TENANT]: verdict("reject (noise)", 0.001) } },
+				'["lyon"]': {
+					hypothetical: [{ ddl: TENANT, cost: 10, used: true }],
+					measured: { [TENANT]: verdict("keep", -0.76) },
+				},
+			},
+		});
+
+		const result = await adviseIndex(dependencies, SESSION, input({ params: [["paris"], ["lyon"]] }));
+
+		expect(result.winner).toMatchObject({ ddl: TENANT, params: ["lyon"] });
+		expect(result.winner?.verdict.decision).toBe("keep");
+		expect(result.tried[0]?.scenarios?.map((scenario) => scenario.params)).toEqual([["paris"], ["lyon"]]);
+	});
+
+	test("a keep on the cold params that grows the hot ones beyond 10 % is no winner", async () => {
+		const { dependencies } = deps({
+			byParams: {
+				'["paris"]': { hypothetical: [], measured: { [TENANT]: verdict("reject", 0.3) } },
+				'["lyon"]': {
+					hypothetical: [{ ddl: TENANT, cost: 10, used: true }],
+					measured: { [TENANT]: verdict("keep", -0.76) },
+				},
+			},
+		});
+
+		const result = await adviseIndex(dependencies, SESSION, input({ params: [["paris"], ["lyon"]] }));
+
+		expect(result.winner).toBeUndefined();
+		expect(result.tried[0]?.verdict).toMatchObject({ decision: "reject", bufferChange: 0.3 });
+	});
+
+	test("a candidate blocked by an unset visibility map: no winner yet, the reason says which VACUUM to run", async () => {
+		const blocked = { ...verdict("reject", 0.002), vacuumFirst: "public.events" };
+		const { dependencies } = deps({ measured: { [TENANT]: { verdict: blocked, size: 1 } } });
+
+		const result = await adviseIndex(dependencies, SESSION, input());
+
+		expect(result.reason).toContain("run VACUUM (ANALYZE) public.events");
 	});
 
 	test("columns already indexed, a reversed index too: nothing generated, nothing measured, no winner", async () => {

@@ -48,4 +48,29 @@ describe("compare verdict", () => {
 		expect(decide(before, measurement([20, 6, 7, 9], 1000), false).decision).toBe("reject (noise)");
 		expect(decide(before, measurement([20, 5, 5, 5], 1200), false).decision).toBe("reject");
 	});
+
+	test("an index able to answer alone, on a table whose visibility map is not set, says to VACUUM first", () => {
+		const before = measurement([20, 10, 11, 12], 1000);
+		const withIndex = (visibleShare: number): Measurement => ({
+			...measurement([20, 1, 1, 1], 1002),
+			indexes: [
+				{
+					name: "users_score_idx",
+					ddl: "CREATE INDEX ON users (score)",
+					sizeBytes: 8192,
+					used: true,
+					table: "users",
+					visibleShare,
+					indexOnly: true,
+				},
+			],
+		});
+
+		const unset = decide(before, withIndex(0), true);
+
+		expect(unset).toMatchObject({ decision: "reject", rule: "visibility map set", vacuumFirst: "users" });
+		expect(unset.reason).toContain("VACUUM (ANALYZE) users");
+		expect(decide(before, withIndex(1), true)).toMatchObject({ rule: "shared hit + read do not grow" });
+		expect(decide(before, withIndex(1), true).vacuumFirst).toBeUndefined();
+	});
 });

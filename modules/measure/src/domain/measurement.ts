@@ -30,12 +30,20 @@ export function warmRuns<T>(runs: T[]): T[] {
 	return runs.length > 1 ? runs.slice(1) : runs;
 }
 
-/** An index a candidate created inside the rolled back transaction, with its size and whether the plan used it. */
+/**
+ * An index a candidate created inside the rolled back transaction: its size, whether the plan used it, its
+ * table, the share of the table's pages the visibility map marks all visible (`relallvisible / relpages`,
+ * 1 for an empty table), and whether an index only scan on it can answer the query (planned with the
+ * other scans disabled).
+ */
 export interface CreatedIndex {
 	name: string;
 	ddl: string;
 	sizeBytes: number;
 	used: boolean;
+	table: string;
+	visibleShare: number;
+	indexOnly: boolean;
 }
 
 /** Everything one measured query yields: cold run, median of the warm runs, plan, findings and result fingerprint. */

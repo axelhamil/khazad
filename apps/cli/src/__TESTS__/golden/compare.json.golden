@@ -210,7 +210,10 @@
   "name": "events_tenant_id_created_at_idx",
   "ddl": "CREATE INDEX ON events (tenant_id, created_at)",
   "sizeBytes": 958464,
-  "used": true
+  "used": true,
+  "table": "events",
+  "visibleShare": 0,
+  "indexOnly": false
   }
   ],
   "indexesUsed": [

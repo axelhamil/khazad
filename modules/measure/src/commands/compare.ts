@@ -45,6 +45,8 @@ export const compareCommand: Command<Session> = {
 		"  verdict (buffers decide, they are reproducible): keep when results match, the plan uses the index",
 		"           (when given) and shared hit + read drop >= 10 %; keep (time only) when buffers do not grow and",
 		"           the slowest warm run after beats the fastest warm run before by >= 30 %; else reject (noise)",
+		"           or, when the index could serve an index only scan on a table whose visibility map covers under",
+		'           50 % of its pages, reject "visibility map set" with vacuumFirst: VACUUM (ANALYZE) it, then rerun',
 	].join("\n"),
 	run: async (context) => {
 		const query = await readQuery(context.values, context.cwd);

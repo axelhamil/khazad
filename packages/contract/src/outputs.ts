@@ -190,6 +190,12 @@ export const VerdictSchema = z
 		reason: z.string(),
 		bufferChange: z.number(),
 		timeChange: z.number(),
+		vacuumFirst: z
+			.string()
+			.optional()
+			.describe(
+				"table to VACUUM (ANALYZE) before measuring again: the candidate could answer by an index only scan, but the table's visibility map is not set",
+			),
 	})
 	.meta({ id: "Verdict" });
 
@@ -208,7 +214,19 @@ const MeasurementSchema = z
 		rowCount: z.number(),
 		resultHash: z.string().optional(),
 		genericShape: z.string().optional(),
-		indexes: z.array(z.strictObject({ name: z.string(), ddl: z.string(), sizeBytes: z.number(), used: z.boolean() })),
+		indexes: z.array(
+			z.strictObject({
+				name: z.string(),
+				ddl: z.string(),
+				sizeBytes: z.number(),
+				used: z.boolean(),
+				table: z.string(),
+				visibleShare: z.number().describe("relallvisible / relpages of the table, 1 when it has no page"),
+				indexOnly: z
+					.boolean()
+					.describe("an index only scan on it can answer the query (planned with the other scans disabled)"),
+			}),
+		),
 		indexesUsed: z.array(z.string()),
 	})
 	.meta({ id: "Measurement" });
@@ -584,6 +602,7 @@ const IndexCandidateSchema = z
 const AdviseIndexOutputSchema = z.strictObject({
 	query: z.string(),
 	params: z.array(z.unknown()),
+	alsoParams: z.array(z.array(z.unknown())).optional().describe("the other param sets of --also-params"),
 	method: z
 		.enum(["hypopg", "all"])
 		.describe("hypopg: screened by hypothetical planner cost; all: the first candidates in generated order"),
@@ -603,10 +622,20 @@ const AdviseIndexOutputSchema = z.strictObject({
 				.describe(
 					"why the repo's drizzle-kit (or prisma migrate diff with --prisma) could not render the winner: ddl is then the raw SQL",
 				),
+			params: z.array(z.unknown()).optional().describe("the param set the winner drops most, with --also-params"),
 			rollout: z.string().optional().describe("how to create the index without a long lock (partitioned parent)"),
 		})
 		.optional(),
-	tried: z.array(z.strictObject({ ddl: z.string(), verdict: VerdictSchema })),
+	tried: z.array(
+		z.strictObject({
+			ddl: z.string(),
+			verdict: VerdictSchema,
+			scenarios: z
+				.array(z.strictObject({ params: z.array(z.unknown()), verdict: VerdictSchema }))
+				.optional()
+				.describe("the verdict on each param set, with --also-params"),
+		}),
+	),
 	reason: z.string().optional(),
 });
 

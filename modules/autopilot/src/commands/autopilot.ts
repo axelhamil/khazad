@@ -35,8 +35,9 @@ export function createAutopilotCommand(deps: AutopilotCommandDeps): Command<Sess
 		help: [
 			`  --top N         read statements of pg_stat_statements to work on, by total time (default ${DEFAULT_TOP}, max ${MAX_TOP}),`,
 			"                  printed before the run; SELECT or WITH only, catalog queries left out",
-			"  stages          statements, then per query investigate (the dossier), advise-index (on the hot params), the",
-			"                  agent's analysis.json, verify (its candidate), the sql-verifier's verdict.json, then report.md",
+			"  stages          statements, then per query investigate (the dossier), advise-index (on the hot params, the",
+			"                  other scenarios as --also-params), the agent's analysis.json, verify (its candidate), the",
+			"                  sql-verifier's verdict.json, then report.md",
 			"  files           <state dir>/autopilot/<run>/: run.json, statements.json, report.md, and per query",
 			"                  queries/<statement fingerprint>/ the --json envelope of each stage; khazad never applies a fix",
 			"  agent hooks     the engine stops at a missing analysis.json (written by the proposing agent: propose indexes,",

@@ -35,7 +35,14 @@ const FIXTURE_TABLES = `
 	CREATE TABLE parted_events_2 PARTITION OF parted_events FOR VALUES WITH (MODULUS 4, REMAINDER 2);
 	CREATE TABLE parted_events_3 PARTITION OF parted_events FOR VALUES WITH (MODULUS 4, REMAINDER 3);
 	INSERT INTO parted_events SELECT g, g / 500, md5(g::text) FROM generate_series(1, 200000) g;
-	ANALYZE parted_events;`;
+	ANALYZE parted_events;
+	CREATE TABLE city_users (id int PRIMARY KEY, email text NOT NULL, city text NOT NULL);
+	INSERT INTO city_users SELECT g, 'u' || g, CASE WHEN g % 500 = 0 THEN 'lyon' ELSE 'paris' END
+	FROM generate_series(1, 200000) g;
+	ANALYZE city_users;
+	CREATE TABLE unvacuumed_scores (id int, score int NOT NULL) WITH (autovacuum_enabled = off);
+	INSERT INTO unvacuumed_scores SELECT g, g % 100 FROM generate_series(1, 200000) g;
+	ANALYZE unvacuumed_scores;`;
 
 let server: HypopgServer | undefined;
 let withHypopg = "";
@@ -280,6 +287,44 @@ describe("advise-index on PostgreSQL 18 with hypopg", () => {
 			expect(() =>
 				parseEnvelope({ ...(isObject(printed) ? printed : {}), result: { ...result, winners: [] } }),
 			).toThrow();
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a skewed column: no win on the hot value, the cold one of --also-params wins and the verdict says so",
+		async () => {
+			const query = ["-e", "SELECT id, email FROM city_users WHERE city = $1", "--runs", "3"];
+			const hotOnly = await adviceOf(withHypopg, [...query, "--params", '["paris"]']);
+			const both = await adviseIndex(withHypopg, [...query, "--params", '["paris"]', "--also-params", '["lyon"]']);
+			const { advice } = await adviceOf(withHypopg, [...query, "--params", '["paris"]', "--also-params", '["lyon"]']);
+
+			expect(hotOnly.advice.winner).toBeUndefined();
+			expect(advice.winner).toMatchObject({ params: ["lyon"], verdict: { decision: "keep" } });
+			expect(advice.winner?.candidate.columns).toEqual([{ name: "city", order: "asc" }]);
+			expect(both.stdout).toContain('KEEP: on ["lyon"]');
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a covering index on a table never vacuumed: no silent reject, the reason names the VACUUM to run",
+		async () => {
+			const { advice } = await adviceOf(withHypopg, [
+				"-e",
+				"SELECT count(*) FROM unvacuumed_scores WHERE score = $1",
+				"--params",
+				"[75]",
+				"--runs",
+				"3",
+			]);
+
+			expect(advice.winner).toBeUndefined();
+			expect(advice.tried[0]?.verdict).toMatchObject({
+				rule: "visibility map set",
+				vacuumFirst: "unvacuumed_scores",
+			});
+			expect(advice.reason).toContain("run VACUUM (ANALYZE) unvacuumed_scores");
 		},
 		TIMEOUT,
 	);
