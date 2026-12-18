@@ -5,13 +5,14 @@ import { parseFiche } from "@packages/contract/rule-fiches";
 import { RULE_IDS, type RuleId } from "@packages/contract/rule-ids";
 import type { Command } from "@packages/kit/command";
 import { KhazadError, UsageError } from "@packages/kit/errors";
+import { PACKAGE_ROOT } from "../package-root.ts";
 
-const FICHES_DIR = join(import.meta.dir, "..", "..", "..", "..", "docs", "rules");
+const FICHES_DIR = join(PACKAGE_ROOT, "docs", "rules");
 
 /**
  * `khazad rules [rule_id]`: lists the finding rule ids with one line each, or prints the fiche of
  * one (why it is slow, how to read it, the Drizzle fix, version notes, threshold). Never opens a
- * database session; the fiches are `docs/rules/<rule_id>.md` of the checkout.
+ * database session; the fiches are `docs/rules/<rule_id>.md` of the checkout or the installed package.
  */
 export const rulesCommand: Command<unknown> = {
 	name: "rules",
@@ -62,7 +63,9 @@ function readFiche(id: RuleId): string {
 	try {
 		return readFileSync(join(FICHES_DIR, `${id}.md`), "utf8");
 	} catch {
-		throw new KhazadError(`the fiche of ${id} is missing: docs/rules/${id}.md (run from a khazad checkout).`);
+		throw new KhazadError(
+			`the fiche of ${id} is missing: docs/rules/${id}.md (reinstall khazad or run from a checkout).`,
+		);
 	}
 }
 

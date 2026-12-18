@@ -20,11 +20,11 @@ Everything installs from a checkout today: `pnpm install` plus Bun. `tools/` is 
 
 ## Acceptance criteria
 
-- [ ] CI job `install-smoke` passes on the packed tarball outside a checkout, including `agents install --copy`.
-- [ ] `npm pack --dry-run` lists `tools/agents` and `docs/rules` and excludes tests, fixtures and `.superpowers`.
-- [ ] `release.yml` publishes with `id-token: write` and no npm token secret (grep check).
-- [ ] Install script passes `shellcheck` and a test running it in a container with a stub registry.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] CI job `install-smoke` passes on the packed tarball outside a checkout, including `agents install --copy`.
+- [x] `npm pack --dry-run` lists `tools/agents` and `docs/rules` and excludes tests, fixtures and `.superpowers`.
+- [x] `release.yml` publishes with `id-token: write` and no npm token secret (grep check).
+- [x] Install script passes `shellcheck` and a test running it in a container with a stub registry.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 
