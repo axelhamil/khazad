@@ -1159,6 +1159,113 @@
 				},
 				"command": {
 					"type": "string",
+					"const": "security"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"repo": {
+							"type": "string"
+						},
+						"drizzleOrm": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/InstalledPackage"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": "the drizzle-orm the repo resolves, null when not installed"
+						},
+						"typescript": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/InstalledPackage"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": "the repo's typescript that parsed the code, null when absent"
+						},
+						"files": {
+							"type": "integer",
+							"minimum": -9007199254740991,
+							"maximum": 9007199254740991,
+							"description": "source files scanned"
+						},
+						"findings": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/Finding"
+							}
+						},
+						"notChecked": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/NotChecked"
+							},
+							"description": "rules left unchecked, never a silent pass: no typescript or no drizzle-orm in the repo"
+						}
+					},
+					"required": ["repo", "drizzleOrm", "typescript", "files", "findings", "notChecked"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "security"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
 					"const": "investigate"
 				},
 				"connection": {
@@ -1654,6 +1761,11 @@
 														"function_in_writable_schema",
 														"external_access_extension",
 														"sensitive_column_plain_text",
+														"sql_raw_dynamic",
+														"sql_identifier_dynamic",
+														"execute_dynamic_string",
+														"sql_string_concatenation",
+														"drizzle_orm_vulnerable_version",
 														"index_not_concurrent",
 														"add_column_rewrite",
 														"column_type_rewrite",
@@ -2148,6 +2260,11 @@
 													"function_in_writable_schema",
 													"external_access_extension",
 													"sensitive_column_plain_text",
+													"sql_raw_dynamic",
+													"sql_identifier_dynamic",
+													"execute_dynamic_string",
+													"sql_string_concatenation",
+													"drizzle_orm_vulnerable_version",
 													"index_not_concurrent",
 													"add_column_rewrite",
 													"column_type_rewrite",
@@ -2213,6 +2330,11 @@
 										"function_in_writable_schema",
 										"external_access_extension",
 										"sensitive_column_plain_text",
+										"sql_raw_dynamic",
+										"sql_identifier_dynamic",
+										"execute_dynamic_string",
+										"sql_string_concatenation",
+										"drizzle_orm_vulnerable_version",
 										"index_not_concurrent",
 										"add_column_rewrite",
 										"column_type_rewrite",
@@ -2736,6 +2858,11 @@
 													"function_in_writable_schema",
 													"external_access_extension",
 													"sensitive_column_plain_text",
+													"sql_raw_dynamic",
+													"sql_identifier_dynamic",
+													"execute_dynamic_string",
+													"sql_string_concatenation",
+													"drizzle_orm_vulnerable_version",
 													"index_not_concurrent",
 													"add_column_rewrite",
 													"column_type_rewrite",
@@ -2918,6 +3045,11 @@
 													"function_in_writable_schema",
 													"external_access_extension",
 													"sensitive_column_plain_text",
+													"sql_raw_dynamic",
+													"sql_identifier_dynamic",
+													"execute_dynamic_string",
+													"sql_string_concatenation",
+													"drizzle_orm_vulnerable_version",
 													"index_not_concurrent",
 													"add_column_rewrite",
 													"column_type_rewrite",
@@ -3118,6 +3250,11 @@
 											"function_in_writable_schema",
 											"external_access_extension",
 											"sensitive_column_plain_text",
+											"sql_raw_dynamic",
+											"sql_identifier_dynamic",
+											"execute_dynamic_string",
+											"sql_string_concatenation",
+											"drizzle_orm_vulnerable_version",
 											"index_not_concurrent",
 											"add_column_rewrite",
 											"column_type_rewrite",
@@ -3185,6 +3322,11 @@
 											"function_in_writable_schema",
 											"external_access_extension",
 											"sensitive_column_plain_text",
+											"sql_raw_dynamic",
+											"sql_identifier_dynamic",
+											"execute_dynamic_string",
+											"sql_string_concatenation",
+											"drizzle_orm_vulnerable_version",
 											"index_not_concurrent",
 											"add_column_rewrite",
 											"column_type_rewrite",
@@ -3252,6 +3394,11 @@
 											"function_in_writable_schema",
 											"external_access_extension",
 											"sensitive_column_plain_text",
+											"sql_raw_dynamic",
+											"sql_identifier_dynamic",
+											"execute_dynamic_string",
+											"sql_string_concatenation",
+											"drizzle_orm_vulnerable_version",
 											"index_not_concurrent",
 											"add_column_rewrite",
 											"column_type_rewrite",
@@ -3321,6 +3468,11 @@
 											"function_in_writable_schema",
 											"external_access_extension",
 											"sensitive_column_plain_text",
+											"sql_raw_dynamic",
+											"sql_identifier_dynamic",
+											"execute_dynamic_string",
+											"sql_string_concatenation",
+											"drizzle_orm_vulnerable_version",
 											"index_not_concurrent",
 											"add_column_rewrite",
 											"column_type_rewrite",
@@ -4146,6 +4298,11 @@
 						"function_in_writable_schema",
 						"external_access_extension",
 						"sensitive_column_plain_text",
+						"sql_raw_dynamic",
+						"sql_identifier_dynamic",
+						"execute_dynamic_string",
+						"sql_string_concatenation",
+						"drizzle_orm_vulnerable_version",
 						"index_not_concurrent",
 						"add_column_rewrite",
 						"column_type_rewrite",
@@ -4519,6 +4676,11 @@
 						"function_in_writable_schema",
 						"external_access_extension",
 						"sensitive_column_plain_text",
+						"sql_raw_dynamic",
+						"sql_identifier_dynamic",
+						"execute_dynamic_string",
+						"sql_string_concatenation",
+						"drizzle_orm_vulnerable_version",
 						"index_not_concurrent",
 						"add_column_rewrite",
 						"column_type_rewrite",
@@ -4630,6 +4792,11 @@
 										"function_in_writable_schema",
 										"external_access_extension",
 										"sensitive_column_plain_text",
+										"sql_raw_dynamic",
+										"sql_identifier_dynamic",
+										"execute_dynamic_string",
+										"sql_string_concatenation",
+										"drizzle_orm_vulnerable_version",
 										"index_not_concurrent",
 										"add_column_rewrite",
 										"column_type_rewrite",
@@ -4697,6 +4864,11 @@
 						"function_in_writable_schema",
 						"external_access_extension",
 						"sensitive_column_plain_text",
+						"sql_raw_dynamic",
+						"sql_identifier_dynamic",
+						"execute_dynamic_string",
+						"sql_string_concatenation",
+						"drizzle_orm_vulnerable_version",
 						"index_not_concurrent",
 						"add_column_rewrite",
 						"column_type_rewrite",
@@ -4846,6 +5018,74 @@
 				}
 			},
 			"required": ["version", "path"],
+			"additionalProperties": false
+		},
+		"NotChecked": {
+			"type": "object",
+			"properties": {
+				"rules": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"enum": [
+							"seq_scan_selective_filter",
+							"index_filter_removes_most_rows",
+							"estimate_off",
+							"nested_loop_many_inner_loops",
+							"sort_spills_to_disk",
+							"hash_multiple_batches",
+							"bitmap_lossy_blocks",
+							"index_only_scan_heap_fetches",
+							"memoize_low_hit_ratio",
+							"cte_materialized",
+							"jit_on_short_query",
+							"planning_exceeds_execution",
+							"trigger_time",
+							"shared_read_on_warm_runs",
+							"serialize_heavy",
+							"stale_stats",
+							"small_data",
+							"generic_plan_worse",
+							"n_plus_one",
+							"deep_offset",
+							"unused_index",
+							"duplicate_index",
+							"redundant_index",
+							"invalid_index",
+							"fk_without_index",
+							"bloat",
+							"join_filter_removes_most_rows",
+							"hash_aggregate_spills",
+							"app_role_superuser",
+							"app_role_bypass_rls",
+							"app_role_create_privileges",
+							"app_role_owns_rls_table",
+							"schema_create_to_public",
+							"public_table_grant",
+							"public_default_privileges",
+							"security_definer_search_path",
+							"function_in_writable_schema",
+							"external_access_extension",
+							"sensitive_column_plain_text",
+							"sql_raw_dynamic",
+							"sql_identifier_dynamic",
+							"execute_dynamic_string",
+							"sql_string_concatenation",
+							"drizzle_orm_vulnerable_version",
+							"index_not_concurrent",
+							"add_column_rewrite",
+							"column_type_rewrite",
+							"set_not_null_scan",
+							"constraint_not_valid_missing",
+							"unique_constraint_lock"
+						]
+					}
+				},
+				"reason": {
+					"type": "string"
+				}
+			},
+			"required": ["rules", "reason"],
 			"additionalProperties": false
 		},
 		"Spread": {

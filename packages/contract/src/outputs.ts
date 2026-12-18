@@ -347,6 +347,23 @@ const InstalledPackageSchema = z
 	.strictObject({ version: z.string(), path: z.string() })
 	.meta({ id: "InstalledPackage" });
 
+const NotCheckedSchema = z
+	.strictObject({ rules: z.array(z.enum(RULE_IDS)), reason: z.string() })
+	.meta({ id: "NotChecked" });
+
+const SecurityOutputSchema = z.strictObject({
+	repo: z.string(),
+	drizzleOrm: InstalledPackageSchema.nullable().describe("the drizzle-orm the repo resolves, null when not installed"),
+	typescript: InstalledPackageSchema.nullable().describe(
+		"the repo's typescript that parsed the code, null when absent",
+	),
+	files: z.number().int().describe("source files scanned"),
+	findings: z.array(FindingSchema),
+	notChecked: z
+		.array(NotCheckedSchema)
+		.describe("rules left unchecked, never a silent pass: no typescript or no drizzle-orm in the repo"),
+});
+
 const DrizzleEnvOutputSchema = z.strictObject({
 	drizzleOrm: InstalledPackageSchema.extend({ line: z.string() }),
 	drizzleKit: InstalledPackageSchema.optional(),
@@ -687,6 +704,7 @@ export const outputSchemas = {
 	drizzle: DrizzleOutputSchema,
 	"drizzle-env": DrizzleEnvOutputSchema,
 	"drizzle-ddl": DrizzleDdlOutputSchema,
+	security: SecurityOutputSchema,
 	investigate: InvestigateOutputSchema,
 	"advise-index": AdviseIndexOutputSchema,
 	verify: VerifyOutputSchema,

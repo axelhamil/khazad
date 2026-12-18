@@ -22,6 +22,14 @@ function seededSetup(...names: string[]): string[] {
 }
 
 const EVAL_DRIZZLE_APP = join(EVAL, "drizzle-app");
+const EVAL_VULNERABLE_DRIZZLE_APP = join(EVAL, "vulnerable-drizzle-app");
+const SECURITY_DIR = join(EVAL_DRIZZLE_APP, "src", "security");
+const CODE_SECURITY_RULES: RuleId[] = [
+	"sql_raw_dynamic",
+	"sql_identifier_dynamic",
+	"execute_dynamic_string",
+	"sql_string_concatenation",
+];
 const EVAL_DRIZZLE_SCHEMA = ["--repo", EVAL_DRIZZLE_APP, "--schema", join(EVAL_DRIZZLE_APP, "src", "schema.ts")];
 
 /** A finding of `rule` whose `node` is `object`: a catalog object of `audit --security` such as `sec.accounts.password`. */
@@ -47,7 +55,16 @@ export function objectKey({ rule, object }: FlaggedObject): string {
  */
 export interface Defect {
 	id: string;
-	command: "explain" | "investigate" | "audit" | "compare" | "drizzle" | "advise-index" | "verify" | "migrations";
+	command:
+		| "explain"
+		| "investigate"
+		| "audit"
+		| "compare"
+		| "drizzle"
+		| "advise-index"
+		| "verify"
+		| "migrations"
+		| "security";
 	args: string[];
 	expect: {
 		rules?: RuleId[];
@@ -117,6 +134,23 @@ function migrationDefect(id: string, rule?: RuleId): Defect {
 		: { absentRules: MIGRATION_RULES };
 
 	return { id: `migration-${id}`, command: "migrations", args: ["lint", join(MIGRATIONS_DIR, id)], expect };
+}
+
+function securityScan(name: string): string[] {
+	return ["--repo", EVAL_DRIZZLE_APP, "--path", join(SECURITY_DIR, name)];
+}
+
+function securityDefect(id: string, file: string, rule: RuleId, line: number): Defect {
+	return {
+		id,
+		command: "security",
+		args: securityScan(file),
+		expect: { rules: [rule], location: { rule, file: join(SECURITY_DIR, file), line } },
+	};
+}
+
+function securityControl(id: string, file: string): Defect {
+	return { id, command: "security", args: securityScan(file), expect: { absentRules: CODE_SECURITY_RULES } };
 }
 
 /**
@@ -386,4 +420,31 @@ export const DEFECTS: readonly Defect[] = [
 	migrationDefect("foreign-key-not-valid"),
 	migrationDefect("unique-constraint", "unique_constraint_lock"),
 	migrationDefect("unique-using-index"),
+	securityDefect("sql-raw-dynamic", "raw-dynamic.ts", "sql_raw_dynamic", 9),
+	securityControl("sql-raw-safe", "raw-safe.ts"),
+	securityDefect("sql-identifier-dynamic", "identifier-dynamic.ts", "sql_identifier_dynamic", 8),
+	securityControl("sql-identifier-safe", "identifier-safe.ts"),
+	securityDefect("execute-dynamic-string", "execute-dynamic.ts", "execute_dynamic_string", 7),
+	securityControl("execute-safe", "execute-safe.ts"),
+	securityDefect("sql-string-concatenation", "concatenated-query.ts", "sql_string_concatenation", 8),
+	securityControl("sql-concatenation-safe", "concatenated-safe.ts"),
+	{
+		id: "drizzle-orm-vulnerable-version",
+		command: "security",
+		args: ["--repo", EVAL_VULNERABLE_DRIZZLE_APP],
+		expect: {
+			rules: ["drizzle_orm_vulnerable_version"],
+			location: {
+				rule: "drizzle_orm_vulnerable_version",
+				file: join(EVAL_VULNERABLE_DRIZZLE_APP, "package.json"),
+				line: 6,
+			},
+		},
+	},
+	{
+		id: "drizzle-orm-fixed-version",
+		command: "security",
+		args: ["--repo", EVAL_DRIZZLE_APP, "--path", join(EVAL_DRIZZLE_APP, "src", "orders.repository.ts")],
+		expect: { absentRules: ["drizzle_orm_vulnerable_version", ...CODE_SECURITY_RULES] },
+	},
 ];

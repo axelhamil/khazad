@@ -220,6 +220,9 @@ importers:
       '@modules/report':
         specifier: workspace:*
         version: link:../../modules/report
+      '@modules/security':
+        specifier: workspace:*
+        version: link:../../modules/security
       '@modules/seed':
         specifier: workspace:*
         version: link:../../modules/seed
@@ -466,6 +469,28 @@ importers:
       '@packages/pg':
         specifier: workspace:*
         version: link:../../packages/pg
+    devDependencies:
+      '@packages/typescript-config':
+        specifier: workspace:*
+        version: link:../../packages/typescript-config
+      '@types/bun':
+        specifier: ^1.4.4
+        version: 1.4.5
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
+  modules/security:
+    dependencies:
+      '@packages/contract':
+        specifier: workspace:*
+        version: link:../../packages/contract
+      '@packages/kit':
+        specifier: workspace:*
+        version: link:../../packages/kit
+      '@packages/tui':
+        specifier: workspace:*
+        version: link:../../packages/tui
     devDependencies:
       '@packages/typescript-config':
         specifier: workspace:*

@@ -1,4 +1,4 @@
-import type { SecurityRuleId } from "@packages/contract/rule-ids";
+import type { CatalogSecurityRuleId } from "@packages/contract/rule-ids";
 import { UsageError } from "@packages/kit/errors";
 import { bool, type JsonObject, str, strList } from "@packages/kit/values";
 import { textArray } from "@packages/pg/catalog";
@@ -16,7 +16,7 @@ export interface SecurityInput {
 }
 
 interface NotChecked {
-	rules: SecurityRuleId[];
+	rules: CatalogSecurityRuleId[];
 	reason: string;
 }
 
@@ -27,7 +27,7 @@ export interface SecurityAudit {
 }
 
 interface SecurityCheck {
-	rules: SecurityRuleId[];
+	rules: CatalogSecurityRuleId[];
 	catalogs: string[];
 	needsRole: boolean;
 	read(tx: Tx, input: SecurityInput): Promise<SecurityFinding[]>;
@@ -118,7 +118,7 @@ function creationFindings(role: string, row: JsonObject): SecurityFinding[] {
 
 async function objectFindings(
 	tx: Tx,
-	rule: SecurityRuleId,
+	rule: CatalogSecurityRuleId,
 	sql: string,
 	params: unknown[] = [],
 ): Promise<SecurityFinding[]> {

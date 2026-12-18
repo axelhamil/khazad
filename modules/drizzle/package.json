@@ -6,7 +6,8 @@
 	"exports": {
 		"./drizzle.module": "./src/drizzle.module.ts",
 		"./services/emitted-statements": "./src/services/emitted-statements.ts",
-		"./services/drizzle-ddl": "./src/services/drizzle-ddl.ts"
+		"./services/drizzle-ddl": "./src/services/drizzle-ddl.ts",
+		"./installed-packages": "./src/installed-packages.ts"
 	},
 	"scripts": {
 		"type-check": "tsc --noEmit"

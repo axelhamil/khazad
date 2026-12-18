@@ -46,7 +46,7 @@ Phases P0 (done) then waves 1 to 5. 32 tickets in `tickets/`, each gets its own 
 | KZD-15 | [modules/migration-lint: drizzle-kit migration lint and lock table](tickets/KZD-15-migration-lint.md) | E8 | L | KZD-01, KZD-04 | 2 | done |
 | KZD-16 | [Schema health as contract findings with Drizzle fixes](tickets/KZD-16-schema-health-findings.md) | E8 | M | KZD-04 | 2 | done |
 | KZD-17 | [Plan rules: buffers-based gate, pev2-inspired rules, documented thresholds](tickets/KZD-17-plan-rules-determinism.md) | E8 | M | KZD-04 | 2 | done |
-| KZD-18 | [modules/security: Drizzle AST rules and CVE version ranges](tickets/KZD-18-security-rules.md) | E8 | L | KZD-04, KZD-19 | 2 | todo |
+| KZD-18 | [modules/security: Drizzle AST rules and CVE version ranges](tickets/KZD-18-security-rules.md) | E8 | L | KZD-04, KZD-19 | 2 | done |
 | KZD-19 | [Call sites: Drizzle stack capture, file:line in findings and SARIF](tickets/KZD-19-call-sites.md) | E8 | L | none | 1 | done |
 | KZD-20 | [Realistic seed generated from pg_stats](tickets/KZD-20-pg-stats-seed.md) | E8 | M | KZD-01 | 2 | done |
 | KZD-21 | [Tenant predicate and RLS checks (static and catalog)](tickets/KZD-21-tenant-rls-checks.md) | E8 | M | KZD-01, KZD-04, KZD-18 | 3 | todo |

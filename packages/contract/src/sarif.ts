@@ -63,6 +63,11 @@ export const SARIF_LEVEL: Record<RuleId, SarifLevel> = {
 	set_not_null_scan: "warning",
 	constraint_not_valid_missing: "warning",
 	unique_constraint_lock: "error",
+	sql_raw_dynamic: "error",
+	sql_identifier_dynamic: "warning",
+	execute_dynamic_string: "error",
+	sql_string_concatenation: "error",
+	drizzle_orm_vulnerable_version: "error",
 };
 
 /** What code scanning ranks a security rule by: its CVSS-like severity (0.0 to 10.0) and its CWE number. */
@@ -88,6 +93,11 @@ export const SECURITY_RULE_META: Record<SecurityRuleId, SecurityRuleMeta> = {
 	function_in_writable_schema: { severity: 6.0, cwe: 427 },
 	external_access_extension: { severity: 5.0, cwe: 829 },
 	sensitive_column_plain_text: { severity: 3.0, cwe: 312 },
+	sql_raw_dynamic: { severity: 9.0, cwe: 89 },
+	sql_identifier_dynamic: { severity: 6.5, cwe: 89 },
+	execute_dynamic_string: { severity: 9.0, cwe: 89 },
+	sql_string_concatenation: { severity: 8.0, cwe: 89 },
+	drizzle_orm_vulnerable_version: { severity: 8.0, cwe: 1395 },
 };
 
 interface SarifRule {
