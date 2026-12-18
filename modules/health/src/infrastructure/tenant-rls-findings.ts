@@ -14,8 +14,12 @@ interface TenantTable {
 interface PolicyColumns {
 	object: string;
 	policy: string;
-	refs: { schema: string; table: string; column: string }[];
+	permissive: boolean;
+	command: string;
+	refs: { schema: string; table: string; column: string; own: boolean }[];
 }
+
+const ALL_COMMANDS = "*";
 
 const TENANT_COLUMNS_SQL = `
 	SELECT format('%I.%I', n.nspname, c.relname) AS object, n.nspname AS schema, c.relname AS table,
@@ -29,7 +33,8 @@ const TENANT_COLUMNS_SQL = `
 	ORDER BY object, a.attname`;
 
 const POLICY_COLUMNS_SQL = `
-	SELECT format('%I.%I', n.nspname, c.relname) AS object, pol.polname AS policy,
+	SELECT format('%I.%I', n.nspname, c.relname) AS object, n.nspname AS schema, c.relname AS table,
+	       pol.polname AS policy, pol.polpermissive AS permissive, pol.polcmd::text AS command,
 	       coalesce(array_agg(rn.nspname ORDER BY rn.nspname, rc.relname, ra.attname) FILTER (WHERE ra.attname IS NOT NULL), '{}') AS schemas,
 	       coalesce(array_agg(rc.relname ORDER BY rn.nspname, rc.relname, ra.attname) FILTER (WHERE ra.attname IS NOT NULL), '{}') AS tables,
 	       coalesce(array_agg(ra.attname ORDER BY rn.nspname, rc.relname, ra.attname) FILTER (WHERE ra.attname IS NOT NULL), '{}') AS columns
@@ -42,7 +47,7 @@ const POLICY_COLUMNS_SQL = `
 	LEFT JOIN pg_catalog.pg_class rc ON rc.oid = d.refobjid
 	LEFT JOIN pg_catalog.pg_namespace rn ON rn.oid = rc.relnamespace
 	WHERE format('%I.%I', n.nspname, c.relname) = ANY($1::text[])
-	GROUP BY n.nspname, c.relname, pol.polname
+	GROUP BY n.nspname, c.relname, pol.polname, pol.polpermissive, pol.polcmd
 	ORDER BY object, policy`;
 
 export async function tenantTablesWithoutRls(tx: Tx, tenantColumns: string[]): Promise<SecurityFinding[]> {
@@ -103,25 +108,41 @@ function withoutRlsFinding(table: TenantTable): SecurityFinding {
 function policyColumns(row: JsonObject): PolicyColumns {
 	const schemas = strList(row, "schemas");
 	const tables = strList(row, "tables");
+	const ownTable = { schema: str(row, "schema"), table: str(row, "table") };
 
 	return {
 		object: str(row, "object"),
 		policy: str(row, "policy"),
-		refs: strList(row, "columns").map((column, index) => ({
-			schema: schemas[index] ?? "",
-			table: tables[index] ?? "",
-			column,
-		})),
+		permissive: bool(row, "permissive"),
+		command: str(row, "command"),
+		refs: strList(row, "columns").map((column, index) => {
+			const ref = { schema: schemas[index] ?? "", table: tables[index] ?? "", column };
+
+			return { ...ref, own: ref.schema === ownTable.schema && ref.table === ownTable.table };
+		}),
 	};
 }
 
 function driftFindings(table: TenantTable, policies: PolicyColumns[], tenantColumns: string[]): SecurityFinding[] {
 	const own = policies.filter((policy) => policy.object === table.object);
-	const carried = own.some((policy) => policy.refs.some((ref) => isTenantColumn(tenantColumns, ref)));
+	const gates = own.filter((policy) => !policy.permissive && isolatesTenant(policy, tenantColumns));
+	const opening = own.filter(
+		(policy) =>
+			policy.permissive &&
+			!isolatesTenant(policy, tenantColumns) &&
+			!gates.some((gate) => gate.command === ALL_COMMANDS || gate.command === policy.command),
+	);
 
-	if (carried) return [];
+	if (opening.length === 0) return [];
 
-	const names = own.map((policy) => policy.policy).join(", ");
+	const names = opening.map((policy) => policy.policy).join(", ");
 
 	return [securityFinding("rls_policy_tenant_drift", table.object, `${table.columns.join(", ")}; policies ${names}`)];
+}
+
+function isolatesTenant(policy: PolicyColumns, tenantColumns: string[]): boolean {
+	const tenantRefs = policy.refs.filter((ref) => isTenantColumn(tenantColumns, ref));
+	const correlated = policy.refs.some((ref) => ref.own);
+
+	return tenantRefs.some((ref) => ref.own) || (tenantRefs.length > 0 && correlated);
 }

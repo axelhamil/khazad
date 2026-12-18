@@ -242,7 +242,7 @@ tenant_table_without_rls  schema  public.projects (tenant_id): a tenant table wi
 rls_policy_tenant_drift   schema  public.invoices (tenant_id; policies own_rows): no ...
 ```
 
-A condition on a joined parent counts, so does a `where` on the table's `user_id` column (the signed-in user's own rows; a join on users does not) and a write on the row a query of the same table just read; a query on a view is not reported, and a query meant to cross tenants opts out with `// khazad-ignore tenant_predicate_missing` on its line or above its statement. `audit --security` also reports RLS enabled without any policy, on every table.
+A condition ANDed at the top of the `where` (never inside `or()` or `not()`) on a joined parent counts, so does one on the table's own `user_id` column (the signed-in user's own rows; a join on users does not) and a write on the row a query of the same table just read; a query on a view is not reported, and a query meant to cross tenants opts out with `// khazad-ignore tenant_predicate_missing` on its line or above its statement. `audit --security` also reports RLS enabled without any policy, on every table, and a permissive policy (`USING (true)`, a subquery not tied to the row) next to the tenant one.
 
 ## Migrations
 

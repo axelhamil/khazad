@@ -97,9 +97,38 @@ describe("tenant_predicate_missing", () => {
 			"export const a = (db: Db, session: Session) => db.select().from(projects).where(eq(projects.id, session.userId));",
 			"export const b = (db: Db) => db.select().from(tasks).innerJoin(users, eq(tasks.userId, users.id));",
 			"export const c = (db: Db, user: User) => db.select().from(tasks).where(ne(tasks.userId, user.id));",
+			"export const d = (db: Db, user: User) => db.select().from(projects).where(eq(tasks.userId, user.id));",
 		].join("\n");
 
-		expect(linesOf(body)).toEqual([1, 2, 3]);
+		expect(linesOf(body)).toEqual([1, 2, 3, 4]);
+	});
+
+	test("a tenant or user equality only scopes when ANDed at the top of the where, never inside or() or not()", () => {
+		const body = [
+			"export const a = (db: Db, user: User, id: number) => db.select().from(tasks).where(or(eq(tasks.userId, user.id), eq(tasks.id, id)));",
+			"export const b = (db: Db, user: User) => db.select().from(tasks).where(not(eq(tasks.userId, user.id)));",
+			"export const c = (db: Db, t: number, id: number) => db.select().from(tasks).where(or(eq(tasks.tenantId, t), eq(tasks.id, id)));",
+			"export const d = (db: Db, t: number) => db.delete(projects).where(not(eq(projects.tenantId, t)));",
+			"export const e = (db: Db, u: number) => db.query.tasks.findMany({ where: or(eq(tasks.userId, u), eq(tasks.projectId, 3)) });",
+			"export const f = (db: Db, t: number, id: number) => db.query.tasks.findMany({ where: { OR: [{ tenantId: t }, { id }] } });",
+			"export const g = (db: Db, t: number) => db.select().from(tasks).where(and(eq(tasks.id, 1), or(eq(tasks.tenantId, t), eq(tasks.id, 2))));",
+			"export const h = (db: Db, t: number, id: number) => db.select().from(tasks).where(and(eq(tasks.id, id), and(eq(tasks.tenantId, t))));",
+			"export const i = (db: Db, t: number) => db.query.tasks.findMany({ where: { AND: [{ tenantId: t }, { id: 1 }] } });",
+		].join("\n");
+
+		expect(linesOf(body)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+	});
+
+	test("a tenant condition only scopes in a where or an inner join, not in the condition of an outer join", () => {
+		const body = [
+			"export const a = (db: Db, t: number) =>",
+			"	db.select().from(tasks).leftJoin(projects, and(eq(tasks.projectId, projects.id), eq(projects.tenantId, t)));",
+			"export const b = (db: Db, t: number) =>",
+			"	db.select().from(tasks).innerJoin(projects, and(eq(tasks.projectId, projects.id), eq(projects.tenantId, t)));",
+			"export const c = (db: Db) => db.select().from(tasks).innerJoin(projects, eq(tasks.tenantId, projects.tenantId));",
+		].join("\n");
+
+		expect(linesOf(body)).toEqual([2, 5]);
 	});
 
 	test("a write on the row a query of the same table just read is left to that read, which is checked", () => {

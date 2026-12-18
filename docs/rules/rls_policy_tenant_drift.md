@@ -1,6 +1,6 @@
 # rls_policy_tenant_drift
 
-A tenant table has RLS and policies, but no policy reads a tenant column: the policies do not isolate tenants.
+A tenant table has RLS and policies, but a permissive policy does not isolate the tenant: the policies do not isolate tenants.
 
 ## Why it is a risk
 
@@ -27,7 +27,7 @@ In Drizzle, edit the `using` and `withCheck` of the table's `pgPolicy` and gener
 
 ## Threshold
 
-Fires on a table with a tenant column, `relrowsecurity` on and at least one policy, when none of its policies depends (`pg_depend`) on a column matched by a tenant entry, of this table or any other (a subquery on a parent counts). A policy that reaches the tenant only through a function is not seen and fires.
+Fires on a table with a tenant column, `relrowsecurity` on and at least one policy, when one of its permissive policies does not isolate the tenant and no restrictive policy that does covers the same command (`ALL` covers every command). Permissive policies are OR'ed, so a single `USING (true)` next to the tenant policy opens every tenant. A policy isolates the tenant when it depends (`pg_depend`) on a tenant column of its own table, or on one of another table while also reading a column of its own table (a subquery on the row's parent); a subquery on another table's tenant column that never reads the row is not tied to it. The finding names the policies that open. A policy that reaches the tenant only through a function is not seen and fires; the roles a policy applies to are not read.
 
 ## Sources
 

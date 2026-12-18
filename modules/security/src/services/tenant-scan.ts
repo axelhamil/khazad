@@ -44,6 +44,8 @@ const DEFAULT_SCHEMA = "public";
 const ANCHORS = new Set(["from", "update", "delete"]);
 const RELATIONAL = new Set(["findMany", "findFirst"]);
 const PREDICATE_METHODS = new Set(["where", ...JOIN_METHODS]);
+const INNER_JOINS = new Set(["innerJoin", "innerJoinLateral"]);
+const NEGATION = /\b(?:or|not)\b|<>|!=/i;
 
 export function tenantTablesOf(
 	ts: TypeScriptApi,
@@ -315,13 +317,48 @@ function relationalWhereVerdict(scope: QueryScope, where: TS.Expression, table: 
 	const { ts } = scope;
 	const inner = unwrap(ts, where);
 
-	if (carriesTenant(scope, inner) || scopesRows(scope, inner, table)) return "carried";
+	if (ts.isObjectLiteralExpression(inner)) return objectWhereVerdict(scope, inner);
 
-	if (ts.isObjectLiteralExpression(inner)) return hasSpread(ts, inner) ? "unknown" : "missing";
+	const predicate = ts.isArrowFunction(inner) && !ts.isBlock(inner.body) ? inner.body : inner;
 
-	if (ts.isArrowFunction(inner) && !ts.isBlock(inner.body)) return predicatesVerdict(scope, [inner.body]);
+	if (scopesRows(scope, predicate, table)) return "carried";
 
-	return predicatesVerdict(scope, [inner]);
+	return predicatesVerdict(scope, [predicate]);
+}
+
+function objectWhereVerdict(scope: QueryScope, where: TS.ObjectLiteralExpression): Verdict {
+	if (hasSpread(scope.ts, where)) return "unknown";
+
+	return objectScopesTenant(scope, where) ? "carried" : "missing";
+}
+
+function objectScopesTenant(scope: QueryScope, where: TS.ObjectLiteralExpression): boolean {
+	const { ts } = scope;
+
+	return where.properties.some((property) => {
+		if (ts.isShorthandPropertyAssignment(property)) return scope.keys.has(property.name.text);
+
+		if (!ts.isPropertyAssignment(property) || !ts.isIdentifier(property.name)) return false;
+
+		const value = unwrap(ts, property.initializer);
+
+		if (property.name.text === "AND" && ts.isArrayLiteralExpression(value))
+			return value.elements.some(
+				(element) => ts.isObjectLiteralExpression(element) && objectScopesTenant(scope, element),
+			);
+
+		return scope.keys.has(property.name.text) && isEqualValue(ts, value);
+	});
+}
+
+function isEqualValue(ts: TypeScriptApi, value: TS.Node): boolean {
+	if (isUndefined(ts, value)) return false;
+
+	if (!ts.isObjectLiteralExpression(value)) return true;
+
+	const [only] = value.properties;
+
+	return value.properties.length === 1 && only !== undefined && only.name !== undefined && isNamed(ts, only.name, "eq");
 }
 
 function chainAbove(ts: TypeScriptApi, anchor: TS.CallExpression): { top: TS.Expression; calls: TS.CallExpression[] } {
@@ -349,7 +386,7 @@ function predicateOf(ts: TypeScriptApi, call: TS.CallExpression): TS.Node[] {
 
 	if (method === "where") return call.arguments.slice(0, 1);
 
-	return method && JOIN_METHODS.has(method) ? call.arguments.slice(1, 2) : [];
+	return method && INNER_JOINS.has(method) ? call.arguments.slice(1, 2) : [];
 }
 
 function methodOf(ts: TypeScriptApi, call: TS.CallExpression): string | undefined {
@@ -365,53 +402,99 @@ function tableOf(scope: QueryScope, argument: TS.Expression | undefined): Tenant
 	return inner && ts.isPropertyAccessExpression(inner) ? scope.tables.get(inner.name.text) : undefined;
 }
 
-function carriesTenant(scope: QueryScope, node: TS.Node): boolean {
-	const { ts } = scope;
-
-	if (ts.isIdentifier(node) && scope.keys.has(node.text)) return true;
-
-	if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node))
-		return mentionsColumn(node.text, scope.columns);
-
-	return ts.forEachChild(node, (child) => carriesTenant(scope, child) || undefined) ?? false;
+function carriesTenant(scope: QueryScope, predicate: TS.Node): boolean {
+	return conjunctsOf(scope.ts, predicate).some((conjunct) => namesTenant(scope, conjunct));
 }
 
-function scopesRows(scope: QueryScope, where: TS.Node, table: TenantTable): boolean {
-	return equalitiesIn(scope.ts, where).some(
-		([left, right]) =>
-			isOwnerColumn(scope, left) ||
-			isOwnerColumn(scope, right) ||
-			isRowOfTable(scope, left, right, table) ||
-			isRowOfTable(scope, right, left, table),
+function conjunctsOf(ts: TypeScriptApi, node: TS.Node): TS.Node[] {
+	const inner = unwrap(ts, node);
+
+	if (ts.isCallExpression(inner) && isNamed(ts, inner.expression, "and"))
+		return inner.arguments.flatMap((argument) => conjunctsOf(ts, argument));
+
+	return [inner];
+}
+
+function namesTenant(scope: QueryScope, conjunct: TS.Node): boolean {
+	const { ts } = scope;
+
+	if (ts.isTaggedTemplateExpression(conjunct)) return templateNamesTenant(scope, conjunct.template);
+
+	const equality = equalityOf(ts, conjunct, ["eq", "inArray"]);
+
+	return equality !== undefined && scopesColumn(scope, equality, (column) => isTenantColumnRef(scope, column));
+}
+
+function templateNamesTenant(scope: QueryScope, template: TS.TemplateLiteral): boolean {
+	const { ts } = scope;
+	const spans = ts.isTemplateExpression(template) ? template.templateSpans : [];
+	const text = [
+		ts.isTemplateExpression(template) ? template.head.text : template.text,
+		...spans.map((span) => span.literal.text),
+	].join(" ");
+
+	if (NEGATION.test(text)) return false;
+
+	return (
+		mentionsColumn(text, scope.columns) || spans.some((span) => isTenantColumnRef(scope, unwrap(ts, span.expression)))
 	);
 }
 
-function equalitiesIn(ts: TypeScriptApi, node: TS.Node): [TS.Node, TS.Node][] {
-	const found: [TS.Node, TS.Node][] = [];
-	const walk = (current: TS.Node): void => {
-		const [left, right] = ts.isCallExpression(current) ? current.arguments : [];
+function equalityOf(ts: TypeScriptApi, node: TS.Node, operators: string[]): [TS.Node, TS.Node] | undefined {
+	if (!ts.isCallExpression(node) || !operators.some((operator) => isNamed(ts, node.expression, operator)))
+		return undefined;
 
-		if (ts.isCallExpression(current) && isNamed(ts, current.expression, "eq") && left && right)
-			found.push([unwrap(ts, left), unwrap(ts, right)]);
+	const [left, right] = node.arguments;
 
-		ts.forEachChild(current, walk);
-	};
+	return left && right ? [unwrap(ts, left), unwrap(ts, right)] : undefined;
+}
 
-	walk(node);
+function scopesColumn(
+	scope: QueryScope,
+	[left, right]: [TS.Node, TS.Node],
+	isColumn: (node: TS.Node) => boolean,
+): boolean {
+	return (isColumn(left) && !isTableColumn(scope, right)) || (isColumn(right) && !isTableColumn(scope, left));
+}
 
-	return found;
+function isTenantColumnRef(scope: QueryScope, node: TS.Node): boolean {
+	return scope.ts.isPropertyAccessExpression(node) && scope.keys.has(node.name.text);
+}
+
+function isTableColumn(scope: QueryScope, node: TS.Node): boolean {
+	const { ts } = scope;
+
+	return (
+		ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && scope.tables.has(node.expression.text)
+	);
+}
+
+function scopesRows(scope: QueryScope, where: TS.Node, table: TenantTable): boolean {
+	return conjunctsOf(scope.ts, where).some((conjunct) => {
+		const equality = equalityOf(scope.ts, conjunct, ["eq"]);
+
+		if (!equality) return false;
+
+		const [left, right] = equality;
+
+		return (
+			scopesColumn(scope, equality, (column) => isOwnerColumn(scope, column, table)) ||
+			isRowOfTable(scope, left, right, table) ||
+			isRowOfTable(scope, right, left, table)
+		);
+	});
 }
 
 function isNamed(ts: TypeScriptApi, node: TS.Node, name: string): boolean {
 	return ts.isIdentifier(node) && node.text === name;
 }
 
-function isOwnerColumn(scope: QueryScope, node: TS.Node): boolean {
+function isOwnerColumn(scope: QueryScope, node: TS.Node, table: TenantTable): boolean {
 	const { ts } = scope;
 
-	if (!ts.isPropertyAccessExpression(node) || !ts.isIdentifier(node.expression)) return false;
+	if (!ts.isPropertyAccessExpression(node) || !isNamed(ts, node.expression, table.name)) return false;
 
-	return scope.tables.get(node.expression.text)?.ownerKeys.includes(node.name.text) ?? false;
+	return table.ownerKeys.includes(node.name.text);
 }
 
 function isRowOfTable(scope: QueryScope, column: TS.Node, value: TS.Node, table: TenantTable): boolean {
