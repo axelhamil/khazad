@@ -2,6 +2,7 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { resolveStateDir } from "@modules/state/infrastructure/state-dir";
+import { type Regression, regressionsOf } from "@modules/state/services/regressions";
 import { recordRun } from "@modules/state/services/run-recorder";
 import { failureEnvelope, successEnvelope } from "@packages/contract/envelope";
 import { EXIT, type ExitCode } from "@packages/contract/exit-codes";
@@ -47,8 +48,11 @@ const GLOBAL_HELP = [
 	"                       one (-e, stdin, drizzle build mode) or outside that root is left out; not with --json",
 	"  --timeout 30s        SET LOCAL statement_timeout (config thresholds.statementTimeout)",
 	"  --lock-timeout 2s    SET LOCAL lock_timeout (config thresholds.lockTimeout)",
-	"  --fail-on none       exit 1 when a finding matches: none (default), any, or rule ids rule_a,rule_b (config failOn;",
+	"  --fail-on none       exit 1 when a finding matches: none (default), any, new, or rule ids rule_a,rule_b (config failOn;",
 	"                       a config ignore entry with only a rule drops that rule's findings from --fail-on and --sarif)",
+	"                       new: only a finding absent from .khazad/baseline.json (or with no fingerprint), or accepted but",
+	"                       up by more than 25 % and 100 buffers since; no baseline file means every finding is new; the",
+	"                       findings that fail are named on stderr; commands that report none (audit, statements) never fail",
 	"  --record             append one line to .khazad/runs.jsonl (config state.record, state.dir): command, rule ids,",
 	"                       finding and statement fingerprints, verdicts; never a query or a value; only for commands that",
 	"                       report findings, statements or verdicts (explain, compare, investigate, drizzle)",
@@ -158,7 +162,9 @@ async function execute(command: Command<Session>, args: string[], cwd: string): 
 	const loaded = command.name === "init" ? undefined : await loadConfig(cwd, stringOption(flags, "config"));
 	const config = loaded?.config;
 	const values = applyConfig(flags, config, optionsFilledFromConfig(command));
-	const failOn = parseFailOn(defaultedOption(values, "fail-on"));
+	const stateDir = resolveStateDir(cwd, config?.state?.dir);
+	const failOnMode = defaultedOption(values, "fail-on");
+	const failOn = parseFailOn(failOnMode, (found) => regressionsOf(stateDir, found));
 
 	let session: Session | undefined;
 	const connect = async () => {
@@ -178,13 +184,23 @@ async function execute(command: Command<Session>, args: string[], cwd: string): 
 
 	const findings = ignoreFindings(findingsOf(output), config);
 
-	if (values.record === true || config?.state?.record === true)
-		record(command.name, output, findings, resolveStateDir(cwd, config?.state?.dir));
+	if (values.record === true || config?.state?.record === true) record(command.name, output, findings, stateDir);
+
+	const failed = failOn(findings);
+
+	if (failed && failOnMode === "new") nameRegressions(regressionsOf(stateDir, findings));
 
 	return {
 		printed: render(command.name, output, { findings, session, values, cwd }),
-		exitCode: failOn(findings) ? EXIT.findings : EXIT.ok,
+		exitCode: failed ? EXIT.findings : EXIT.ok,
 	};
+}
+
+function nameRegressions(regressions: readonly Regression[]): void {
+	for (const { finding, reason } of regressions)
+		process.stderr.write(
+			`khazad: ${reason} finding ${finding.fingerprint ?? "(no fingerprint)"} ${finding.rule}: ${finding.hint}\n`,
+		);
 }
 
 function record(name: string, output: CommandOutput, findings: readonly CommandFinding[], stateDir: string): void {

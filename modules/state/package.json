@@ -6,6 +6,7 @@
 	"exports": {
 		"./state.module": "./src/state.module.ts",
 		"./services/run-recorder": "./src/services/run-recorder.ts",
+		"./services/regressions": "./src/services/regressions.ts",
 		"./infrastructure/state-dir": "./src/infrastructure/state-dir.ts"
 	},
 	"scripts": {

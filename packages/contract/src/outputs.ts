@@ -600,6 +600,42 @@ const BaselineOutputSchema = z.strictObject({
 	warnings: z.array(z.string()).describe("ledger lines skipped as unreadable"),
 });
 
+const DiffEntrySchema = z.strictObject({
+	fingerprint: z.string(),
+	rule: z.enum(RULE_IDS),
+	buffers: z.number().optional(),
+});
+
+const DiffRefSchema = z.strictObject({
+	ref: z.string().describe("what was asked: a run id, last or baseline"),
+	id: z.string().describe("the run id it resolved to, or baseline"),
+});
+
+const DiffOutputSchema = z.strictObject({
+	from: DiffRefSchema,
+	to: DiffRefSchema,
+	tolerancePercent: z
+		.number()
+		.describe("buffers may grow by this much (and by the buffer floor) before a finding is worsened"),
+	new: z.array(DiffEntrySchema).describe("findings of `to` absent from `from`"),
+	fixed: z.array(DiffEntrySchema).describe("findings of `from` absent from `to`"),
+	worsened: z.array(
+		z.strictObject({
+			fingerprint: z.string(),
+			rule: z.enum(RULE_IDS),
+			before: z.number(),
+			after: z.number(),
+		}),
+	),
+	unchanged: z.array(DiffEntrySchema),
+	verdicts: z.strictObject({
+		before: z.array(z.string()),
+		after: z.array(z.string()),
+		worsened: z.boolean().describe("more rejected verdicts in `to`; false when a side has no verdicts (baseline)"),
+	}),
+	warnings: z.array(z.string()).describe("ledger lines skipped as unreadable"),
+});
+
 /**
  * The `result` schema of each command, keyed by the command name the envelope carries (`agents`
  * is `agents install`, the alias of `install`). Contract: a command missing here has no `--json` contract.
@@ -623,6 +659,7 @@ export const outputSchemas = {
 	install: InstallOutputSchema,
 	init: InitOutputSchema,
 	baseline: BaselineOutputSchema,
+	diff: DiffOutputSchema,
 } as const;
 
 /** Name of a command with a `--json` contract. */

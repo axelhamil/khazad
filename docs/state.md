@@ -11,7 +11,7 @@ khazad is stateless by default. With `--record` (or `state.record: true` in `kha
 
 ## Ledger line
 
-`schemaVersion`, `id`, `at` (UTC ISO), `command`, `rules` (distinct rule ids), `findings` (`rule`, `fingerprint`, `statement`), `statements` (every statement measured) and `verdicts` (`keep` or `reject` decisions of `compare`). Schema: `LedgerLineSchema` in `@packages/contract/state`. A command is recorded only when its output reports findings, statements or verdicts (`explain`, `compare`, `investigate`, `drizzle`); a finding with no fingerprint (`audit` rows) is left out.
+`schemaVersion`, `id`, `at` (UTC ISO), `command`, `rules` (distinct rule ids), `findings` (`rule`, `fingerprint`, `statement`, optional `buffers`), `statements` (every statement measured) and `verdicts` (`keep` or `reject` decisions of `compare`). Schema: `LedgerLineSchema` in `@packages/contract/state`. A command is recorded only when its output reports findings, statements or verdicts (`explain`, `compare`, `investigate`, `drizzle`); a finding with no fingerprint (`audit` rows) is left out.
 
 A truncated or unreadable line is skipped and reported as a warning by `khazad baseline`, never fatal; a run recorded after a truncated line starts on its own line.
 
@@ -29,6 +29,13 @@ Known edges: a renamed table, alias or index changes the node label and so the f
 ## Concurrency
 
 A ledger line is one `O_APPEND` write: concurrent runs never interleave. `baseline.json` is written to a temp file then renamed (atomic); two concurrent `baseline` writes are last writer wins, there is no lock file.
+
+## `khazad diff` and `--fail-on new`
+
+- `khazad diff <from> <to>`: `from` and `to` are a run id of `runs.jsonl`, `last` or `baseline`. Findings match by fingerprint: `new` (only in `to`), `fixed` (only in `from`), `worsened`, `unchanged`; `--json` is the `diff` result of the contract.
+- Worsened: same fingerprint, buffers (shared hit + read, stored in the ledger and at `baseline accept`) up by more than `--tolerance` percent (default 25) and by at least 100 buffers. Identity decides first (fingerprint, rule), buffers second: a finding with no recorded buffers is never worsened. Verdicts: `worsened` when `to` holds more rejected `compare` verdicts than `from`; never read from `baseline`.
+- `diff` reports the new and worsened findings as its findings, so `khazad diff baseline last --fail-on any` gates on them.
+- `--fail-on new` (any command that reports findings): exit 1 only when a finding is absent from `baseline.json` (a finding with no fingerprint cannot be accepted, so it is new), or accepted but worsened by the default tolerance; stderr names each one. No baseline file means every finding is new. `audit` and `statements` report no findings, so they never fail.
 
 ## `khazad baseline`
 

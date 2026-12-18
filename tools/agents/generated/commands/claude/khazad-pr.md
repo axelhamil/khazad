@@ -15,7 +15,8 @@ Hand the task to the `sql-optimizer` agent when your harness can run it, else fo
 2. `khazad drizzle-env --repo <package dir>` for the package that owns the changed code, and `khazad probe --repo .` for the database. Exit 3 (database refused by the guard) or 4 (unreachable): stop and tell the user.
 3. For each changed query, write a snippet outside the repo and run `khazad investigate --drizzle <snippet> --repo <package dir>`; add `--run` when the change is a repository or use case method, to catch an N+1.
 4. For each changed index or schema line, `khazad drizzle-ddl <snippet> --repo <package dir>` for the migration SQL, then `khazad compare --index "<DDL>"` against the query it serves.
-5. Report per changed file: each query, its measured cost (buffers first), findings with their rule ids at `file:line`, and a fix as Drizzle code with its `compare` verdict. Say plainly what was not measured and why.
+5. Pass `--fail-on new` to the `investigate` and `compare` runs above: exit 1 means a finding absent from `.khazad/baseline.json` (all of them when there is no baseline, say so) or one that got worse; stderr names each. Never accept findings into the baseline unasked.
+6. Report per changed file: each query, its measured cost (buffers first), findings with their rule ids at `file:line`, and a fix as Drizzle code with its `compare` verdict. Say plainly what was not measured and why.
 
 ## Arguments
 

@@ -26,6 +26,7 @@ export interface CommandFinding {
 	rule: string;
 	hint: string;
 	location?: { file: string; line: number };
+	buffers?: number;
 	fingerprint?: string;
 	statement?: string;
 }

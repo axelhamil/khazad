@@ -2495,7 +2495,7 @@
 									"additionalProperties": false
 								},
 								"failOn": {
-									"description": "none, any, or rule ids separated by commas",
+									"description": "none, any, new, or rule ids separated by commas",
 									"type": "string",
 									"minLength": 1
 								},
@@ -2728,6 +2728,10 @@
 												"type": "string",
 												"format": "date-time",
 												"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+											},
+											"buffers": {
+												"description": "shared hit + read of the finding when accepted, what `--fail-on new` compares",
+												"type": "number"
 											}
 										},
 										"required": ["fingerprint", "rule", "acceptedAt"],
@@ -2783,6 +2787,388 @@
 				"command": {
 					"type": "string",
 					"const": "baseline"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "diff"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"from": {
+							"type": "object",
+							"properties": {
+								"ref": {
+									"type": "string",
+									"description": "what was asked: a run id, last or baseline"
+								},
+								"id": {
+									"type": "string",
+									"description": "the run id it resolved to, or baseline"
+								}
+							},
+							"required": ["ref", "id"],
+							"additionalProperties": false
+						},
+						"to": {
+							"type": "object",
+							"properties": {
+								"ref": {
+									"type": "string",
+									"description": "what was asked: a run id, last or baseline"
+								},
+								"id": {
+									"type": "string",
+									"description": "the run id it resolved to, or baseline"
+								}
+							},
+							"required": ["ref", "id"],
+							"additionalProperties": false
+						},
+						"tolerancePercent": {
+							"type": "number",
+							"description": "buffers may grow by this much (and by the buffer floor) before a finding is worsened"
+						},
+						"new": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"fingerprint": {
+										"type": "string"
+									},
+									"rule": {
+										"type": "string",
+										"enum": [
+											"seq_scan_selective_filter",
+											"index_filter_removes_most_rows",
+											"estimate_off",
+											"nested_loop_many_inner_loops",
+											"sort_spills_to_disk",
+											"hash_multiple_batches",
+											"bitmap_lossy_blocks",
+											"index_only_scan_heap_fetches",
+											"memoize_low_hit_ratio",
+											"cte_materialized",
+											"jit_on_short_query",
+											"planning_exceeds_execution",
+											"trigger_time",
+											"shared_read_on_warm_runs",
+											"serialize_heavy",
+											"stale_stats",
+											"small_data",
+											"generic_plan_worse",
+											"n_plus_one",
+											"deep_offset",
+											"unused_index",
+											"duplicate_index",
+											"redundant_index",
+											"invalid_index",
+											"fk_without_index",
+											"bloat",
+											"join_filter_removes_most_rows",
+											"hash_aggregate_spills",
+											"app_role_superuser",
+											"app_role_bypass_rls",
+											"app_role_create_privileges",
+											"app_role_owns_rls_table",
+											"schema_create_to_public",
+											"public_table_grant",
+											"public_default_privileges",
+											"security_definer_search_path",
+											"function_in_writable_schema",
+											"external_access_extension",
+											"sensitive_column_plain_text"
+										]
+									},
+									"buffers": {
+										"type": "number"
+									}
+								},
+								"required": ["fingerprint", "rule"],
+								"additionalProperties": false
+							},
+							"description": "findings of `to` absent from `from`"
+						},
+						"fixed": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"fingerprint": {
+										"type": "string"
+									},
+									"rule": {
+										"type": "string",
+										"enum": [
+											"seq_scan_selective_filter",
+											"index_filter_removes_most_rows",
+											"estimate_off",
+											"nested_loop_many_inner_loops",
+											"sort_spills_to_disk",
+											"hash_multiple_batches",
+											"bitmap_lossy_blocks",
+											"index_only_scan_heap_fetches",
+											"memoize_low_hit_ratio",
+											"cte_materialized",
+											"jit_on_short_query",
+											"planning_exceeds_execution",
+											"trigger_time",
+											"shared_read_on_warm_runs",
+											"serialize_heavy",
+											"stale_stats",
+											"small_data",
+											"generic_plan_worse",
+											"n_plus_one",
+											"deep_offset",
+											"unused_index",
+											"duplicate_index",
+											"redundant_index",
+											"invalid_index",
+											"fk_without_index",
+											"bloat",
+											"join_filter_removes_most_rows",
+											"hash_aggregate_spills",
+											"app_role_superuser",
+											"app_role_bypass_rls",
+											"app_role_create_privileges",
+											"app_role_owns_rls_table",
+											"schema_create_to_public",
+											"public_table_grant",
+											"public_default_privileges",
+											"security_definer_search_path",
+											"function_in_writable_schema",
+											"external_access_extension",
+											"sensitive_column_plain_text"
+										]
+									},
+									"buffers": {
+										"type": "number"
+									}
+								},
+								"required": ["fingerprint", "rule"],
+								"additionalProperties": false
+							},
+							"description": "findings of `from` absent from `to`"
+						},
+						"worsened": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"fingerprint": {
+										"type": "string"
+									},
+									"rule": {
+										"type": "string",
+										"enum": [
+											"seq_scan_selective_filter",
+											"index_filter_removes_most_rows",
+											"estimate_off",
+											"nested_loop_many_inner_loops",
+											"sort_spills_to_disk",
+											"hash_multiple_batches",
+											"bitmap_lossy_blocks",
+											"index_only_scan_heap_fetches",
+											"memoize_low_hit_ratio",
+											"cte_materialized",
+											"jit_on_short_query",
+											"planning_exceeds_execution",
+											"trigger_time",
+											"shared_read_on_warm_runs",
+											"serialize_heavy",
+											"stale_stats",
+											"small_data",
+											"generic_plan_worse",
+											"n_plus_one",
+											"deep_offset",
+											"unused_index",
+											"duplicate_index",
+											"redundant_index",
+											"invalid_index",
+											"fk_without_index",
+											"bloat",
+											"join_filter_removes_most_rows",
+											"hash_aggregate_spills",
+											"app_role_superuser",
+											"app_role_bypass_rls",
+											"app_role_create_privileges",
+											"app_role_owns_rls_table",
+											"schema_create_to_public",
+											"public_table_grant",
+											"public_default_privileges",
+											"security_definer_search_path",
+											"function_in_writable_schema",
+											"external_access_extension",
+											"sensitive_column_plain_text"
+										]
+									},
+									"before": {
+										"type": "number"
+									},
+									"after": {
+										"type": "number"
+									}
+								},
+								"required": ["fingerprint", "rule", "before", "after"],
+								"additionalProperties": false
+							}
+						},
+						"unchanged": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"fingerprint": {
+										"type": "string"
+									},
+									"rule": {
+										"type": "string",
+										"enum": [
+											"seq_scan_selective_filter",
+											"index_filter_removes_most_rows",
+											"estimate_off",
+											"nested_loop_many_inner_loops",
+											"sort_spills_to_disk",
+											"hash_multiple_batches",
+											"bitmap_lossy_blocks",
+											"index_only_scan_heap_fetches",
+											"memoize_low_hit_ratio",
+											"cte_materialized",
+											"jit_on_short_query",
+											"planning_exceeds_execution",
+											"trigger_time",
+											"shared_read_on_warm_runs",
+											"serialize_heavy",
+											"stale_stats",
+											"small_data",
+											"generic_plan_worse",
+											"n_plus_one",
+											"deep_offset",
+											"unused_index",
+											"duplicate_index",
+											"redundant_index",
+											"invalid_index",
+											"fk_without_index",
+											"bloat",
+											"join_filter_removes_most_rows",
+											"hash_aggregate_spills",
+											"app_role_superuser",
+											"app_role_bypass_rls",
+											"app_role_create_privileges",
+											"app_role_owns_rls_table",
+											"schema_create_to_public",
+											"public_table_grant",
+											"public_default_privileges",
+											"security_definer_search_path",
+											"function_in_writable_schema",
+											"external_access_extension",
+											"sensitive_column_plain_text"
+										]
+									},
+									"buffers": {
+										"type": "number"
+									}
+								},
+								"required": ["fingerprint", "rule"],
+								"additionalProperties": false
+							}
+						},
+						"verdicts": {
+							"type": "object",
+							"properties": {
+								"before": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"after": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"worsened": {
+									"type": "boolean",
+									"description": "more rejected verdicts in `to`; false when a side has no verdicts (baseline)"
+								}
+							},
+							"required": ["before", "after", "worsened"],
+							"additionalProperties": false
+						},
+						"warnings": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"description": "ledger lines skipped as unreadable"
+						}
+					},
+					"required": [
+						"from",
+						"to",
+						"tolerancePercent",
+						"new",
+						"fixed",
+						"worsened",
+						"unchanged",
+						"verdicts",
+						"warnings"
+					],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "diff"
 				},
 				"connection": {
 					"$ref": "#/$defs/Connection"

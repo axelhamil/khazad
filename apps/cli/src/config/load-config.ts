@@ -78,7 +78,7 @@ function assertFailOn(config: KhazadConfig): void {
 	if (config.failOn === undefined) return;
 
 	try {
-		parseFailOn(config.failOn);
+		parseFailOn(config.failOn, () => []);
 	} catch (error) {
 		if (!(error instanceof KhazadError)) throw error;
 

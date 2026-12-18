@@ -7,7 +7,7 @@ import { appendLedgerLine } from "../infrastructure/state-files.ts";
 /** What a run records: the command and what its output reported. */
 export interface RunInput {
 	command: string;
-	findings: readonly Pick<CommandFinding, "rule" | "fingerprint" | "statement">[];
+	findings: readonly Pick<CommandFinding, "rule" | "fingerprint" | "statement" | "buffers">[];
 	statements: readonly string[];
 	verdicts: readonly string[];
 }
@@ -49,10 +49,16 @@ export function recordRun(dir: string, input: RunInput, identity: RunIdentity = 
 function fingerprinted(findings: RunInput["findings"]): LedgerLine["findings"] {
 	const byFingerprint = new Map<string, LedgerLine["findings"][number]>();
 
-	for (const { rule, fingerprint, statement } of findings) {
+	for (const { rule, fingerprint, statement, buffers } of findings) {
 		const known = RULE_IDS.find((id) => id === rule);
 
-		if (known && fingerprint && statement) byFingerprint.set(fingerprint, { rule: known, fingerprint, statement });
+		if (known && fingerprint && statement)
+			byFingerprint.set(fingerprint, {
+				rule: known,
+				fingerprint,
+				statement,
+				...(buffers === undefined ? {} : { buffers }),
+			});
 	}
 
 	return [...byFingerprint.values()].sort((a, b) => (a.fingerprint < b.fingerprint ? -1 : 1));

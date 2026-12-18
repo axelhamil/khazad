@@ -1,0 +1,51 @@
+{
+	"schemaVersion": 1,
+	"command": "diff",
+	"ok": true,
+	"result": {
+		"from": {
+			"ref": "baseline",
+			"id": "baseline.json v1"
+		},
+		"to": {
+			"ref": "last",
+			"id": "a1b2c3d4"
+		},
+		"tolerancePercent": 25,
+		"new": [
+			{
+				"fingerprint": "f1:aaaaaaaaaaaaaaaa",
+				"rule": "deep_offset",
+				"buffers": 896
+			}
+		],
+		"fixed": [
+			{
+				"fingerprint": "f1:bbbbbbbbbbbbbbbb",
+				"rule": "seq_scan_selective_filter",
+				"buffers": 12000
+			}
+		],
+		"worsened": [
+			{
+				"fingerprint": "f1:cccccccccccccccc",
+				"rule": "sort_spills_to_disk",
+				"before": 900,
+				"after": 2400
+			}
+		],
+		"unchanged": [
+			{
+				"fingerprint": "f1:dddddddddddddddd",
+				"rule": "estimate_off",
+				"buffers": 300
+			}
+		],
+		"verdicts": {
+			"before": [],
+			"after": ["keep", "reject"],
+			"worsened": false
+		},
+		"warnings": []
+	}
+}
