@@ -25,3 +25,10 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 ## Statistics freshness
 
 - `stale_stats` reads `n_mod_since_analyze`, page growth, live rows and VACUUM since the last ANALYZE. Updates that stay inside existing pages (HOT updates with free space, `fillfactor` below 100) without growth are not seen. The planner's row counts are not skewed there; the value distribution can be. A check that does not depend on these counters (sampling against `pg_stats`) is not built.
+
+## Verify write cost
+
+- `write_cost` deletes and reinserts the first 100 rows of the table in physical order, then updates their first key column to itself, all rolled back. A table with a generated column, a RESTRICT foreign key pointing at it or a trigger that refuses the write makes the sample fail: the check is `inconclusive`. Triggers that accept the write run and add their own cost to both sides.
+- An index whose first key is an expression gets no update sample. Updating a key to its own value stays HOT when the page has room, so on a table with free space the update sample can show no index cost where an update that changes the key would pay one.
+- WAL bytes include full page images when a checkpoint falls between runs: the warm median of 3 runs after a first one damps it, the numbers inform and never decide.
+- On a partitioned parent, `ctid` repeats across partitions, so the sample moves up to 100 rows per partition.

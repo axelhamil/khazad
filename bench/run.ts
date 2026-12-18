@@ -53,11 +53,13 @@ export function judge(defect: Defect, exitCode: number, stdout: string): DefectR
 	const findings = findingsIn(result);
 	const found = [...new Set(findings.map((finding) => finding.rule))].sort();
 	const verdict = verdictIn(result);
+	const failedChecks = failedChecksIn(result);
 	const winner = winnerIn(result);
 	const reasons = [
 		...(exitCode === EXIT.ok ? [] : [`exit code ${exitCode}`]),
 		...envelopeReasons(envelope),
 		...(result === undefined ? [] : expectationReasons(defect, result, found, verdict)),
+		...(result === undefined ? [] : checkReasons(defect, failedChecks)),
 		...(result === undefined ? [] : advisorReasons(defect, result, winner)),
 		...(result === undefined ? [] : locationReasons(defect, findings)),
 	];
@@ -66,6 +68,7 @@ export function judge(defect: Defect, exitCode: number, stdout: string): DefectR
 		id: defect.id,
 		found,
 		fingerprints: fingerprintsIn(findings),
+		failedChecks,
 		verdict,
 		winner,
 		exitCode,
@@ -120,6 +123,14 @@ function expectationReasons(defect: Defect, result: unknown, found: RuleId[], ve
 			: []),
 		...(expected && verdict !== expected ? [`verdict ${verdict ?? "none"} where ${expected} was expected`] : []),
 	];
+}
+
+function checkReasons(defect: Defect, failedChecks: string[] | undefined): string[] {
+	const expected = defect.expect.failedChecks ?? [];
+
+	return expected
+		.filter((check) => !(failedChecks ?? []).includes(check))
+		.map((check) => `verify check ${check} did not fail`);
 }
 
 function advisorReasons(defect: Defect, result: unknown, winner: AdvisorWinner | undefined): string[] {
@@ -202,7 +213,19 @@ function winnerIn(result: unknown): AdvisorWinner | undefined {
 function verdictIn(result: unknown): string | undefined {
 	const compare = outputSchemas.compare.safeParse(result);
 
-	return compare.success ? compare.data.verdict.decision : undefined;
+	if (compare.success) return compare.data.verdict.decision;
+
+	const verify = outputSchemas.verify.safeParse(result);
+
+	return verify.success ? verify.data.verdict.decision : undefined;
+}
+
+function failedChecksIn(result: unknown): string[] | undefined {
+	const verify = outputSchemas.verify.safeParse(result);
+
+	if (!verify.success) return undefined;
+
+	return [...new Set(verify.data.checks.filter((check) => check.status === "fail").map((check) => check.check))].sort();
 }
 
 async function main(argv: string[]): Promise<ExitCode> {

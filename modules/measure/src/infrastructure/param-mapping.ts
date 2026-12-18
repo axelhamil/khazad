@@ -35,7 +35,17 @@ interface ResolvedColumn {
 	type: string;
 }
 
-type MappedParam = { hot: ParamValue; cold: ParamValue } | { unmapped: string };
+type MappedParam = { hot: ParamValue; cold: ParamValue; largest: ParamValue | undefined } | { unmapped: string };
+
+/** A scenario of verify: the investigate ones plus `largest_tenant` (a param on a tenant column). */
+export type VerifyScenario = Omit<Scenario, "name"> & { name: Scenario["name"] | "largest_tenant" };
+
+interface MappedParams {
+	hot: ParamValue[];
+	cold: ParamValue[];
+	largest: ParamValue[];
+	tenant: boolean;
+}
 
 /**
  * Builds the `hot` and `cold` scenarios of a query without `--params`: each `$n` mapped to its column,
@@ -46,21 +56,54 @@ type MappedParam = { hot: ParamValue; cold: ParamValue } | { unmapped: string };
 export async function statisticalScenarios(tx: Tx, sql: string, paramCount: number): Promise<Scenario[]> {
 	if (paramCount === 0) return [{ name: "given", params: [], values: [] }];
 
+	const mapped = await mapParams(tx, sql, paramCount, []);
+
+	return [scenarioOf("hot", mapped.hot), scenarioOf("cold", mapped.cold)];
+}
+
+/**
+ * The scenarios of `statisticalScenarios`, plus `largest_tenant` when a `$n` compares a column named in
+ * `tenantColumns` (`col`, `table.col` or `schema.table.col`): that param takes the value with the most
+ * rows (exact `count(*)`, ties by value), the others their hot value. [] when the query has no `$n`.
+ * Contract: throws a UsageError listing the params that cannot be mapped or have no statistics.
+ */
+export async function verifyScenarios(
+	tx: Tx,
+	sql: string,
+	paramCount: number,
+	tenantColumns: string[],
+): Promise<VerifyScenario[]> {
+	if (paramCount === 0) return [];
+
+	const mapped = await mapParams(tx, sql, paramCount, tenantColumns);
+	const scenarios: VerifyScenario[] = [scenarioOf("hot", mapped.hot), scenarioOf("cold", mapped.cold)];
+
+	if (mapped.tenant) scenarios.push({ ...scenarioOf("hot", mapped.largest), name: "largest_tenant" });
+
+	return scenarios;
+}
+
+function scenarioOf(name: Scenario["name"], values: ParamValue[]): Scenario {
+	return { name, params: values.map((item) => item.value), values };
+}
+
+async function mapParams(tx: Tx, sql: string, paramCount: number, tenantColumns: string[]): Promise<MappedParams> {
 	const { matches, tables } = matchParams(sql);
 	const unmapped: string[] = [];
-	const hot: ParamValue[] = [];
-	const cold: ParamValue[] = [];
+	const mapped: MappedParams = { hot: [], cold: [], largest: [], tenant: false };
 
 	for (let param = 1; param <= paramCount; param += 1) {
-		const mapped = await mapParam(tx, param, matches, tables);
+		const values = await mapParam(tx, param, matches, tables, tenantColumns);
 
-		if ("unmapped" in mapped) {
-			unmapped.push(mapped.unmapped);
+		if ("unmapped" in values) {
+			unmapped.push(values.unmapped);
 			continue;
 		}
 
-		hot.push(mapped.hot);
-		cold.push(mapped.cold);
+		mapped.hot.push(values.hot);
+		mapped.cold.push(values.cold);
+		mapped.largest.push(values.largest ?? values.hot);
+		mapped.tenant ||= values.largest !== undefined;
 	}
 
 	if (unmapped.length > 0)
@@ -68,10 +111,7 @@ export async function statisticalScenarios(tx: Tx, sql: string, paramCount: numb
 			`cannot derive parameters from statistics: ${unmapped.join("; ")}. Pass --params '[...]' (patterns: col = $n, <, <=, >, >=, LIKE, IN ($n, ...), = ANY($n)).`,
 		);
 
-	return [
-		{ name: "hot", params: hot.map((item) => item.value), values: hot },
-		{ name: "cold", params: cold.map((item) => item.value), values: cold },
-	];
+	return mapped;
 }
 
 async function mapParam(
@@ -79,6 +119,7 @@ async function mapParam(
 	param: number,
 	matches: ParamMatch[],
 	tables: Map<string, TableRef>,
+	tenantColumns: string[],
 ): Promise<MappedParam> {
 	const match = matches.find((candidate) => candidate.param === param);
 
@@ -100,10 +141,34 @@ async function mapParam(
 	if (!picked)
 		return { unmapped: `${target} has pg_stats but neither most_common_vals nor histogram_bounds (all NULL?)` };
 
+	const largest = isTenantColumn(column, tenantColumns) ? await largestTenant(tx, column) : undefined;
+
 	return {
 		hot: await paramValue(tx, match, column, picked.hot),
 		cold: await paramValue(tx, match, column, picked.cold),
+		largest: largest && (await paramValue(tx, match, column, largest)),
 	};
+}
+
+function isTenantColumn(column: ResolvedColumn, tenantColumns: string[]): boolean {
+	const names = [
+		column.column,
+		`${column.table}.${column.column}`,
+		`${column.schema}.${column.table}.${column.column}`,
+	];
+
+	return tenantColumns.some((tenant) => names.includes(tenant));
+}
+
+async function largestTenant(tx: Tx, column: ResolvedColumn): Promise<PickedValue | undefined> {
+	const name = quoteIdentifier(column.column);
+	const [row] = await tx.rows(
+		`SELECT ${name}::text AS value FROM ${quoteIdentifier(column.schema)}.${quoteIdentifier(column.table)}
+		 WHERE ${name} IS NOT NULL GROUP BY ${name} ORDER BY count(*) DESC, ${name} LIMIT 1`,
+	);
+	const value = row ? optStr(row, "value") : undefined;
+
+	return value === undefined ? undefined : { text: value, rule: `largest tenant (most rows of ${column.column})` };
 }
 
 async function resolveColumn(

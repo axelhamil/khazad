@@ -25,3 +25,4 @@ export const probeCommand = commandNamed("probe");
 export const rulesCommand = commandNamed("rules");
 export const statementsCommand = commandNamed("statements");
 export const statsCommand = commandNamed("stats");
+export const verifyCommand = commandNamed("verify");

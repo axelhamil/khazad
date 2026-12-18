@@ -20,11 +20,11 @@ An index that wins on one parameter set can lose on another: hot and cold values
 
 ## Acceptance criteria
 
-- [ ] Two new bench entries: a fix that wins on the hot parameter but loses on a cold one is rejected (control: a fix that holds everywhere is kept); `pnpm bench:run` 0 false alarm, 0 false keep.
-- [ ] Test: the same verify run twice returns identical check results.
-- [ ] Test: an index on a write-heavy table reports its write cost and the check `write_cost` is present in JSON.
-- [ ] All work in a transaction that rolls back, covered by the guard tests.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] Two new bench entries: a fix that wins on the hot parameter but loses on a cold one is rejected (control: a fix that holds everywhere is kept); `pnpm bench:run` 0 false alarm, 0 false keep.
+- [x] Test: the same verify run twice returns identical check results.
+- [x] Test: an index on a write-heavy table reports its write cost and the check `write_cost` is present in JSON.
+- [x] All work in a transaction that rolls back, covered by the guard tests.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

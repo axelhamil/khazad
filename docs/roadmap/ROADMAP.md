@@ -36,7 +36,7 @@ Phases P0 (done) then waves 1 to 5. 32 tickets in `tickets/`, each gets its own 
 | KZD-05 | [Agent prompt loads fiches on demand with a token budget](tickets/KZD-05-on-demand-agent-prompt.md) | E2 | M | KZD-04 | 2 | done |
 | KZD-06 | [Harness-agnostic slash commands and unified install](tickets/KZD-06-harness-commands.md) | E3 | M | none | 1 | done |
 | KZD-07 | [khazad autopilot: resumable deterministic pipeline](tickets/KZD-07-autopilot.md) | E3 | L | KZD-01, KZD-02, KZD-06, KZD-08, KZD-09, KZD-26 | 4 | todo |
-| KZD-08 | [khazad verify: deterministic checks on a proposed fix](tickets/KZD-08-verify-deterministic.md) | E4 | L | KZD-01 | 2 | todo |
+| KZD-08 | [khazad verify: deterministic checks on a proposed fix](tickets/KZD-08-verify-deterministic.md) | E4 | L | KZD-01 | 2 | done |
 | KZD-09 | [Report templates: markdown report and PR comment](tickets/KZD-09-report-templates.md) | E5 | M | none | 1 | done |
 | KZD-10 | [GitHub Action: PR check against a service Postgres](tickets/KZD-10-github-action.md) | E5 | M | KZD-03, KZD-09, KZD-12 | 4 | todo |
 | KZD-11 | [Claude Code plugin marketplace manifest](tickets/KZD-11-claude-plugin-marketplace.md) | E6 | S | KZD-06 | 2 | todo |

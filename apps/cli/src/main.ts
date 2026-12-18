@@ -38,8 +38,8 @@ const GLOBAL_OPTIONS: OptionSpec = {
 };
 
 const GLOBAL_HELP = [
-	"  --config FILE        project config (default khazad.config.ts at the git root); every setting below, --repo and",
-	"                       --schema: a flag wins over the config, the config over the default",
+	"  --config FILE        project config (default khazad.config.ts at the git root); every setting below, --repo,",
+	"                       --schema and --tenant-column: a flag wins over the config, the config over the default",
 	"  --url URL            database URL (else config database, else env DATABASE_URL, else .env / .env.example up to the git root)",
 	"  --json               machine output",
 	"  --sarif              SARIF 2.1.0 log of the findings that have a file and line (--file, drizzle --run call site),",

@@ -16,15 +16,20 @@ import type { Measurement, PlanMode } from "../domain/measurement.ts";
 import type { Finding, SourceLocation } from "../domain/plan-analysis.ts";
 import type { MeasureInput, SetupScript } from "../infrastructure/measure.ts";
 
-/** Options shared by every command that measures a query (explain, compare, drizzle). */
-export const MEASURE_OPTIONS: OptionSpec = {
+/** Options of every command that measures a read query: params, runs, setups, --analyze, --full. */
+export const READ_MEASURE_OPTIONS: OptionSpec = {
 	params: { type: "string" },
 	runs: { type: "string", default: "5" },
 	setup: { type: "string", multiple: true },
-	write: { type: "boolean" },
-	generic: { type: "boolean" },
 	analyze: { type: "string", multiple: true },
 	full: { type: "boolean" },
+};
+
+/** Options shared by every command that measures a query (explain, compare, drizzle). */
+export const MEASURE_OPTIONS: OptionSpec = {
+	...READ_MEASURE_OPTIONS,
+	write: { type: "boolean" },
+	generic: { type: "boolean" },
 };
 
 /** Options that give the query text: a file, an inline statement, or stdin. */

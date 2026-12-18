@@ -7,12 +7,16 @@ export interface AdvisorWinner {
 	decision: string;
 }
 
-/** What one defect run showed: the rule ids found, the compare verdict, the advisor winner, the exit code and why it failed. */
+/**
+ * What one defect run showed: the rule ids found, the compare or verify verdict, the failed verify checks,
+ * the advisor winner, the exit code and why it failed.
+ */
 export interface DefectResult {
 	id: string;
 	found: RuleId[];
 	fingerprints?: string[];
 	verdict?: string;
+	failedChecks?: string[];
 	winner?: AdvisorWinner;
 	exitCode: number;
 	pass: boolean;
@@ -28,8 +32,8 @@ export interface Score {
 }
 
 /**
- * Scores a run of the manifest: a planted defect (one expecting rules, an audit section or an advisor
- * winner) counts as detected when it passed; every rule found that its defect lists in `absentRules` is a
+ * Scores a run of the manifest: a planted defect (one expecting rules, failed verify checks, an audit
+ * section or an advisor winner) counts as detected when it passed; every rule found that its defect lists in `absentRules` is a
  * false alarm; a `keep` verdict where a `reject` was expected, or an advisor winner where none should win,
  * is a false keep (the reverse is a plain failure).
  */
@@ -48,6 +52,7 @@ export function score(results: readonly DefectResult[], defects: readonly Defect
 function isPlanted(defect: Defect): boolean {
 	return (
 		(defect.expect.rules?.length ?? 0) > 0 ||
+		(defect.expect.failedChecks?.length ?? 0) > 0 ||
 		defect.expect.auditSection !== undefined ||
 		defect.expect.winnerColumns !== undefined
 	);
