@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/axelhamil/khazad/compare/v0.1.0...v0.1.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **package:** make the npm page render the readme and describe the tool ([#44](https://github.com/axelhamil/khazad/issues/44)) ([8eff974](https://github.com/axelhamil/khazad/commit/8eff974714154f5211a19c8e44fd4ad4e1277994))
+
 ## 0.1.0 (2026-12-18)
 
 
