@@ -5,37 +5,44 @@ import { EXIT, type ExitCode } from "@packages/contract/exit-codes";
 import { toSarif } from "@packages/contract/sarif";
 import {
 	type Command,
+	type CommandFinding,
 	type CommandOutput,
 	defaultedOption,
 	type OptionSpec,
 	type OptionValues,
+	stringOption,
 } from "@packages/kit/command";
 import { describeError, errorKind, UsageError } from "@packages/kit/errors";
-import { DEFAULT_TIMEOUTS, openSession, type Session } from "@packages/pg/connection";
-import { resolveDatabaseUrl } from "@packages/pg/url";
+import { openSession, type Session } from "@packages/pg/connection";
 import packageJson from "../package.json" with { type: "json" };
 import { COMMANDS } from "./cli.container.ts";
 import { closeAfter } from "./close-after.ts";
+import { applyConfig, ignoreFindings, resolveUrl } from "./config/apply-config.ts";
+import { loadConfig } from "./config/load-config.ts";
 import { contractFindings, exitCodeOf, findingsOf, parseFailOn } from "./exit.ts";
 
 const GLOBAL_OPTIONS: OptionSpec = {
 	url: { type: "string" },
 	json: { type: "boolean" },
 	sarif: { type: "boolean" },
-	timeout: { type: "string", default: DEFAULT_TIMEOUTS.statementTimeout },
-	"lock-timeout": { type: "string", default: DEFAULT_TIMEOUTS.lockTimeout },
-	"fail-on": { type: "string", default: "none" },
+	config: { type: "string" },
+	timeout: { type: "string" },
+	"lock-timeout": { type: "string" },
+	"fail-on": { type: "string" },
 	help: { type: "boolean", short: "h" },
 };
 
 const GLOBAL_HELP = [
-	"  --url URL            database URL (else env DATABASE_URL, else .env / .env.example up to the git root)",
+	"  --config FILE        project config (default khazad.config.ts at the git root); every setting below, --repo and",
+	"                       --schema: a flag wins over the config, the config over the default",
+	"  --url URL            database URL (else config database, else env DATABASE_URL, else .env / .env.example up to the git root)",
 	"  --json               machine output",
 	"  --sarif              SARIF 2.1.0 log of the findings that have a file and line (--file), for code scanning;",
 	"                       a finding without one (-e, stdin, drizzle) is left out; not with --json",
-	"  --timeout 30s        SET LOCAL statement_timeout",
-	"  --lock-timeout 2s    SET LOCAL lock_timeout",
-	"  --fail-on none       exit 1 when a finding matches: none (default), any, or rule ids rule_a,rule_b",
+	"  --timeout 30s        SET LOCAL statement_timeout (config thresholds.statementTimeout)",
+	"  --lock-timeout 2s    SET LOCAL lock_timeout (config thresholds.lockTimeout)",
+	"  --fail-on none       exit 1 when a finding matches: none (default), any, or rule ids rule_a,rule_b (config failOn;",
+	"                       a config ignore entry with only a rule drops that rule's findings from --fail-on and --sarif)",
 	"  -h, --help           help",
 ].join("\n");
 
@@ -128,23 +135,26 @@ interface Run {
 }
 
 async function execute(command: Command<Session>, args: string[], cwd: string): Promise<Run> {
-	const { values, positionals } = parse(command, args);
+	const { values: flags, positionals } = parse(command, args);
 
-	if (values.help === true)
+	if (flags.help === true)
 		return {
 			printed: `khazad ${command.usage}\n  ${command.summary}\n${command.help}\n\nGlobal options:\n${GLOBAL_HELP}`,
 			exitCode: EXIT.ok,
 		};
 
-	if (values.sarif === true && values.json === true)
+	if (flags.sarif === true && flags.json === true)
 		throw new UsageError("--sarif and --json are two output formats: pass one of them.");
 
+	const loaded = command.name === "init" ? undefined : await loadConfig(cwd, stringOption(flags, "config"));
+	const config = loaded?.config;
+	const values = applyConfig(flags, config, optionsFilledFromConfig(command));
 	const failOn = parseFailOn(defaultedOption(values, "fail-on"));
 
 	let session: Session | undefined;
 	const connect = async () => {
 		session ??= await openSession({
-			resolved: resolveDatabaseUrl(typeof values.url === "string" ? values.url : undefined, cwd),
+			resolved: resolveUrl(stringOption(values, "url"), config, cwd),
 			statementTimeout: defaultedOption(values, "timeout"),
 			lockTimeout: defaultedOption(values, "lock-timeout"),
 		});
@@ -157,10 +167,18 @@ async function execute(command: Command<Session>, args: string[], cwd: string): 
 		async () => session?.close(),
 	);
 
+	const findings = ignoreFindings(findingsOf(output), config);
+
 	return {
-		printed: render(command.name, output, session, values),
-		exitCode: failOn(findingsOf(output)) ? EXIT.findings : EXIT.ok,
+		printed: render(command.name, output, findings, session, values),
+		exitCode: failOn(findings) ? EXIT.findings : EXIT.ok,
 	};
+}
+
+const COMPOSE_REPO_COMMANDS = ["probe"];
+
+function optionsFilledFromConfig(command: Command<Session>): string[] {
+	return COMPOSE_REPO_COMMANDS.includes(command.name) ? [] : Object.keys(command.options);
 }
 
 function parse(command: Command<Session>, args: string[]): { values: OptionValues; positionals: string[] } {
@@ -193,12 +211,18 @@ function printLine(stream: NodeJS.WriteStream, text: string): void {
 	stream.write(text.endsWith("\n") ? text : `${text}\n`);
 }
 
-function render(name: string, output: CommandOutput, session: Session | undefined, values: OptionValues): string {
+function render(
+	name: string,
+	output: CommandOutput,
+	findings: readonly CommandFinding[],
+	session: Session | undefined,
+	values: OptionValues,
+): string {
 	if (values.json === true) return JSON.stringify(successEnvelope(name, output.json, session), null, 2);
 
 	if (values.sarif === true)
 		return JSON.stringify(
-			toSarif(contractFindings(findingsOf(output)), { name: "khazad", version: packageJson.version }),
+			toSarif(contractFindings(findings), { name: "khazad", version: packageJson.version }),
 			null,
 			2,
 		);

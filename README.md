@@ -97,6 +97,24 @@ khazad explain --setup fixtures/seed-orders.sql \
 
 Point `DATABASE_URL` (or `--url`) at your own local database to work on real data. Without it, khazad reads `.env` then `.env.example` up to the git root. PostgreSQL 13 to 19 is supported; `CREATE EXTENSION hypopg` enables the fast hypothetical index pass.
 
+## Project config
+
+`khazad init` writes `khazad.config.ts` at the git root (never over an existing file without `--force`); `--config FILE` points at another one. It is validated on every run and an unknown key is an error (exit 2, code `config_unknown_key`):
+
+```ts
+export default {
+	schemaVersion: 1,
+	database: { env: "DATABASE_URL" }, // or { url: "postgres://..." }, local only
+	drizzle: { repo: "apps/api", schema: ["apps/api/src/schema.ts"] },
+	thresholds: { statementTimeout: "30s", lockTimeout: "2s" },
+	failOn: "none", // none, any, or rule ids
+	tenantColumns: ["tenant_id"], // read by later checks
+	ignore: [{ rule: "stale_stats" }], // a rule alone drops its findings from --fail-on and --sarif
+};
+```
+
+A flag wins over the config, the config over the default. The URL guard still runs on the resolved URL: a literal remote URL in the file exits 2, a variable that holds one exits 3. The file is TypeScript run with your own credentials, like a `--run` snippet.
+
 ## What it does
 
 | Command | Purpose |
@@ -115,6 +133,7 @@ Point `DATABASE_URL` (or `--url`) at your own local database to work on real dat
 | `khazad report <run.json>` | Render a saved `--json` run as a markdown report or a short PR comment (`--format pr-comment`), no database |
 | `khazad rules [rule_id]` | Every finding rule id with one line, or the fiche of one: why it is slow, how to read it, the Drizzle fix, version notes, threshold |
 | `khazad install` | Install the `sql-optimizer` agent and the `/khazad-*` commands for Claude Code, OpenCode or Codex (`agents install` is an alias) |
+| `khazad init` | Write `khazad.config.ts` from the repo's drizzle config and compose file |
 
 `khazad --help` is the full contract: every option, every finding threshold, the verdict rules and the exit codes.
 

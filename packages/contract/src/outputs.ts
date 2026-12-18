@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ConfigSchema } from "./config.ts";
 import { RULE_IDS } from "./rule-ids.ts";
 
 const nullableNumber = z.number().nullable();
@@ -512,6 +513,12 @@ const InstallOutputSchema = z.strictObject({
 	commands: z.strictObject({ dir: z.string(), ...InstalledFilesSchema.shape }),
 });
 
+const InitOutputSchema = z.strictObject({
+	path: z.string(),
+	config: ConfigSchema,
+	detected: z.strictObject({ drizzleConfig: z.string().nullable(), postgresImages: z.array(z.string()) }),
+});
+
 /**
  * The `result` schema of each command, keyed by the command name the envelope carries (`agents`
  * is `agents install`, the alias of `install`). Contract: a command missing here has no `--json` contract.
@@ -532,6 +539,7 @@ export const outputSchemas = {
 	rules: RulesOutputSchema,
 	agents: InstallOutputSchema,
 	install: InstallOutputSchema,
+	init: InitOutputSchema,
 } as const;
 
 /** Name of a command with a `--json` contract. */

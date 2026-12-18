@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		"./config": "./src/config.ts",
 		"./envelope": "./src/envelope.ts",
 		"./exit-codes": "./src/exit-codes.ts",
 		"./outputs": "./src/outputs.ts",
