@@ -1,7 +1,7 @@
 import { type JsonObject, num, str } from "@packages/kit/values";
 import type { Session, Tx } from "@packages/pg/connection";
 import { indexesUsed } from "../domain/plan-analysis.ts";
-import { analyzeTables, type MeasureInput, plannedJson, planOf, runSetups } from "./measure.ts";
+import { analyzeTables, endWrites, type MeasureInput, plannedJson, planOf, runSetups } from "./measure.ts";
 
 interface HypotheticalPlan {
 	cost: number;
@@ -26,6 +26,7 @@ export async function hypotheticalPlans(
 		await tx.rows("SELECT hypopg_reset()");
 		await runSetups(tx, input.setups);
 		await analyzeTables(tx, input.analyzeTables);
+		await endWrites(tx);
 		await tx.rows("SET LOCAL plan_cache_mode = force_custom_plan");
 
 		const costBefore = num(await freshPlan(tx, input), "Total Cost");

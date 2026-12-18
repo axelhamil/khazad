@@ -130,7 +130,7 @@ Each tool runs the CLI command of the same name and returns its `--json` result,
 
 ## Writes
 
-A statement that writes or locks rows is refused by default, and no tool input can allow it. To measure an `INSERT`, `UPDATE`, `DELETE`, `MERGE` or `SELECT ... FOR UPDATE`, add `--allow-writes` to the command that starts the server:
+A statement that writes or locks rows is refused by default, and no tool input can allow it. A write hidden in a function is refused by PostgreSQL itself: the transaction is read only when your query and its rewrite run, also after `compare`, `verify` or `advise-index` built an index in it. To measure an `INSERT`, `UPDATE`, `DELETE`, `MERGE` or `SELECT ... FOR UPDATE`, add `--allow-writes` to the command that starts the server:
 
 ```sh
 claude mcp add khazad -- bunx khazad mcp --allow-writes
@@ -142,7 +142,7 @@ claude mcp add khazad -- bunx khazad mcp --allow-writes
 
 - It never applies a fix: the agent gives you the SQL.
 - It runs no Drizzle or Prisma snippet, setup script or file an agent names: that would be arbitrary code. Use the CLI, or the agents of the [plugins](plugins.md).
-- It does not protect from every side effect of explicit SQL, such as `setval` or `dblink_exec`: see the [threat model](../SECURITY.md#mcp-server).
+- It does not protect from every side effect of explicit SQL. A read only transaction refuses `setval`, not `dblink_exec` or `pg_terminate_backend`: see the [threat model](../SECURITY.md#mcp-server).
 
 ## When it does not start
 
