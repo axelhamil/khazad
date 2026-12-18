@@ -5,7 +5,7 @@ CLI that measures and optimizes PostgreSQL queries on a local database, used by 
 ## Layout
 
 - `apps/cli`: the `khazad` binary, composition root. `apps/mcp`: the read-only MCP server (stdio), see its `AGENTS.md`.
-- `modules/<name>` (`@modules/<name>`): one feature each (`measure`, `drizzle`, `health`, `index-advisor`, `migration-lint`, `report`, `state`); common rules in `modules/AGENTS.md`.
+- `modules/<name>` (`@modules/<name>`): one feature each (`measure`, `drizzle`, `health`, `index-advisor`, `migration-lint`, `report`, `seed`, `state`); common rules in `modules/AGENTS.md`.
 - `packages/<name>` (`@packages/<name>`): technical kit (`kit`, `pg`, `contract`, `agents`, `test`, `typescript-config`); no command and no module import, but `pg` holds the catalog readers several modules share (see `packages/pg/AGENTS.md`).
 - `fixtures/`: SQL seeds, Drizzle snippets, the Drizzle fixture app and the planted defects of `eval/` (not workspaces: `bun install` in `fixtures/drizzle-app` and `fixtures/eval/drizzle-app`).
 - `bench/`: planted defects harness. `docs/`: `research/` (source report and notes), `plans/`, `known-limitations.md` (gaps not closed, each with its reason), `rules/<rule_id>.md` (one fiche per `RULE_IDS` entry, served by `khazad rules`, checked by `check:rules`).

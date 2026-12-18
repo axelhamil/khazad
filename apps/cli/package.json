@@ -37,6 +37,7 @@
 		"@modules/measure": "workspace:*",
 		"@modules/migration-lint": "workspace:*",
 		"@modules/report": "workspace:*",
+		"@modules/seed": "workspace:*",
 		"@modules/state": "workspace:*",
 		"@packages/agents": "workspace:*",
 		"@packages/contract": "workspace:*",

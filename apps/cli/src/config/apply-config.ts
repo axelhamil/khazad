@@ -8,7 +8,8 @@ import { ConfigError } from "./config-error.ts";
  * The one resolver of every setting a flag and the config can both give: flag over config over
  * default. Returns the option values with `fail-on`, `timeout` and `lock-timeout` always set, `repo`,
  * `schema` and `migrations` filled from `drizzle.*`, `state-dir` from `state.dir`, `tenant-column` from `tenantColumns`,
- * `app-role` and `sensitive-columns` from `security.*`, each only when the command declares it (`declared`).
+ * `app-role` and `sensitive-columns` from `security.*`, `from-stats`, `scale` and `seed` from `seed.*`, each only when
+ * the command declares it (`declared`).
  */
 export function applyConfig(
 	values: OptionValues,
@@ -34,6 +35,12 @@ export function applyConfig(
 	if (declared.includes("sensitive-columns")) resolved["sensitive-columns"] ??= config?.security?.sensitiveColumns;
 
 	if (declared.includes("migrations")) resolved.migrations ??= config?.drizzle?.migrations;
+
+	if (declared.includes("from-stats")) {
+		resolved["from-stats"] ??= config?.seed?.source;
+		resolved.scale ??= config?.seed?.scale?.toString();
+		resolved.seed ??= config?.seed?.seed;
+	}
 
 	return Object.fromEntries(Object.entries(resolved).filter(([, value]) => value !== undefined));
 }

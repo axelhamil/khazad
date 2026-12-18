@@ -54,6 +54,13 @@ export const ConfigSchema = z.strictObject({
 			record: z.boolean().optional().describe("append a ledger line on every run, as --record does"),
 		})
 		.optional(),
+	seed: z
+		.strictObject({
+			source: z.string().min(1).optional().describe("snapshot file, or current, as --from-stats"),
+			scale: z.number().positive().optional().describe("row count multiplier, as --scale"),
+			seed: z.string().min(1).optional().describe("seed of the generator, as --seed"),
+		})
+		.optional(),
 	failOn: z.string().min(1).optional().describe("none, any, new, or rule ids separated by commas"),
 	ignore: z.array(IgnoreSchema).optional(),
 });

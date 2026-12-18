@@ -1,0 +1,8 @@
+# @modules/seed
+
+`khazad seed --from-stats <snapshot|current>`: turns a `pg_stats` snapshot (`khazad stats --snapshot`, schema `@packages/contract/stats-snapshot`) into a SQL script. It never inserts: khazad commits nothing, the script runs through `--setup` (rolled back) or a client of the user's. `current` reads the connected database through `@packages/pg/stats-snapshot`: no port.
+
+- Generator is pure arithmetic, no `random()` or hash in SQL: row `i` of a column sits at `j = ((i-1)*P + O) % N`, a permutation (`P` a prime above `N`, derived from seed, table and column). Null rows are `j < nullRows`, most common value bands are consecutive ranges of the rest, so null fraction, MCV shares and distinct counts are exact up to rounding, not sampled. Any change to the output of a given snapshot, seed and scale bumps `SEED_GENERATOR_VERSION`; `fixtures/eval/seed/seeded-orders.insert.sql` then needs regenerating (`eval-fixture.test.ts` fails otherwise).
+- Value of key `k` per type is `domain/column-type.ts`; a column of another type is left to its default with a warning. A unique column (`n_distinct = -1`) is `k = i-1`, a foreign key column draws `k` below the scaled rows of its parent, so it matches a parent key generated the same way. Composite foreign keys and parent columns that are not unique are not matched (warned).
+- Not done on purpose: truncating, advancing sequences (`setval` persists past the rollback), unique constraints beyond a single `n_distinct = -1` column.
+- Most common values appear as literals only when the snapshot carries them (`--with-mcv`); otherwise heavy hitters are synthetic values with the real frequencies.

@@ -9,6 +9,7 @@
 		"./connection": "./src/connection.ts",
 		"./guard": "./src/guard.ts",
 		"./repo-images": "./src/repo-images.ts",
+		"./stats-snapshot": "./src/stats-snapshot.ts",
 		"./url": "./src/url.ts"
 	},
 	"scripts": {

@@ -1,21 +1,40 @@
+import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { outputSchemas } from "@packages/contract/outputs";
-import { type Command, csvOption } from "@packages/kit/command";
+import { STATS_SNAPSHOT_VERSION, StatsSnapshotSchema } from "@packages/contract/stats-snapshot";
+import { type Command, type CommandContext, csvOption, flagOption, stringOption } from "@packages/kit/command";
 import { UsageError } from "@packages/kit/errors";
 import { bytes, int, section, table, truncate } from "@packages/kit/format";
 import { type JsonObject, num, numList, optNum, str, strList } from "@packages/kit/values";
 import type { TableIndex } from "@packages/pg/catalog";
 import type { Session } from "@packages/pg/connection";
+import { readStatsSnapshot } from "@packages/pg/stats-snapshot";
 import { readTableStats, type TableStats } from "../infrastructure/table-stats.ts";
 
 const VALUE_WIDTH = 24;
 
 export const statsCommand: Command<Session> = {
 	name: "stats",
-	usage: "stats <table> [--columns a,b]",
-	summary: "indexes and planner statistics of a table, to pick realistic parameters and spot skew",
-	options: { columns: { type: "string", multiple: true } },
-	help: "  --columns a,b  limit column statistics to these columns",
+	usage: "stats <table> [--columns a,b] | stats --snapshot [table...] [--with-mcv] [--out FILE]",
+	summary:
+		"indexes and planner statistics of a table, to pick realistic parameters and spot skew; or a snapshot of them",
+	options: {
+		columns: { type: "string", multiple: true },
+		snapshot: { type: "boolean" },
+		"with-mcv": { type: "boolean" },
+		out: { type: "string" },
+	},
+	help: [
+		"  --columns a,b  limit column statistics to these columns",
+		"  --snapshot     planner numbers of the listed tables (default: every user table) as JSON for `khazad seed --from-stats`:",
+		"                 row estimate, null fraction, n_distinct, correlation, most common value frequencies, foreign keys; never a row",
+		"  --with-mcv     snapshot only: also include the most common values themselves, which are row content and may be personal",
+		"                 data (the file says so with withMcv: true); off by default",
+		"  --out FILE     snapshot only: write the snapshot there (text output then reports it) instead of printing it",
+	].join("\n"),
 	run: async (context) => {
+		if (flagOption(context.values, "snapshot")) return snapshotRun(context);
+
 		const tableName = context.positionals[0];
 
 		if (!tableName) throw new UsageError("stats needs a table name: khazad stats orders [--columns tenant_id,status]");
@@ -26,6 +45,24 @@ export const statsCommand: Command<Session> = {
 		return { text: statsText(stats), json: outputSchemas.stats.parse(statsJson(stats)) };
 	},
 };
+
+async function snapshotRun(context: CommandContext<Session>) {
+	const withMcv = flagOption(context.values, "with-mcv");
+	const session = await context.connect();
+	const tables = await session.transaction("read", (tx) => readStatsSnapshot(tx, context.positionals, withMcv));
+	const snapshot = StatsSnapshotSchema.parse({ snapshotVersion: STATS_SNAPSHOT_VERSION, withMcv, tables });
+	const json = JSON.stringify(snapshot, null, 2);
+	const out = stringOption(context.values, "out");
+
+	if (!out) return { text: json, json: snapshot };
+
+	writeFileSync(resolve(context.cwd, out), `${json}\n`);
+
+	return {
+		text: `snapshot of ${tables.length} tables written to ${out}${withMcv ? " (with most common values)" : ""}`,
+		json: snapshot,
+	};
+}
 
 function statsJson(stats: TableStats) {
 	return {

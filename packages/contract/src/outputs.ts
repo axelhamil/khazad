@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ConfigSchema } from "./config.ts";
 import { RULE_IDS } from "./rule-ids.ts";
 import { BaselineSchema } from "./state.ts";
+import { StatsSnapshotSchema } from "./stats-snapshot.ts";
 
 const nullableNumber = z.number().nullable();
 
@@ -655,13 +656,24 @@ const DiffOutputSchema = z.strictObject({
 	warnings: z.array(z.string()).describe("ledger lines skipped as unreadable"),
 });
 
+const SeedOutputSchema = z.strictObject({
+	source: z.string().describe("the snapshot file, or current for the connected database"),
+	seed: z.string(),
+	scale: z.number(),
+	generator: z.number().int().describe("version of the generator: the same seed gives the same data only within one"),
+	tables: z.array(z.strictObject({ table: z.string(), rows: z.number().int() })).describe("in insertion order"),
+	warnings: z.array(z.string()),
+	out: z.string().nullable().describe("file the script was written to, null when it is the text output"),
+	script: z.string().describe("the SQL: INSERT ... SELECT generate_series per table, commits nothing itself"),
+});
+
 /**
  * The `result` schema of each command, keyed by the command name the envelope carries (`agents`
  * is `agents install`, the alias of `install`). Contract: a command missing here has no `--json` contract.
  */
 export const outputSchemas = {
 	probe: ProbeOutputSchema,
-	stats: StatsOutputSchema,
+	stats: z.union([StatsOutputSchema, StatsSnapshotSchema]),
 	explain: ExplainOutputSchema,
 	compare: CompareOutputSchema,
 	audit: AuditOutputSchema,
@@ -680,6 +692,7 @@ export const outputSchemas = {
 	baseline: BaselineOutputSchema,
 	diff: DiffOutputSchema,
 	migrations: MigrationsOutputSchema,
+	seed: SeedOutputSchema,
 } as const;
 
 /** Name of a command with a `--json` contract. */
