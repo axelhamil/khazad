@@ -3,6 +3,7 @@
 	"extends": ["//"],
 	"tasks": {
 		"type-check": {
+			"dependsOn": ["transit", "khazad#transit", "@apps/mcp#transit"],
 			"inputs": ["checks/**", "site/**", "package.json", "tsconfig*.json"]
 		}
 	}
