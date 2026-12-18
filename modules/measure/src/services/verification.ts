@@ -14,7 +14,7 @@ import {
 import { type MeasureInput, measure, withPreparedCatalog } from "../infrastructure/measure.ts";
 import { givenScenario, type VerifyScenario, verifyScenarios } from "../infrastructure/param-mapping.ts";
 import { measureWriteCosts } from "../infrastructure/write-cost.ts";
-import { measureCandidate } from "./comparison.ts";
+import { candidateInput, measureCandidate } from "./comparison.ts";
 import { type RefusedScenario, runnableScenarios } from "./derived-scenarios.ts";
 import type { MeasureSettings } from "./query-input.ts";
 
@@ -69,8 +69,6 @@ async function withBaselineGeneric(
 	scenarios: VerifyScenario[],
 	comparisons: ScenarioComparison[],
 ): Promise<ScenarioComparison[]> {
-	if (query.paramCount === 0) return comparisons;
-
 	const judged: ScenarioComparison[] = [];
 
 	for (const [index, comparison] of comparisons.entries()) {
@@ -117,16 +115,11 @@ async function compareScenario(
 	scenario: VerifyScenario,
 ): Promise<ScenarioComparison> {
 	const baseline: MeasureInput = { ...settings, checkResults: true, query, params: scenario.params, mode: "custom" };
-	const candidateInput: MeasureInput = {
-		...baseline,
-		query: candidate.query,
-		indexes: candidate.indexes,
-		setups: [...settings.setups, ...candidate.setups],
-	};
-	const measured = await measureCandidate(session, baseline, candidateInput);
+	const changed = candidateInput(baseline, { ...candidate, addedSetups: candidate.setups });
+	const measured = await measureCandidate(session, baseline, changed);
 	const afterGeneric =
 		candidate.query.paramCount > 0
-			? await measure(session, { ...candidateInput, checkResults: false, mode: "generic" })
+			? await measure(session, { ...changed, checkResults: false, mode: "generic" })
 			: undefined;
 
 	return { scenario: scenario.name, ...measured, beforeGeneric: undefined, afterGeneric };

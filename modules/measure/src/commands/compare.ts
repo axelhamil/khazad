@@ -11,8 +11,12 @@ import { type BufferChange, bufferChange, buffersOf, VERDICT_THRESHOLDS } from "
 import type { RowChanges } from "../domain/row-changes.ts";
 import type { Verdict } from "../domain/verdict.ts";
 import { changedRows } from "../domain/write-effects.ts";
-import type { MeasureInput } from "../infrastructure/measure.ts";
-import { type CandidateChange, compareCandidate, type HypotheticalResult } from "../services/comparison.ts";
+import {
+	type CandidateChange,
+	candidateInput,
+	compareCandidate,
+	type HypotheticalResult,
+} from "../services/comparison.ts";
 import {
 	assertCandidate,
 	CANDIDATE_INDEX_OPTIONS,
@@ -82,7 +86,10 @@ export async function runComparison(
 	const compared = await compareCandidate(
 		await context.connect(),
 		baseline,
-		candidateInput(baseline, candidate, context.cwd),
+		candidateInput(baseline, {
+			...candidate,
+			addedSetups: setupScripts(candidate.setupPaths, "after-setup", context.cwd),
+		}),
 	);
 	const before = located(compared.before, query.text, location);
 	const afterMeasurement = located(compared.after, candidate.query.text, candidate.location);
@@ -114,16 +121,6 @@ export async function runComparison(
 
 function rowChangesJson({ status, reason, excluded, numbers }: RowChanges) {
 	return { status, reason, excluded, numbers };
-}
-
-function candidateInput(baseline: MeasureInput, candidate: CandidateChange, cwd: string): MeasureInput {
-	return {
-		...baseline,
-		query: candidate.query,
-		params: candidate.params ?? baseline.params,
-		indexes: candidate.indexes,
-		setups: [...baseline.setups, ...setupScripts(candidate.setupPaths, "after-setup", cwd)],
-	};
 }
 
 interface ComparedQueries {

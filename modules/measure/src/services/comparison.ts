@@ -9,7 +9,7 @@ import { orderGap, orderingOf, type RowOrder } from "../domain/row-order.ts";
 import { decide, type Verdict } from "../domain/verdict.ts";
 import { hypotheticalPlans } from "../infrastructure/hypothetical.ts";
 import { type MeasureInput, measure } from "../infrastructure/measure.ts";
-import { compareRowChanges } from "../infrastructure/row-changes.ts";
+import { type CandidateInput, compareRowChanges } from "../infrastructure/row-changes.ts";
 import { compareRowOrder } from "../infrastructure/row-order.ts";
 
 export interface CandidateChange {
@@ -38,19 +38,30 @@ interface Comparison extends MeasuredCandidate {
 	hypothetical: HypotheticalResult | undefined;
 }
 
+interface CandidateSource extends Pick<CandidateInput, "query" | "indexes" | "addedSetups"> {
+	params?: unknown[];
+}
+
+export function candidateInput(
+	baseline: MeasureInput,
+	{ query, params = baseline.params, indexes, addedSetups }: CandidateSource,
+): CandidateInput {
+	return { ...baseline, query, params, indexes, setups: [...baseline.setups, ...addedSetups], addedSetups };
+}
+
 export async function measureCandidate(
 	session: Session,
-	baselineInput: MeasureInput,
-	candidateInput: MeasureInput,
+	baseline: MeasureInput,
+	candidate: CandidateInput,
 ): Promise<MeasuredCandidate> {
-	const first = await measuredPair(session, baselineInput, candidateInput);
-	const compared = { ...first, sameInput: isSameInput(baselineInput, candidateInput) };
+	const first = await measuredPair(session, baseline, candidate);
+	const compared = { ...first, sameInput: isSameInput(baseline, candidate) };
 	const second = needsSecondRound(compared)
-		? await measuredPair(session, secondRound(baselineInput), secondRound(candidateInput))
+		? await measuredPair(session, secondRound(baseline), secondRound(candidate))
 		: undefined;
-	const proof = await rowProof(session, baselineInput, candidateInput, [first.before, first.after]);
-	const order = await rowOrder(session, baselineInput, candidateInput, first);
-	const verdict = decide({ ...compared, second }, { withIndex: candidateInput.indexes.length > 0, proof, order });
+	const proof = await rowProof(session, baseline, candidate, [first.before, first.after]);
+	const order = await rowOrder(session, baseline, candidate, first);
+	const verdict = decide({ ...compared, second }, { withIndex: candidate.indexes.length > 0, proof, order });
 
 	return { ...first, second, proof, order, verdict };
 }
@@ -69,7 +80,7 @@ function secondRound(input: MeasureInput): MeasureInput {
 async function rowProof(
 	session: Session,
 	baseline: MeasureInput,
-	candidate: MeasureInput,
+	candidate: CandidateInput,
 	measured: Measurement[],
 ): Promise<RowProof | undefined> {
 	const rewrite = isRewrite(baseline, candidate);
@@ -108,7 +119,7 @@ async function rowOrder(
 async function provedChanges(
 	session: Session,
 	baseline: MeasureInput,
-	candidate: MeasureInput,
+	candidate: CandidateInput,
 	measured: Measurement[],
 ): Promise<RowChanges> {
 	const unseen = [...new Set(measured.flatMap(({ unseenWrites = [] }) => unseenWrites))];
@@ -134,8 +145,8 @@ function isRewrite(baseline: MeasureInput, candidate: MeasureInput): boolean {
 	return statementOf(baseline) !== statementOf(candidate);
 }
 
-function isSameInput(baseline: MeasureInput, candidate: MeasureInput): boolean {
-	return !isRewrite(baseline, candidate) && baseline.setups.length === candidate.setups.length;
+function isSameInput(baseline: MeasureInput, candidate: CandidateInput): boolean {
+	return !isRewrite(baseline, candidate) && candidate.addedSetups.length === 0;
 }
 
 function lockProof(baseline: MeasureInput, candidate: MeasureInput): RowProof | undefined {
@@ -157,11 +168,11 @@ function changedTables(measurements: Measurement[]): string[] {
 
 export async function compareCandidate(
 	session: Session,
-	baselineInput: MeasureInput,
-	candidateInput: MeasureInput,
+	baseline: MeasureInput,
+	candidate: CandidateInput,
 ): Promise<Comparison> {
-	const hypothetical = candidateInput.indexes.length > 0 ? await hypotheticalPass(session, candidateInput) : undefined;
-	const measured = await measureCandidate(session, baselineInput, candidateInput);
+	const hypothetical = candidate.indexes.length > 0 ? await hypotheticalPass(session, candidate) : undefined;
+	const measured = await measureCandidate(session, baseline, candidate);
 
 	return { ...measured, hypothetical: hypothetical && withTriggerUse(hypothetical, measured.after) };
 }

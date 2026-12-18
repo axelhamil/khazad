@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseEnvelope } from "@packages/contract/envelope";
@@ -18,6 +18,7 @@ import {
 	probeCommand,
 	statementsCommand,
 	statsCommand,
+	verifyCommand,
 } from "./commands.ts";
 import { useContainers } from "./containers.ts";
 import { runJson } from "./run-json.ts";
@@ -153,6 +154,74 @@ describe("explain and compare", () => {
 			}
 		},
 		TIMEOUT,
+	);
+});
+
+describe("writes and orders on every PostgreSQL version", () => {
+	const SEED = `
+		CREATE ROLE khazad_versions_owner;
+		GRANT ALL ON SCHEMA public TO khazad_versions_owner;
+		CREATE TABLE parents (id int PRIMARY KEY, k int NOT NULL, n jsonb);
+		CREATE TABLE children (id int PRIMARY KEY, parent_id int REFERENCES parents ON DELETE CASCADE);
+		CREATE TABLE zones (id int PRIMARY KEY, area box);
+		INSERT INTO parents SELECT g, g % 1000, '{}' FROM generate_series(1, 20000) g;
+		INSERT INTO children SELECT g, g FROM generate_series(1, 10000) g;
+		INSERT INTO zones SELECT g, box(point(g, g), point(g + 1, g + 1)) FROM generate_series(1, 20000) g;
+		CREATE INDEX ON children (parent_id);
+		CREATE INDEX ON parents (k);
+		ALTER TABLE parents OWNER TO khazad_versions_owner;
+		ALTER TABLE children OWNER TO khazad_versions_owner;
+		ANALYZE parents, children, zones;`;
+
+	test(
+		"a rewrite is proved or refused, a DELETE gets its values, an index on a type without <> its write cost",
+		async () => {
+			const scratch = mkdtempSync(join(tmpdir(), "khazad-versions-"));
+			const file = (name: string, text: string) => {
+				writeFileSync(join(scratch, name), text);
+
+				return join(scratch, name);
+			};
+			const seed = file("seed.sql", SEED);
+			const outcome = async (url: string, before: string, after: string) => {
+				const args = ["--url", url, "--setup", seed, "--write", "--runs", "2", "-e", before];
+				const result = await runJson(verifyCommand, [...args, "--after-file", file("after.sql", after)]);
+				const sameRows = listAt(result, "checks").find((check) => at(check, "check") === "same_rows");
+
+				return [at(sameRows, "status"), at(result, "verdict", "decision")];
+			};
+			const slow = "DELETE FROM parents WHERE id + 0 = 5";
+			const marked = "UPDATE parents SET k = -1 WHERE k + 0 = 5";
+			const listed = "SELECT id FROM parents WHERE k + 0 = 5 ORDER BY id";
+
+			for (const url of [13, 16, 18, 19].flatMap((major) => containerUrl(major) ?? [])) {
+				const derived = await runJson(investigateCommand, [
+					...["--url", url, "--setup", seed, "--write", "--runs", "1"],
+					...["-e", "DELETE FROM parents WHERE id = $1"],
+				]);
+				const indexed = await runJson(verifyCommand, [
+					...["--url", url, "--setup", seed, "--runs", "2"],
+					...["-e", "SELECT id FROM zones WHERE area && '(5,5),(6,6)'::box"],
+					...["--index", "CREATE INDEX ON zones USING gist (area)"],
+				]);
+				const cost = listAt(indexed, "checks").find((check) => at(check, "check") === "write_cost");
+
+				expect(await outcome(url, slow, "DELETE FROM parents WHERE id = 5")).toEqual(["pass", "keep"]);
+				expect(await outcome(url, slow, "DELETE FROM parents WHERE id = 6")).toEqual(["fail", "reject"]);
+				expect(await outcome(url, marked, "UPDATE parents SET k = -2 WHERE k = 5")).toEqual(["fail", "reject"]);
+				expect(await outcome(url, listed, "SELECT id FROM parents WHERE k = 5 ORDER BY id")).toEqual(["pass", "keep"]);
+				expect(await outcome(url, listed, "SELECT id FROM parents WHERE k = 5 ORDER BY id DESC")).toEqual([
+					"fail",
+					"reject",
+				]);
+				expect(at(derived, "statements", 0, "scenarios", 0, "params")).toEqual(["1"]);
+				expect(at(cost, "status")).toBe("pass");
+				expect(at(cost, "numbers", "update_wal_records_with")).toBeGreaterThan(
+					Number(at(cost, "numbers", "update_wal_records_without")),
+				);
+			}
+		},
+		TIMEOUT * 3,
 	);
 });
 

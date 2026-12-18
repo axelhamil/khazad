@@ -1,4 +1,4 @@
-import { DatabaseError, describeError, UsageError } from "@packages/kit/errors";
+import { DatabaseError, describeError, sqlstateOf, UsageError } from "@packages/kit/errors";
 import { quoteIdentifier } from "@packages/kit/sql-text";
 import { median, num, optStr, str } from "@packages/kit/values";
 import { type Capabilities, supports } from "@packages/pg/capabilities";
@@ -44,7 +44,7 @@ async function costOrRefusal(tx: Tx, ddl: string): Promise<WriteCost> {
 	try {
 		return await measuredCost(tx, ddl);
 	} catch (error) {
-		if (!(error instanceof DatabaseError)) throw error;
+		if (!(error instanceof DatabaseError) && sqlstateOf(error) === undefined) throw error;
 
 		return { index: ddl, error: describeError(error) };
 	}
@@ -103,15 +103,19 @@ function sampleOf(table: string): string {
 
 async function otherValueUpdate(tx: Tx, table: string, key: string): Promise<string | undefined> {
 	const [row] = await tx.rows(
-		`SELECT quote_literal(a.value::text) AS value, quote_literal(b.value::text) AS other, pg_typeof(a.value)::text AS type
-		 FROM (SELECT ${key} AS value FROM ${table} WHERE ${key} IS NOT NULL LIMIT 1) a
-		 CROSS JOIN LATERAL (SELECT ${key} AS value FROM ${table} WHERE ${key} <> a.value LIMIT 1) b`,
+		`SELECT quote_literal(khazad_one.value::text) AS value, quote_literal(khazad_other.value::text) AS other,
+		        pg_typeof(khazad_one.value)::text AS type
+		 FROM (SELECT ${key} AS value FROM ${table} WHERE ${key} IS NOT NULL LIMIT 1) khazad_one
+		 CROSS JOIN LATERAL (
+		   SELECT ${key} AS value FROM ${table}
+		   WHERE ${key} IS NOT NULL AND ROW(${key})::record *<> ROW(khazad_one.value)::record LIMIT 1
+		 ) khazad_other`,
 	);
 
 	if (!row) return undefined;
 
 	const [value, other] = [`${str(row, "value")}::${str(row, "type")}`, `${str(row, "other")}::${str(row, "type")}`];
-	const update = `UPDATE ${table} SET ${key} = CASE WHEN ${key} = ${value} THEN ${other} ELSE ${value} END WHERE ${sampleOf(table)}`;
+	const update = `UPDATE ${table} SET ${key} = CASE WHEN ROW(${key})::record *= ROW(${value})::record THEN ${other} ELSE ${value} END WHERE ${sampleOf(table)}`;
 
 	return (await tx.attempt(update)) ? update : undefined;
 }

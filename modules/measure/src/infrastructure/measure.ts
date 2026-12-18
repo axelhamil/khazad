@@ -228,11 +228,11 @@ export async function createIndexes(tx: Tx, ddls: string[]): Promise<NewIndex[]>
 async function createIndex(tx: Tx, ddl: string): Promise<NewIndex[]> {
 	assertIndexDdl(ddl);
 
-	const before = await indexOids(tx);
+	const before = new Set(await indexOids(tx));
 
 	await withContext(`--index "${ddl}"`, () => tx.script(ddl));
 
-	const added = (await indexOids(tx)).filter((oid) => !before.includes(oid));
+	const added = (await indexOids(tx)).filter((oid) => !before.has(oid));
 
 	return readNewIndexes(tx, added, ddl);
 }

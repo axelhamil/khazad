@@ -1,3 +1,4 @@
+import { sqlstateOf } from "@packages/kit/errors";
 import { quoteIdentifier } from "@packages/kit/sql-text";
 import { optStr, str } from "@packages/kit/values";
 import type { Tx } from "@packages/pg/connection";
@@ -10,6 +11,9 @@ import {
 	type ScenarioPicks,
 } from "../domain/param-matching.ts";
 import type { ResolvedColumn } from "./column-values.ts";
+import { inSavepoint } from "./measure.ts";
+
+const QUERY_CANCELED = "57014";
 
 export interface ColumnParam {
 	match: ParamMatch;
@@ -58,7 +62,9 @@ async function takeRow(tx: Tx, scenario: keyof ScenarioPicks, group: ColumnParam
 
 	if (!anchored || columns.length < 2) return;
 
-	const row = await middleRow(tx, { columns, group, anchor: anchor.column, value: anchored.text });
+	const row = await unlessTimeout(tx, () =>
+		middleRow(tx, { columns, group, anchor: anchor.column, value: anchored.text }),
+	);
 
 	if (!row) return;
 
@@ -80,6 +86,16 @@ function anchorOf(scenario: keyof ScenarioPicks, group: ColumnParam[]): ColumnPa
 	return candidates.find(({ match }) => isEquality(match.operator)) ?? candidates[0];
 }
 
+async function unlessTimeout<T>(tx: Tx, work: () => Promise<T>): Promise<T | undefined> {
+	try {
+		return await inSavepoint(tx, "khazad_row", work);
+	} catch (error) {
+		if (sqlstateOf(error) === QUERY_CANCELED) return undefined;
+
+		throw error;
+	}
+}
+
 interface WantedRow {
 	columns: string[];
 	group: ColumnParam[];
@@ -96,13 +112,11 @@ async function middleRow(
 		.filter(({ match }) => isLowerBound(match.operator) || isUpperBound(match.operator))
 		.map(({ column }) => quoteIdentifier(column.column));
 	const order = [...new Set([...ranges, ...names.map((name) => `${name}::text`)])];
+	const matching = `FROM ${tableOf(anchor)}
+		 WHERE ${quoteIdentifier(anchor.column)} = ($1::text)::${anchor.type} AND ${names.map((name) => `${name} IS NOT NULL`).join(" AND ")}`;
 	const [row] = await tx.rows(
-		`SELECT * FROM (
-		   SELECT ${names.map((name, index) => `${name}::text AS c${index}`).join(", ")},
-		          row_number() OVER (ORDER BY ${order.join(", ")}) AS position, count(*) OVER () AS total
-		   FROM ${tableOf(anchor)}
-		   WHERE ${quoteIdentifier(anchor.column)} = ($1::text)::${anchor.type} AND ${names.map((name) => `${name} IS NOT NULL`).join(" AND ")}
-		 ) matching WHERE position = (total + 1) / 2`,
+		`SELECT ${names.map((name, index) => `${name}::text AS c${index}`).join(", ")} ${matching}
+		 ORDER BY ${order.join(", ")} LIMIT 1 OFFSET (SELECT (count(*) - 1) / 2 ${matching})`,
 		[value],
 	);
 

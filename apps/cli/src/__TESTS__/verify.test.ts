@@ -170,6 +170,59 @@ describe("the order of an ordered read", () => {
 	);
 });
 
+describe("the values khazad derives", () => {
+	const setup = (name: string, sql: string) => {
+		const path = join(scratch, name);
+
+		writeFileSync(path, sql);
+
+		return ["--setup", path];
+	};
+
+	test(
+		"a timeout while looking for one real row keeps the values of pg_stats",
+		async () => {
+			const slowCast = setup(
+				"slow-cast.sql",
+				`CREATE TYPE mood AS ENUM ('calm', 'loud');
+				 CREATE FUNCTION slow_text(mood) RETURNS text LANGUAGE plpgsql AS
+				   $$ BEGIN PERFORM pg_sleep(0.05); RETURN CASE $1 WHEN 'calm' THEN 'calm' ELSE 'loud' END; END $$;
+				 CREATE CAST (mood AS text) WITH FUNCTION slow_text(mood);
+				 CREATE TABLE moods (id int PRIMARY KEY, shop_id int NOT NULL, mood mood NOT NULL);
+				 INSERT INTO moods SELECT g, g % 2, CASE WHEN g % 4 = 0 THEN 'loud' ELSE 'calm' END::mood FROM generate_series(1, 400) g;
+				 ANALYZE moods;`,
+			);
+			const query = "SELECT id FROM moods WHERE shop_id = $1 AND mood = $2 ORDER BY id";
+			const index = ["--index", "CREATE INDEX ON moods (shop_id, mood)"];
+			const { scenarios } = await verify([...slowCast, "-e", query, ...index, "--timeout", "1s"]);
+
+			expect(scenarios[0]?.params[1]).toBe("calm");
+			expect(scenarios.map(({ name }) => name)).toContain("hot");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a table with children takes its values from the statistics of the whole hierarchy",
+		async () => {
+			const hierarchy = setup(
+				"hierarchy.sql",
+				`CREATE TABLE beasts (id int, legs int); CREATE TABLE birds () INHERITS (beasts);
+				 INSERT INTO beasts SELECT g, 4 FROM generate_series(1, 100) g;
+				 INSERT INTO birds SELECT g, 2 FROM generate_series(1, 1000) g;
+				 ANALYZE beasts; ANALYZE birds;`,
+			);
+			const { scenarios } = await verify([
+				...hierarchy,
+				...["-e", "SELECT id FROM beasts WHERE legs = $1", "--index", "CREATE INDEX ON birds (legs)"],
+			]);
+
+			expect(scenarios[0]).toMatchObject({ name: "hot", params: ["2"] });
+		},
+		TIMEOUT,
+	);
+});
+
 describe("verify on PostgreSQL 18", () => {
 	test(
 		"the same verify run twice returns the same scenarios and check results, with the largest tenant",

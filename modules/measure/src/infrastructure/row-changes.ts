@@ -70,6 +70,10 @@ const EVENTS = [
 	{ event: "DELETE", transitions: "OLD TABLE AS khazad_old" },
 ];
 
+export interface CandidateInput extends MeasureInput {
+	addedSetups: MeasureInput["setups"];
+}
+
 interface Side {
 	input: MeasureInput;
 	setups: MeasureInput["setups"];
@@ -88,12 +92,12 @@ class CaptureGap extends KhazadError {}
 export async function compareRowChanges(
 	session: Session,
 	baseline: MeasureInput,
-	candidate: MeasureInput,
+	candidate: CandidateInput,
 	tables: string[],
 ): Promise<RowChanges> {
 	const request: CaptureRequest = {
 		before: { input: baseline, setups: [] },
-		after: { input: candidate, setups: candidate.setups.slice(baseline.setups.length) },
+		after: { input: candidate, setups: candidate.addedSetups },
 		tables,
 	};
 

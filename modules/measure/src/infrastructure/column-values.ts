@@ -65,7 +65,7 @@ export async function statisticsOf(
 ): Promise<{ mcv: string[]; hist: string[] } | undefined> {
 	const [row] = await tx.rows(
 		`SELECT most_common_vals::text::text[] AS mcv, histogram_bounds::text::text[] AS hist
-		 FROM pg_stats WHERE schemaname = $1 AND tablename = $2 AND attname = $3`,
+		 FROM pg_stats WHERE schemaname = $1 AND tablename = $2 AND attname = $3 ORDER BY inherited DESC LIMIT 1`,
 		[column.schema, column.table, column.column],
 	);
 

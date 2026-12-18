@@ -647,6 +647,23 @@ describe("investigate finds the values of a write whose literals are hidden", ()
 	);
 
 	test(
+		"an upsert on a key of two columns takes the first row in the order of its index, not of its names",
+		async () => {
+			const members = sqlFile(
+				"members.sql",
+				"CREATE TABLE members (tenant_id int, email text, role text, UNIQUE (tenant_id, email)); INSERT INTO members VALUES (1, 'z', 'a'), (2, 'b', 'a'); ANALYZE members;",
+			);
+			const { hot } = await investigated(
+				"INSERT INTO members (tenant_id, email, role) VALUES ($1, $2, $3) ON CONFLICT (tenant_id, email) DO UPDATE SET role = $4",
+				...["--setup", members],
+			);
+
+			expect(hot?.slice(0, 2)).toEqual(["1", "z"]);
+		},
+		TIMEOUT,
+	);
+
+	test(
 		"DELETE on a parent takes rows its foreign keys let go, and the missing index is found",
 		async () => {
 			const { hot, cold, statement } = await investigated("DELETE FROM customers WHERE id = $1");
