@@ -12,6 +12,10 @@ export function word(tokens: readonly Token[], index: number): string | undefine
 	return token?.kind === "word" ? token.text.toUpperCase() : undefined;
 }
 
+export function isWord(token: Token, expected: string): boolean {
+	return token.kind === "word" && token.text.toUpperCase() === expected;
+}
+
 export function skipWords(tokens: readonly Token[], index: number, words: readonly string[]): number {
 	const matches = words.every((expected, offset) => word(tokens, index + offset) === expected);
 
@@ -23,7 +27,7 @@ export function readName(sql: string, tokens: readonly Token[], index: number): 
 	let cursor = index;
 
 	for (let token = tokens[cursor]; isName(token); token = tokens[cursor]) {
-		parts.push(namePart(token));
+		parts.push(identifierName(token));
 
 		if (tokens[cursor + 1]?.text !== ".") break;
 
@@ -84,6 +88,10 @@ export function indexAtDepthZero(tokens: readonly Token[], from: number, test: (
 	return -1;
 }
 
+export function keywordAt(tokens: readonly Token[], from: number, keyword: string): number {
+	return indexAtDepthZero(tokens, from, (token) => isWord(token, keyword));
+}
+
 export function textOf(sql: string, tokens: readonly Token[]): string {
 	const first = tokens[0];
 	const last = tokens[tokens.length - 1];
@@ -103,6 +111,6 @@ function isName(token: Token | undefined): token is Token {
 	return token?.kind === "word" || token?.kind === "identifier";
 }
 
-function namePart(token: Token): string {
+export function identifierName(token: Token): string {
 	return token.kind === "identifier" ? unquoteIdentifier(token.text) : token.text.toLowerCase();
 }
