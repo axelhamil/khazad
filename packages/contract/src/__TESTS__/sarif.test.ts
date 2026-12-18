@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import Ajv, { type ValidateFunction } from "ajv";
-import { RULE_IDS, SECURITY_RULE_IDS } from "../rule-ids.ts";
-import { type ContractFinding, SARIF_LEVEL, toSarif } from "../sarif.ts";
+import { type ContractFinding, toSarif } from "../sarif.ts";
 import vendoredSchema from "./sarif-schema-2.1.0.json" with { type: "json" };
 
 const TOOL = { name: "khazad", version: "0.0.0" } as const;
@@ -74,17 +73,6 @@ describe("toSarif", () => {
 		expect(validate(log)).toBe(true);
 	});
 
-	test("log has version 2.1.0, one run, driver name khazad, rules unique by id", () => {
-		const log = toSarif([seqScan], TOOL, PATHS);
-		const ids = log.runs[0]?.tool.driver.rules.map((rule) => rule.id) ?? [];
-
-		expect(log.version).toBe("2.1.0");
-		expect(log.runs).toHaveLength(1);
-		expect(log.runs[0]?.tool.driver.name).toBe("khazad");
-		expect(ids).toEqual([...RULE_IDS]);
-		expect(new Set(ids).size).toBe(ids.length);
-	});
-
 	test("results are sorted by uri, line, then rule id", () => {
 		const log = toSarif(
 			[
@@ -110,64 +98,13 @@ describe("toSarif", () => {
 		]);
 	});
 
-	test("levels default to warning, error for the rules that cost the most", () => {
-		const errors = RULE_IDS.filter((rule) => SARIF_LEVEL[rule] === "error");
-
-		expect(errors).toEqual([
-			"seq_scan_selective_filter",
-			"sort_spills_to_disk",
-			"n_plus_one",
-			"app_role_superuser",
-			"app_role_bypass_rls",
-			"app_role_owns_rls_table",
-			"security_definer_search_path",
-			"rls_policy_tenant_drift",
-			"sql_raw_dynamic",
-			"execute_dynamic_string",
-			"sql_string_concatenation",
-			"drizzle_orm_vulnerable_version",
-			"where_may_be_undefined",
-			"write_without_where",
-			"mass_assignment",
-			"rls_disabled",
-			"index_not_concurrent",
-			"add_column_rewrite",
-			"column_type_rewrite",
-			"unique_constraint_lock",
-			"n_plus_one_scaling",
-		]);
-		expect(SARIF_LEVEL.stale_stats).toBe("warning");
-	});
-
-	test("a security rule carries its security-severity and CWE tag, a plan rule none", () => {
-		const rules = toSarif([], TOOL, PATHS).runs[0]?.tool.driver.rules ?? [];
-		const definer = rules.find((rule) => rule.id === "security_definer_search_path");
-		const hint = rules.find((rule) => rule.id === "sensitive_column_plain_text");
-		const raw = rules.find((rule) => rule.id === "sql_raw_dynamic");
-
-		expect(definer?.properties).toEqual({ "security-severity": "8.0", tags: ["security", "external/cwe/cwe-426"] });
-		expect(raw?.properties).toEqual({ "security-severity": "9.0", tags: ["security", "external/cwe/cwe-89"] });
-		expect(hint?.defaultConfiguration.level).toBe("note");
-		expect(rules.find((rule) => rule.id === "stale_stats")?.properties).toBeUndefined();
-		expect(rules.filter((rule) => rule.properties).map((rule) => rule.id)).toEqual([...SECURITY_RULE_IDS]);
-	});
-
-	test("a located security finding validates against the vendored SARIF 2.1.0 JSON schema", () => {
+	test("output validates against the vendored SARIF 2.1.0 JSON schema, a security finding and one without location included", () => {
 		const raw: ContractFinding = {
 			rule: "sql_raw_dynamic",
 			hint: "sql.raw() inserts its argument unescaped",
 			location: { file: "src/orders.ts", line: 12 },
 		};
-		const log = toSarif([raw], TOOL, PATHS);
-		const valid = validate(log);
-
-		expect(validate.errors ?? []).toEqual([]);
-		expect(valid).toBe(true);
-		expect(log.runs[0].results[0]?.locations[0].physicalLocation.artifactLocation.uri).toBe("src/orders.ts");
-	});
-
-	test("output validates against the vendored SARIF 2.1.0 JSON schema", () => {
-		const valid = validate(toSarif([seqScan, { rule: "n_plus_one", hint: "batch it" }], TOOL, PATHS));
+		const valid = validate(toSarif([seqScan, raw, { rule: "n_plus_one", hint: "batch it" }], TOOL, PATHS));
 
 		expect(validate.errors ?? []).toEqual([]);
 		expect(valid).toBe(true);

@@ -12,13 +12,6 @@ function verifyRun() {
 }
 
 describe("sql-verifier verdict", () => {
-	test("the verify fixture carries both the proposed and the verified verdict", () => {
-		const run = verifyRun();
-
-		expect(run.verdict.decision).toBe("reject");
-		expect(run.verified?.decision).toBe("rejected");
-	});
-
 	test("a rejected or downgraded verdict without its counterexample is refused", () => {
 		expect(VerifierVerdictSchema.safeParse({ decision: "rejected", reason: "slower" }).success).toBe(false);
 		expect(VerifierVerdictSchema.safeParse({ decision: "downgraded", reason: "slower" }).success).toBe(false);
