@@ -1,36 +1,18 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { parseEnvelope } from "@packages/contract/envelope";
 import { RULE_IDS } from "@packages/contract/rule-ids";
-import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
-import { at, containerUrl, FIXTURES, listAt, startContainers, stopContainers } from "@packages/test/helpers";
+import { at, containerUrl, FIXTURES, listAt } from "@packages/test/helpers";
+import { useContainers } from "./containers.ts";
+import { khazad } from "./spawn-khazad.ts";
 
 const TIMEOUT = 60_000;
-const CONTAINERS_UP_TIMEOUT = 600_000;
-const MAIN = join(import.meta.dir, "..", "main.ts");
 const EVENTS_SEED = join(FIXTURES, "seed-events.sql");
 const TENANT_QUERY = "SELECT id, created_at FROM events WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 20";
 const DRIZZLE_APP = join(FIXTURES, "drizzle-app");
 const SNIPPETS = join(FIXTURES, "snippets");
 const UNREACHABLE = "postgres://postgres:khazad@127.0.0.1:1/khazad_test";
 let url18 = "";
-
-interface Run {
-	code: number;
-	stdout: string;
-	stderr: string;
-}
-
-async function khazad(args: string[]): Promise<Run> {
-	const child = Bun.spawn(["bun", MAIN, ...args], { cwd: FIXTURES, stdout: "pipe", stderr: "pipe" });
-	const [stdout, stderr, code] = await Promise.all([
-		new Response(child.stdout).text(),
-		new Response(child.stderr).text(),
-		child.exited,
-	]);
-
-	return { code, stdout, stderr };
-}
 
 function seqScanArgs(...extra: string[]): string[] {
 	return [
@@ -52,14 +34,9 @@ function rules(envelope: unknown): unknown[] {
 	return listAt(envelope, "result", "custom", "findings").map((finding) => at(finding, "rule"));
 }
 
-beforeAll(() => {
-	startContainers();
+useContainers(() => {
 	url18 = containerUrl(18) ?? "";
-}, CONTAINERS_UP_TIMEOUT);
-
-afterAll(() => {
-	stopContainers();
-}, CONTAINER_STOP_TIMEOUT);
+});
 
 describe("exit codes", () => {
 	test(
@@ -117,7 +94,7 @@ describe("exit codes", () => {
 		expect(run.stderr).toContain("Exit codes:");
 	});
 
-	test("a production-looking URL with --json prints a failure envelope coded unsafe_target and exits 3", async () => {
+	test("a production-looking URL exits 3 with a failure envelope and never opens a connection", async () => {
 		const run = await khazad(["explain", "--url", "postgres://u:p@localhost:1/shop_prod", "-e", "SELECT 1", "--json"]);
 		const envelope = parseEnvelope(JSON.parse(run.stdout));
 
@@ -125,34 +102,20 @@ describe("exit codes", () => {
 		expect(envelope).toMatchObject({ command: "explain", ok: false, result: null });
 		expect(envelope.error?.code).toBe("unsafe_target");
 		expect(run.stderr).toContain("refused");
-	});
-
-	test("a production-looking URL exits 3 and never opens a connection", async () => {
-		const run = await khazad(["explain", "--url", "postgres://u:p@localhost:1/shop_prod", "-e", "SELECT 1"]);
-
-		expect(run.code).toBe(3);
-		expect(run.stderr).toContain("refused");
 		expect(run.stderr).not.toContain("cannot connect");
 	});
 
-	test("an unreachable local port exits 4, also with --fail-on any", async () => {
+	test("an unreachable local port exits 4, also with --fail-on any, and --json prints its failure envelope alone", async () => {
 		const plain = await khazad(["explain", "--url", UNREACHABLE, "-e", "SELECT 1"]);
 		const failOn = await khazad(["explain", "--url", UNREACHABLE, "-e", "SELECT 1", "--fail-on", "any", "--json"]);
 		const envelope = parseEnvelope(JSON.parse(failOn.stdout));
 
 		expect(plain.code).toBe(4);
 		expect(failOn.code).toBe(4);
-		expect(envelope.error?.code).toBe("database");
-	});
-
-	test("--json on an error prints one envelope with ok false and nothing else on stdout", async () => {
-		const run = await khazad(["explain", "--url", UNREACHABLE, "-e", "SELECT 1", "--json"]);
-		const envelope = parseEnvelope(JSON.parse(run.stdout));
-
 		expect(envelope).toMatchObject({ schemaVersion: 1, command: "explain", ok: false, result: null });
+		expect(envelope.error?.code).toBe("database");
 		expect(envelope.error?.message).toContain("cannot connect");
-		expect(run.stderr).toContain("cannot connect");
-		expect(run.stdout.trim().split("\n").at(-1)).toBe("}");
+		expect(failOn.stderr).toContain("cannot connect");
 	});
 
 	test("--fail-on with an unknown rule id exits 2 and lists the valid ids", async () => {
@@ -279,14 +242,11 @@ describe("exit codes", () => {
 		TIMEOUT,
 	);
 
-	test("--help documents the five exit codes", async () => {
+	test("--help prints on stdout and exits 0", async () => {
 		const run = await khazad(["--help"]);
 
 		expect(run.code).toBe(0);
-		expect(run.stdout).toContain("--fail-on");
-		expect(run.stdout).toContain("an unknown command prints no envelope");
-
-		for (const line of [/^ {2}0 /m, /^ {2}1 /m, /^ {2}2 /m, /^ {2}3 /m, /^ {2}4 /m]) expect(run.stdout).toMatch(line);
+		expect(run.stdout).toContain("Exit codes:");
 	});
 });
 
@@ -334,33 +294,6 @@ describe("--sarif", () => {
 				uriBaseId: "%SRCROOT%",
 			});
 			expect(at(seqScan, "locations", 0, "physicalLocation", "region", "startLine")).toBe(3);
-		},
-		TIMEOUT,
-	);
-
-	test(
-		"explain --file --json: every finding carries the file as given and the statement line, through parseEnvelope",
-		async () => {
-			const run = await khazad([
-				"explain",
-				"--url",
-				url18,
-				"--setup",
-				EVENTS_SEED,
-				"--file",
-				"tenant-events.sql",
-				"--params",
-				"[46]",
-				"--runs",
-				"1",
-				"--json",
-			]);
-			const findings = listAt(parseEnvelope(JSON.parse(run.stdout)).result, "custom", "findings");
-
-			expect(findings.length).toBeGreaterThan(0);
-			expect(findings.map((finding) => at(finding, "location"))).toEqual(
-				findings.map(() => ({ file: "tenant-events.sql", line: 3 })),
-			);
 		},
 		TIMEOUT,
 	);

@@ -1,14 +1,4 @@
-import type { Command } from "@packages/kit/command";
-import type { Session } from "@packages/pg/connection";
-import { COMMANDS } from "../cli.container.ts";
-
-function commandNamed(name: string): Command<Session> {
-	const command = COMMANDS.find((candidate) => candidate.name === name);
-
-	if (!command) throw new Error(`no command ${name} in the container`);
-
-	return command;
-}
+import { commandNamed } from "../cli.container.ts";
 
 export const adviseIndexCommand = commandNamed("advise-index");
 export const agentsCommand = commandNamed("agents");

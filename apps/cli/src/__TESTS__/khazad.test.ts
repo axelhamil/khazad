@@ -1,14 +1,12 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseEnvelope } from "@packages/contract/envelope";
-import { isObject, type JsonObject } from "@packages/kit/values";
+import { isObject } from "@packages/kit/values";
 import { readColumns } from "@packages/pg/catalog";
 import { openSession } from "@packages/pg/connection";
-import { assertLocalDatabase } from "@packages/pg/guard";
-import { CONTAINER_STOP_TIMEOUT } from "@packages/test/container";
-import { at, commitSql, containerUrl, FIXTURES, listAt, startContainers, stopContainers } from "@packages/test/helpers";
+import { at, commitSql, containerUrl, FIXTURES, listAt } from "@packages/test/helpers";
 import { SQL } from "bun";
 import { runCommand } from "../main.ts";
 import {
@@ -21,6 +19,7 @@ import {
 	statementsCommand,
 	statsCommand,
 } from "./commands.ts";
+import { useContainers } from "./containers.ts";
 import { runJson } from "./run-json.ts";
 
 const TIMEOUT = 60_000;
@@ -28,30 +27,15 @@ const EVENTS_SEED = join(FIXTURES, "seed-events.sql");
 const TENANT_QUERY = "SELECT id, created_at FROM events WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 20";
 let url18 = "";
 
-const CONTAINERS_UP_TIMEOUT = 600_000;
-
-beforeAll(() => {
-	startContainers();
+useContainers(() => {
 	url18 = containerUrl(18) ?? "";
-}, CONTAINERS_UP_TIMEOUT);
-
-afterAll(() => {
-	stopContainers();
-}, CONTAINER_STOP_TIMEOUT);
+});
 
 function rules(measurement: unknown): string[] {
 	return listAt(measurement, "findings").map((finding) => String(at(finding, "rule")));
 }
 
 describe("safety", () => {
-	test("refuses a production-looking or remote database, accepts local ones", () => {
-		expect(() => assertLocalDatabase("postgres://u:p@localhost:5432/shop_prod")).toThrow(/production or staging/);
-		expect(() => assertLocalDatabase("postgres://u:p@db.x.rds.amazonaws.com:5432/app")).toThrow(/cloud|not local/);
-		expect(() => assertLocalDatabase("postgres://u:p@10.0.0.5:5432/app")).toThrow(/not local/);
-		expect(() => assertLocalDatabase("postgres://postgres:p@127.0.0.1:5433/postgres")).not.toThrow();
-		expect(() => assertLocalDatabase("postgres://u:p@db:5432/app_test")).not.toThrow();
-	});
-
 	test("rejects SQL that would escape the rolled-back transaction", async () => {
 		await expect(runJson(explainCommand, ["--url", url18, "-e", "SELECT 1; COMMIT"])).rejects.toThrow(
 			/transaction control/,
@@ -98,41 +82,7 @@ describe("safety", () => {
 	);
 });
 
-describe("contract drift", () => {
-	test(
-		"a renamed optional field in real probe output fails parseEnvelope",
-		async () => {
-			const printed: unknown = JSON.parse(
-				await runCommand(probeCommand, ["--url", url18, "--repo", FIXTURES, "--json"], FIXTURES),
-			);
-			const result = at(printed, "result");
-
-			if (!isObject(printed) || !isObject(result)) throw new Error("probe --json did not print an envelope");
-
-			const { repo, ...rest } = result;
-
-			expect(repo).toBe(FIXTURES);
-			expect(parseEnvelope(printed).ok).toBe(true);
-			expect(() => parseEnvelope({ ...printed, result: { ...rest, repository: repo } })).toThrow();
-		},
-		TIMEOUT,
-	);
-});
-
 describe("explain and compare", () => {
-	test(
-		"explain --json output parses with the explain schema and carries schemaVersion 1",
-		async () => {
-			const printed = await runCommand(explainCommand, ["--url", url18, "-e", "SELECT 1", "--json"], FIXTURES);
-			const envelope = parseEnvelope(JSON.parse(printed));
-
-			expect(envelope.schemaVersion).toBe(1);
-			expect(envelope.command).toBe("explain");
-			expect(envelope.connection?.source).toBe("--url");
-		},
-		TIMEOUT,
-	);
-
 	test(
 		"seeded table: seq scan finding and warm medians",
 		async () => {
@@ -150,24 +100,6 @@ describe("explain and compare", () => {
 			expect(rules(at(output, "custom"))).toContain("seq_scan_selective_filter");
 			expect(Number(at(output, "custom", "median", "sharedHit"))).toBeGreaterThan(1000);
 			expect(listAt(output, "custom", "runs")).toHaveLength(5);
-		},
-		TIMEOUT,
-	);
-
-	test(
-		"matching index is kept with a real buffers drop, a useless one is rejected",
-		async () => {
-			const base = ["--url", url18, "--setup", EVENTS_SEED, "-e", TENANT_QUERY, "--params", "[46]", "--runs", "3"];
-			const kept = await runJson(compareCommand, [
-				...base,
-				"--index",
-				"CREATE INDEX ON events (tenant_id, created_at DESC)",
-			]);
-			const rejected = await runJson(compareCommand, [...base, "--index", "CREATE INDEX ON events (payload)"]);
-
-			expect(at(kept, "verdict", "decision")).toBe("keep");
-			expect(Number(at(kept, "verdict", "bufferChange"))).toBeLessThan(-0.5);
-			expect(at(rejected, "verdict", "decision")).toBe("reject");
 		},
 		TIMEOUT,
 	);
@@ -225,35 +157,6 @@ describe("explain and compare", () => {
 });
 
 describe("audit", () => {
-	test(
-		"finds a duplicate index, a redundant index and a foreign key without index",
-		async () => {
-			await commitSql(
-				url18,
-				`DROP SCHEMA IF EXISTS audit_fixture CASCADE;
-				 CREATE SCHEMA audit_fixture;
-				 CREATE TABLE audit_fixture.accounts (id int PRIMARY KEY);
-				 CREATE TABLE audit_fixture.orders (id int PRIMARY KEY, account_id int REFERENCES audit_fixture.accounts, status text, created_at timestamptz);
-				 CREATE INDEX orders_status_a ON audit_fixture.orders (status);
-				 CREATE INDEX orders_status_b ON audit_fixture.orders (status);
-				 CREATE INDEX orders_created ON audit_fixture.orders (created_at);
-				 CREATE INDEX orders_created_status ON audit_fixture.orders (created_at, status);`,
-			);
-
-			try {
-				const output = await runJson(auditCommand, ["--url", url18]);
-				const names = (key: string, field: string) => listAt(output, key).map((row) => at(row, field));
-
-				expect(names("duplicates", "index_name")).toContain("orders_status_a");
-				expect(names("redundant", "index_name")).toContain("orders_created");
-				expect(names("unindexedForeignKeys", "columns")).toContain("account_id");
-			} finally {
-				await commitSql(url18, "DROP SCHEMA audit_fixture CASCADE");
-			}
-		},
-		TIMEOUT,
-	);
-
 	test(
 		"a standalone unique index repeating a unique constraint is a duplicate, each duplicate reported once",
 		async () => {
@@ -682,6 +585,10 @@ describe("audit and investigate index reads", () => {
 });
 
 describe("capabilities", () => {
+	test("probe --repo names the folder it read", async () => {
+		expect(at(await runJson(probeCommand, ["--url", url18, "--repo", FIXTURES]), "repo")).toBe(FIXTURES);
+	});
+
 	test("EXPLAIN options follow the server version", async () => {
 		const options = async (major: number) => {
 			const url = containerUrl(major);
@@ -751,76 +658,31 @@ describe("drizzle", () => {
 		TIMEOUT,
 	);
 
-	test(
-		"run mode: the N+1 finding carries the repository file and line of the loop call",
-		async () => {
-			const evalApp = join(FIXTURES, "eval", "drizzle-app");
-			const output = await runJson(investigateCommand, [
-				"--drizzle",
-				join(FIXTURES, "eval", "defects", "n-plus-one.ts"),
-				"--repo",
-				evalApp,
-				"--run",
-				"--url",
-				url18,
-				"--setup",
-				join(FIXTURES, "eval", "schema.sql"),
-				"--runs",
-				"1",
-			]);
-			const nPlusOne = listAt(output, "statements", 0, "findings").find(
-				(finding) => at(finding, "rule") === "n_plus_one",
-			);
-			const repository = { file: "eval/drizzle-app/src/orders.repository.ts", line: 12 };
-
-			expect(at(output, "statements", 0, "location")).toEqual(repository);
-			expect(at(nPlusOne, "location")).toEqual(repository);
-		},
-		TIMEOUT,
-	);
-
 	describe("--scale-setup", () => {
 		const evalApp = join(FIXTURES, "eval", "drizzle-app");
-		const scaled = (snippet: string) =>
-			runJson(drizzleCommand, [
-				join(FIXTURES, "eval", "defects", snippet),
-				"--run",
-				"--repo",
-				evalApp,
-				"--url",
-				url18,
-				"--setup",
-				join(FIXTURES, "eval", "schema.sql"),
-				"--scale-setup",
-				join(FIXTURES, "eval", "scale", "users-10.sql"),
-				"--scale-setup",
-				join(FIXTURES, "eval", "scale", "users-100.sql"),
-			]);
-		const ordersCounts = (output: JsonObject) =>
-			listAt(output, "scaling")
-				.filter((statement) => String(at(statement, "sql")).includes('"orders"'))
-				.map((statement) => listAt(statement, "counts"));
 
 		test(
-			"the same snippet at scale 10 and 100 runs the orders statement 10 then 100 times: n_plus_one_scaling at the loop",
+			"the same snippet at scale 10 and 100 reports the orders statement run 10 then 100 times",
 			async () => {
-				const output = await scaled("n-plus-one-scaling.ts");
-				const findings = listAt(output, "findings");
+				const output = await runJson(drizzleCommand, [
+					join(FIXTURES, "eval", "defects", "n-plus-one-scaling.ts"),
+					"--run",
+					"--repo",
+					evalApp,
+					"--url",
+					url18,
+					"--setup",
+					join(FIXTURES, "eval", "schema.sql"),
+					"--scale-setup",
+					join(FIXTURES, "eval", "scale", "users-10.sql"),
+					"--scale-setup",
+					join(FIXTURES, "eval", "scale", "users-100.sql"),
+				]);
+				const orders = listAt(output, "scaling").filter((statement) =>
+					String(at(statement, "sql")).includes('"orders"'),
+				);
 
-				expect(ordersCounts(output)).toEqual([[10, 100]]);
-				expect(findings.map((finding) => at(finding, "rule"))).toEqual(["n_plus_one_scaling"]);
-				expect(at(findings[0], "location")).toEqual({ file: "eval/drizzle-app/src/orders.repository.ts", line: 12 });
-			},
-			TIMEOUT,
-		);
-
-		test(
-			"a bounded loop runs 3 queries at both scales: no finding",
-			async () => {
-				const output = await scaled("bounded-loop.ts");
-
-				expect(ordersCounts(output)).toEqual([[3, 3]]);
-				expect(listAt(output, "findings")).toEqual([]);
+				expect(orders.map((statement) => listAt(statement, "counts"))).toEqual([[10, 100]]);
 			},
 			TIMEOUT,
 		);

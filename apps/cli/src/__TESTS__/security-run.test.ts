@@ -1,47 +1,37 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { parseEnvelope } from "@packages/contract/envelope";
-import { at, containerUrl, FIXTURES, listAt, startContainers, stopContainers } from "@packages/test/helpers";
+import { at, containerUrl, FIXTURES, listAt } from "@packages/test/helpers";
+import { useContainers } from "./containers.ts";
+import { khazad } from "./spawn-khazad.ts";
 
-const MAIN = join(import.meta.dir, "..", "main.ts");
 const EVAL = join(FIXTURES, "eval");
 const EVAL_APP = join(EVAL, "drizzle-app");
 const SEEDED_ORDERS = 6;
 const TIMEOUT = 60_000;
 let url = "";
 
-beforeAll(() => {
-	startContainers();
+useContainers(() => {
 	url = containerUrl(18) ?? "";
-}, 600_000);
-
-afterAll(() => {
-	stopContainers();
-}, 60_000);
+});
 
 async function runSnippet(snippet: string): Promise<unknown> {
-	const child = Bun.spawn(
-		[
-			"bun",
-			MAIN,
-			"drizzle",
-			join(EVAL, "defects", snippet),
-			"--repo",
-			EVAL_APP,
-			"--run",
-			"--url",
-			url,
-			"--setup",
-			join(EVAL, "schema.sql"),
-			"--setup",
-			join(EVAL, "defects", "lost-filter-seed.sql"),
-			"--runs",
-			"1",
-			"--json",
-		],
-		{ cwd: FIXTURES, stdout: "pipe", stderr: "pipe" },
-	);
-	const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+	const { stdout, stderr } = await khazad([
+		"drizzle",
+		join(EVAL, "defects", snippet),
+		"--repo",
+		EVAL_APP,
+		"--run",
+		"--url",
+		url,
+		"--setup",
+		join(EVAL, "schema.sql"),
+		"--setup",
+		join(EVAL, "defects", "lost-filter-seed.sql"),
+		"--runs",
+		"1",
+		"--json",
+	]);
 	const envelope = parseEnvelope(JSON.parse(stdout || "{}"));
 
 	if (!envelope.ok) throw new Error(`drizzle --run failed: ${stderr}`);

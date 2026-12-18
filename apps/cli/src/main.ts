@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 import { resolve } from "node:path";
-import { parseArgs } from "node:util";
 import { resolveStateDir } from "@modules/state/infrastructure/state-dir";
 import { type Regression, regressionsOf } from "@modules/state/services/regressions";
 import { recordRun } from "@modules/state/services/run-recorder";
+import type { KhazadConfig } from "@packages/contract/config";
 import { failureEnvelope, successEnvelope } from "@packages/contract/envelope";
 import { EXIT, type ExitCode } from "@packages/contract/exit-codes";
 import { toSarif } from "@packages/contract/sarif";
@@ -31,9 +31,10 @@ import { plainUi, richUi, type Ui } from "@packages/tui/ui";
 import packageJson from "../package.json" with { type: "json" };
 import { COMMANDS } from "./cli.container.ts";
 import { closeAfter } from "./close-after.ts";
+import { parseCommandArgs } from "./command-args.ts";
 import { applyConfig, ignoreFindings, resolveUrl } from "./config/apply-config.ts";
 import { loadConfig } from "./config/load-config.ts";
-import { contractFindings, exitCodeOf, findingsOf, parseFailOn } from "./exit.ts";
+import { contractFindings, exitCodeOf, type FailOn, parseFailOn } from "./exit.ts";
 
 /** Options every command takes. */
 export const GLOBAL_OPTIONS: OptionSpec = {
@@ -119,6 +120,7 @@ export interface Io {
 
 const PROCESS_IO: Io = { stdout: process.stdout, stderr: process.stderr, env: process.env };
 
+const HELP_NAMES = ["help", "--help", "-h"];
 const MACHINE_FORMATS = ["--json", "--sarif"];
 const SIGINT_EXIT = 130;
 
@@ -136,31 +138,13 @@ export async function main(argv: string[], cwd = process.cwd(), io: Io = PROCESS
 	const terminal = detectTerminal(io.env, io.stdout, io.stderr);
 	const ui = uiFor(terminal);
 
-	if (!name) {
-		io.stderr.write(helpText());
-
-		return EXIT.usage;
-	}
-
-	if (name === "help" || name === "--help" || name === "-h") {
-		io.stdout.write(helpText(ui));
-
-		return EXIT.ok;
-	}
-
-	if (!command) {
-		io.stderr.write(
-			`khazad: unknown command "${name}". Commands: ${COMMANDS.map((item) => item.name).join(", ")}. See khazad --help.\n`,
-		);
-
-		return EXIT.usage;
-	}
+	if (!command) return answerWithoutCommand(name, io, ui);
 
 	const machine = rest.some((arg) => MACHINE_FORMATS.includes(arg));
 	const progress = terminal.animate && !machine ? liveProgress(io.stderr, terminal) : silentProgress;
 
 	try {
-		const run = await withProgress(progress, () => execute(command, rest, cwd, { ui, progress }));
+		const run = await withProgress(progress, () => execute(command, rest, cwd, { ui, progress, stderr: io.stderr }));
 
 		printLine(io.stdout, run.printed);
 
@@ -168,6 +152,26 @@ export async function main(argv: string[], cwd = process.cwd(), io: Io = PROCESS
 	} catch (error) {
 		return reportFailure(io, command.name, error, rest.includes("--json"));
 	}
+}
+
+function answerWithoutCommand(name: string | undefined, io: Io, ui: Ui): ExitCode {
+	if (!name) {
+		io.stderr.write(helpText());
+
+		return EXIT.usage;
+	}
+
+	if (HELP_NAMES.includes(name)) {
+		io.stdout.write(helpText(ui));
+
+		return EXIT.ok;
+	}
+
+	io.stderr.write(
+		`khazad: unknown command "${name}". Commands: ${COMMANDS.map((item) => item.name).join(", ")}. See khazad --help.\n`,
+	);
+
+	return EXIT.usage;
 }
 
 /**
@@ -181,7 +185,8 @@ export async function runCommand(
 	cwd: string,
 	terminal: Terminal = PLAIN_TERMINAL,
 ): Promise<string> {
-	const run = await execute(command, args, cwd, { ui: uiFor(terminal), progress: silentProgress });
+	const display = { ui: uiFor(terminal), progress: silentProgress, stderr: process.stderr };
+	const run = await execute(command, args, cwd, display);
 
 	return run.printed;
 }
@@ -216,35 +221,68 @@ interface Run {
 interface Display {
 	ui: Ui;
 	progress: Progress;
+	stderr: OutputStream;
+}
+
+interface Settings {
+	config: KhazadConfig | undefined;
+	values: OptionValues;
+	stateDir: string;
+	failOn: FailOn;
+}
+
+interface Executed {
+	output: CommandOutput;
+	session: Session | undefined;
 }
 
 async function execute(command: Command<Session>, args: string[], cwd: string, display: Display): Promise<Run> {
-	const { values: flags, positionals } = parse(command, args);
+	const { values: flags, positionals } = parseCommandArgs(command, args, GLOBAL_OPTIONS);
 
-	if (flags.help === true)
-		return {
-			printed: display.ui.help(
-				`khazad ${command.usage}\n  ${command.summary}\n${command.help}\n\nGlobal options:\n${GLOBAL_HELP}`,
-			),
-			exitCode: EXIT.ok,
-		};
+	if (flags.help === true) return { printed: commandHelp(command, display.ui), exitCode: EXIT.ok };
 
 	if (flags.sarif === true && flags.json === true)
 		throw new UsageError("--sarif and --json are two output formats: pass one of them.");
 
+	const settings = await resolveSettings(command, flags, cwd, display.stderr);
+	const executed = await runOnSession(command, positionals, cwd, settings, display);
+
+	return conclude(command.name, executed, cwd, settings, display.ui);
+}
+
+function commandHelp(command: Command<Session>, ui: Ui): string {
+	return ui.help(`khazad ${command.usage}\n  ${command.summary}\n${command.help}\n\nGlobal options:\n${GLOBAL_HELP}`);
+}
+
+async function resolveSettings(
+	command: Command<Session>,
+	flags: OptionValues,
+	cwd: string,
+	stderr: OutputStream,
+): Promise<Settings> {
 	const configFree = CONFIG_FREE_COMMANDS.includes(command.name);
-	const loaded = configFree ? undefined : await loadConfig(cwd, stringOption(flags, "config"));
-	const config = loaded?.config;
+	const config = configFree ? undefined : await loadConfig(cwd, stringOption(flags, "config"));
 	const values = configFree
 		? { "fail-on": "none", ...flags }
 		: applyConfig(flags, config, optionsFilledFromConfig(command));
 	const stateDir = resolveStateDir(cwd, config?.state?.dir);
-	const failOnMode = defaultedOption(values, "fail-on");
-	const failOn = parseFailOn(failOnMode, (found) => regressionsOf(stateDir, found));
+	const failOn = parseFailOn(defaultedOption(values, "fail-on"), (findings) =>
+		nameRegressions(regressionsOf(stateDir, findings), stderr),
+	);
 
+	return { config, values, stateDir, failOn };
+}
+
+async function runOnSession(
+	command: Command<Session>,
+	positionals: string[],
+	cwd: string,
+	{ config, values }: Settings,
+	{ ui, progress }: Display,
+): Promise<Executed> {
 	let session: Session | undefined;
 	const connect = async () => {
-		if (!session) display.progress.step("connecting");
+		if (!session) progress.step("connecting");
 
 		session ??= await openSession({
 			resolved: resolveUrl(stringOption(values, "url"), config, cwd),
@@ -256,29 +294,37 @@ async function execute(command: Command<Session>, args: string[], cwd: string, d
 	};
 
 	const output = await closeAfter(
-		() => command.run({ connect, values, positionals, cwd, ...display }),
+		() => command.run({ connect, values, positionals, cwd, ui, progress }),
 		async () => session?.close(),
 	);
 
-	const findings = ignoreFindings(findingsOf(output), config);
+	return { output, session };
+}
 
-	if (values.record === true || config?.state?.record === true) record(command.name, output, findings, stateDir);
+function conclude(
+	name: string,
+	{ output, session }: Executed,
+	cwd: string,
+	{ config, values, stateDir, failOn }: Settings,
+	ui: Ui,
+): Run {
+	const findings = ignoreFindings(output.findings ?? [], config);
 
-	const failed = failOn(findings);
-
-	if (failed && failOnMode === "new") nameRegressions(regressionsOf(stateDir, findings));
+	if (values.record === true || config?.state?.record === true) record(name, output, findings, stateDir);
 
 	return {
-		printed: render(command.name, output, { findings, session, values, cwd, ui: display.ui }),
-		exitCode: failed ? EXIT.findings : EXIT.ok,
+		exitCode: failOn(findings) ? EXIT.findings : EXIT.ok,
+		printed: render(name, output, { findings, session, values, cwd, ui }),
 	};
 }
 
-function nameRegressions(regressions: readonly Regression[]): void {
+function nameRegressions(regressions: readonly Regression[], stderr: OutputStream): readonly Regression[] {
 	for (const { finding, reason } of regressions)
-		process.stderr.write(
+		stderr.write(
 			`khazad: ${reason} finding ${finding.fingerprint ?? "(no fingerprint)"} ${finding.rule}: ${finding.hint}\n`,
 		);
+
+	return regressions;
 }
 
 function record(name: string, output: CommandOutput, findings: readonly CommandFinding[], stateDir: string): void {
@@ -301,21 +347,6 @@ const CONFIG_FREE_COMMANDS = ["init", "mcp"];
 
 function optionsFilledFromConfig(command: Command<Session>): string[] {
 	return COMPOSE_REPO_COMMANDS.includes(command.name) ? [] : Object.keys(command.options);
-}
-
-function parse(command: Command<Session>, args: string[]): { values: OptionValues; positionals: string[] } {
-	try {
-		return parseArgs({
-			args,
-			options: { ...GLOBAL_OPTIONS, ...command.options },
-			allowPositionals: true,
-			strict: true,
-		});
-	} catch (error) {
-		const reason = describeError(error);
-
-		throw new UsageError(`${reason}\nusage: khazad ${command.usage}`);
-	}
 }
 
 function reportFailure(io: Io, name: string, error: unknown, json: boolean): ExitCode {
