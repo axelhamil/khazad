@@ -11,6 +11,11 @@
 			"cache": false,
 			"outputs": []
 		},
+		"@apps/mcp#test": {
+			"dependsOn": ["khazad#test"],
+			"cache": false,
+			"outputs": []
+		},
 		"type-check": {
 			"inputs": ["src/**", "package.json", "tsconfig*.json"],
 			"outputs": []

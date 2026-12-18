@@ -171,6 +171,21 @@ khazad install --harness claude     # or codex, opencode
 
 This installs the `sql-optimizer` agent, which drives khazad: it measures before it claims, proposes a fix, proves it with `compare` and reports the numbers. It also installs three commands: `/khazad-audit` (index and table health plus the slowest statements), `/khazad-pr` (the Drizzle code the branch changes, measured against the local database) and `/khazad-slow` (the costliest statements, investigated one by one); on Codex they are skills, `$khazad-audit` and so on. Add `--dir` and `--commands-dir` to choose the folders, `--copy` to copy instead of link, `--force` to replace a file khazad did not write. The sources live in `tools/agents/`.
 
+### As an MCP server
+
+`apps/mcp` exposes `probe`, `investigate`, `advise-index`, `audit` and `rules` to any MCP client over stdio. Every tool is read only and rolled back, goes through the same local-only guard, and returns the `--json` envelope; no tool takes a database URL (it comes from `khazad.config.ts`, `DATABASE_URL` or `.env` of the directory the client starts the server in). Run `bun install` once, then register the server (use the absolute path of your checkout):
+
+```sh
+claude mcp add khazad -- bun /path/to/khazad/apps/mcp/src/main.ts      # Claude Code
+codex mcp add khazad -- bun /path/to/khazad/apps/mcp/src/main.ts       # Codex
+```
+
+OpenCode, in `opencode.json`:
+
+```json
+{ "mcp": { "khazad": { "type": "local", "command": ["bun", "/path/to/khazad/apps/mcp/src/main.ts"] } } }
+```
+
 ### In CI and scripts
 
 `--json` prints machine output with a versioned schema, `--sarif` writes a SARIF 2.1.0 log for code scanning (uris relative to `%SRCROOT%`, the git root), and `--fail-on any` (or a list of rule ids) turns findings into a failing exit code.
