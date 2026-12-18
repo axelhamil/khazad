@@ -7,6 +7,7 @@ import type { OptionValues } from "@packages/kit/command";
 import { applyConfig, ignoreFindings, resolveUrl } from "../config/apply-config.ts";
 import { ConfigError } from "../config/config-error.ts";
 import { loadConfig } from "../config/load-config.ts";
+import { scaffoldConfig } from "../config/scaffold-config.ts";
 import { main } from "../main.ts";
 
 let dir = "";
@@ -286,5 +287,19 @@ describe("exit code", () => {
 		expect(await main(["probe", "--config", "env.config.ts"], dir)).toBe(3);
 
 		delete process.env.KHAZAD_REMOTE_DB;
+	});
+});
+
+describe("scaffoldConfig", () => {
+	test("reads the schema list of a drizzle.config.json, past the migrations schema", () => {
+		writeConfig(
+			JSON.stringify({ migrations: { schema: "drizzle" }, schema: ["./src/users.ts", "./src/orders.ts"] }),
+			"drizzle.config.json",
+		);
+
+		const { config, drizzleConfig } = scaffoldConfig(dir);
+
+		expect(drizzleConfig).toBe("drizzle.config.json");
+		expect(config.drizzle).toEqual({ repo: ".", schema: ["src/users.ts", "src/orders.ts"] });
 	});
 });

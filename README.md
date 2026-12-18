@@ -509,7 +509,7 @@ On Codex the same loop is the `$khazad-autopilot` skill; on OpenCode, the `/khaz
 
 ## Config and realistic data
 
-`khazad init` writes a `khazad.config.ts` at the git root from your drizzle config and compose file: the database variable, the Drizzle repo and migrations, timeouts, `failOn`, tenant columns, security settings and ignored rules. A flag wins over the config, the config over the default, and an unknown key is an error.
+`khazad init` writes a `khazad.config.ts` at the git root from your drizzle config (the closest `drizzle.config` in `.ts`, `.js`, `.mjs`, `.cjs` or `.json`) and compose file: the database variable, the Drizzle repo and migrations, timeouts, `failOn`, tenant columns, security settings and ignored rules. A flag wins over the config, the config over the default, and an unknown key is an error.
 
 To measure on data shaped like production without copying it, `khazad stats --snapshot > stats.json` keeps the planner numbers of a database (never a row), and `khazad seed --from-stats stats.json --scale 10` prints deterministic SQL that recreates that shape. Details: [docs/seed.md](docs/seed.md), [docs/state.md](docs/state.md).
 
