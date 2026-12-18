@@ -437,6 +437,71 @@
   }
   },
   {
+  "id": "where_may_be_undefined",
+  "defaultConfiguration": {
+  "level": "error"
+  },
+  "properties": {
+  "security-severity": "7.5",
+  "tags": [
+  "security",
+  "external/cwe/cwe-863"
+  ]
+  }
+  },
+  {
+  "id": "write_without_where",
+  "defaultConfiguration": {
+  "level": "error"
+  },
+  "properties": {
+  "security-severity": "8.0",
+  "tags": [
+  "security",
+  "external/cwe/cwe-863"
+  ]
+  }
+  },
+  {
+  "id": "mass_assignment",
+  "defaultConfiguration": {
+  "level": "error"
+  },
+  "properties": {
+  "security-severity": "7.5",
+  "tags": [
+  "security",
+  "external/cwe/cwe-915"
+  ]
+  }
+  },
+  {
+  "id": "like_unescaped_input",
+  "defaultConfiguration": {
+  "level": "warning"
+  },
+  "properties": {
+  "security-severity": "5.3",
+  "tags": [
+  "security",
+  "external/cwe/cwe-155"
+  ]
+  }
+  },
+  {
+  "id": "limit_from_input",
+  "defaultConfiguration": {
+  "level": "warning"
+  },
+  "properties": {
+  "security-severity": "5.3",
+  "tags": [
+  "security",
+  "external/cwe/cwe-770"
+  ]
+  }
+  },
+  {
   "id": "index_not_concurrent",
   "defaultConfiguration": {
   "level": "error"
