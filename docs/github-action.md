@@ -4,6 +4,8 @@
 
 ## Example
 
+<!-- x-release-please-start-version -->
+
 ```yaml
 name: khazad
 on:
@@ -28,13 +30,15 @@ jobs:
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7
-      - uses: axelhamil/khazad@v1
+      - uses: axelhamil/khazad@v0.1.1
         with:
           setup-command: psql "$DATABASE_URL" -f db/schema.sql
           snippets: |
             khazad/orders-list.ts
           repo: .
 ```
+
+<!-- x-release-please-end -->
 
 The schema comes from you (`setup-command`: `psql -f`, `drizzle-kit migrate`, a seed script), because the data shape decides the plans. A snippet is a Drizzle snippet as `khazad drizzle --help` describes it. Each one is investigated with `--run`, so its findings carry the `file:line` of the Drizzle call and reach code scanning.
 
@@ -61,7 +65,7 @@ Output `exit-code`: the worst khazad exit code (0 clean, 1 findings match `fail-
 
 ## Pinning and the first publish
 
-`version` is the published CLI the action runs, and every release of the action bumps its default (release-please edits `action.yml`), so `@v1` and the CLI move together and a run is reproducible. If that version is not on npm (the first publish, a typo), the install step fails with `khazad@x.y.z could not be installed from npm` and says how to get out: pass another `version`, or run a checkout with `cli-command`. This repository does the latter in `.github/workflows/action.yml`, against a service Postgres and `fixtures/drizzle-app`.
+`version` is the published CLI the action runs, and every release of the action bumps its default (release-please edits `action.yml`), so the tag you pin installs the CLI of the same release and a run is reproducible. If that version is not on npm (the first publish, a typo), the install step fails with `khazad@x.y.z could not be installed from npm` and says how to get out: pass another `version`, or run a checkout with `cli-command`. This repository does the latter in `.github/workflows/action.yml`, against a service Postgres and `fixtures/drizzle-app`.
 
 ## Limits
 
@@ -70,4 +74,4 @@ Output `exit-code`: the worst khazad exit code (0 clean, 1 findings match `fail-
 - `audit` is off by default: a service database created for the job has no index usage, so `unused_index` fires on every index. Turn it on when `setup-command` restores data with real usage, or use `fail-on` with explicit rule ids.
 - The investigated snippets are the ones you list; the action does not map changed Drizzle files to snippets.
 - One comment per pull request, marked `<!-- khazad-report -->`; with several snippets their sections share it, cut at 60000 bytes.
-- The release process that moves the `v1` tag is KZD-23's.
+- There is no moving major tag: upgrading is changing the release tag in `uses:`. The examples here carry the latest one, bumped by each release.

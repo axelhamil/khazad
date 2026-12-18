@@ -8,7 +8,7 @@ The PR check is the adoption path (gap 6): a team adds one step and gets SARIF i
 
 ## Scope
 
-- Composite action `axelhamil/khazad@v1` (`action.yml` at repo root or `.github/actions`): sets up Bun, runs `npx khazad@<pin>` against a service Postgres with the repo's schema applied, runs audit and investigate for changed Drizzle files.
+- Composite action `axelhamil/khazad` (`action.yml` at repo root or `.github/actions`): sets up Bun, runs `npx khazad@<pin>` against a service Postgres with the repo's schema applied, runs audit and investigate for changed Drizzle files.
 - Uploads SARIF with `github/codeql-action/upload-sarif`, posts or updates the PR comment, exits per `--fail-on new`.
 - Documented example workflow; inputs for version, config path, fail-on.
 - Runs only the local-only guard compatible URL (the service container on localhost).
@@ -39,5 +39,5 @@ new `action.yml`, `.github/workflows/`, `docs/`; consumes `apps/cli` published p
 ## Risks and notes
 
 - Fork PRs have a read-only token: SARIF upload and comments fail; document and degrade gracefully.
-- Action tag `v1` moves: release process in KZD-23.
+- No moving `v1` tag: users pin a release tag (`v<version>`), release process in KZD-23.
 - Execution: write an implementation plan first; this ticket carries no implementation plan.

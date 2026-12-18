@@ -2,11 +2,11 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseFiche } from "@packages/contract/rule-fiches";
 
-/** One page of the site: where it lands, how the nav shows it, and the markdown it renders. */
+/** One documentation page of the site: where it lands, how the nav shows it, and the markdown it renders. */
 export interface Page {
 	slug: string;
 	title: string;
-	group: "Start" | "Rules" | "Project";
+	group: "Start" | "Proof" | "Reference" | "Rules" | "Project";
 	markdown: string;
 	source: string | undefined;
 }
@@ -17,20 +17,42 @@ export interface Collected {
 	problems: string[];
 }
 
-const ROOT_DOCS: readonly { path: string; group: Page["group"] }[] = [
+/** The sidebar groups, in order. */
+export const GROUPS: readonly Page["group"][] = ["Start", "Proof", "Reference", "Rules", "Project"];
+
+/** The pages of each sidebar group but Rules, in order (Rules lists every rule id). */
+export const NAV_ORDER: Record<Exclude<Page["group"], "Rules">, readonly string[]> = {
+	Start: ["guide.html", "demos.html", "plugins.html", "cli.html", "security.html"],
+	Proof: ["eval/real-app.html", "eval/agent-eval.html", "known-limitations.html"],
+	Reference: ["thresholds.html", "seed.html", "state.html", "github-action.html"],
+	Project: ["roadmap/index.html", "contributing.html", "releasing.html"],
+};
+
+const README = "README.md";
+const GUIDE_INTRO =
+	"Everything khazad does, each job shown on a real defect: the problem, the run, the measured fix. It is the README of the repository.";
+
+const FILES: readonly { path: string; group: Page["group"]; title?: string }[] = [
 	{ path: "SECURITY.md", group: "Start" },
+	{ path: "docs/demos.md", group: "Start", title: "Demos" },
+	{ path: "docs/plugins.md", group: "Start", title: "Plugins" },
+	{ path: "docs/eval/real-app.md", group: "Proof", title: "Real app eval" },
+	{ path: "docs/eval/agent-eval.md", group: "Proof", title: "Agent eval" },
+	{ path: "docs/known-limitations.md", group: "Proof" },
+	{ path: "docs/thresholds.md", group: "Reference", title: "Finding thresholds" },
+	{ path: "docs/seed.md", group: "Reference", title: "Realistic seed" },
+	{ path: "docs/state.md", group: "Reference", title: "Project state" },
+	{ path: "docs/github-action.md", group: "Reference", title: "GitHub Action" },
 	{ path: "CONTRIBUTING.md", group: "Project" },
 	{ path: "RELEASING.md", group: "Project" },
 ];
 
-const DOCS: readonly string[] = ["docs/known-limitations.md"];
-
 const ROADMAP = "docs/roadmap/ROADMAP.md";
 const TICKETS_DIR = "docs/roadmap/tickets";
 
-/** The output path of a repo markdown file: `README.md` is the home, `docs/rules/x.md` is `rules/x.html`. */
+/** The output path of a repo markdown file: the README is the guide, `docs/rules/x.md` is `rules/x.html`. */
 function slugOf(path: string): string {
-	if (path === "README.md") return "index.html";
+	if (path === README) return "guide.html";
 
 	if (path === ROADMAP) return "roadmap/index.html";
 
@@ -49,17 +71,27 @@ function read(root: string, path: string): string {
 	return readFileSync(join(root, path), "utf8");
 }
 
-function filePage(root: string, path: string, group: Page["group"], fallbackTitle: string, title?: string): Page {
+function filePage(root: string, path: string, group: Page["group"], title?: string): Page {
 	const markdown = read(root, path);
 
-	return { slug: slugOf(path), title: title ?? titleOf(markdown, fallbackTitle), group, markdown, source: path };
+	return { slug: slugOf(path), title: title ?? titleOf(markdown, path), group, markdown, source: path };
+}
+
+/** The README as the guide: its top (hero, badges, pitch), which the home page carries, gives way to a title. */
+function guidePage(root: string): Page {
+	const readme = read(root, README);
+	const firstSection = readme.search(/^## /m);
+	const sections = firstSection === -1 ? "" : readme.slice(firstSection);
+	const markdown = `# Guide\n\n${GUIDE_INTRO}\n\n${sections}`;
+
+	return { slug: slugOf(README), title: "Guide", group: "Start", markdown, source: README };
 }
 
 function cliPage(cliHelp: string): Page {
 	const markdown = [
 		"# CLI reference",
 		"",
-		"The output of `khazad --help`, the contract of the CLI.",
+		"The output of `khazad --help`, the contract of the CLI: every command, option, finding threshold, verdict rule and exit code.",
 		"",
 		"```text",
 		cliHelp.trimEnd(),
@@ -113,26 +145,22 @@ function ticketPages(root: string): Page[] {
 	return readdirSync(join(root, TICKETS_DIR))
 		.filter((name) => name.endsWith(".md"))
 		.sort()
-		.map((name) => filePage(root, `${TICKETS_DIR}/${name}`, "Project", name));
+		.map((name) => filePage(root, `${TICKETS_DIR}/${name}`, "Project"));
 }
 
 /**
- * Every page of the site from the checkout `root`: the README as home, the root docs, `docs/`, the
- * generated CLI reference from `cliHelp`, one page per rule id of `ruleIds` and the roadmap with its
- * tickets. Pages in slug order; a rule id without a fiche is a problem, not a throw.
+ * Every documentation page of the site from the checkout `root`: the README as the guide, the root
+ * docs, `docs/`, the generated CLI reference from `cliHelp`, one page per rule id of `ruleIds` and the
+ * roadmap with its tickets. The home page is not one of them. Pages in slug order; a rule id without a
+ * fiche is a problem, not a throw.
  */
 export function collectPages(root: string, cliHelp: string, ruleIds: readonly string[]): Collected {
 	const rules = rulePages(root, ruleIds);
 	const pages = [
-		filePage(root, "README.md", "Start", "khazad", "khazad"),
+		guidePage(root),
 		cliPage(cliHelp),
-		...ROOT_DOCS.map(({ path, group }) => filePage(root, path, group, path)),
-		...DOCS.map((path) => filePage(root, path, "Project", path)),
-		filePage(root, "docs/state.md", "Project", "State", "Project state"),
-		filePage(root, "docs/plugins.md", "Start", "Plugins", "Plugins"),
-		filePage(root, "docs/github-action.md", "Project", "GitHub Action", "GitHub Action"),
-		filePage(root, "docs/demos.md", "Start", "Demos", "Demos"),
-		filePage(root, ROADMAP, "Project", "Roadmap", "Roadmap"),
+		...FILES.map(({ path, group, title }) => filePage(root, path, group, title)),
+		filePage(root, ROADMAP, "Project", "Roadmap"),
 		...ticketPages(root),
 		...rules.pages,
 	];

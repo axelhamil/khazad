@@ -32,7 +32,7 @@ The `pre-push` hook runs lint, types and `check:rules`; the `checks` job of CI (
 | `pnpm check:leaks` | no personal path, private name, secret or `.env` in tracked files |
 | `pnpm check:rules` | one fiche per rule id in `docs/rules/`, same headings, no stray fiche |
 | `pnpm docs:build` | docs site builds, one page per rule id, no broken internal link or anchor |
-| `pnpm check:package` | `npm pack --dry-run` of the staged package lists the assets, no test or fixture; `release.yml` has OIDC and no npm token; README pins `scripts/install.sh` |
+| `pnpm check:package` | `npm pack --dry-run` of the staged package lists the assets, no test or fixture; `release.yml` has OIDC and no npm token; README pins `scripts/install.sh`; the Action examples pin the released tag |
 
 The `install-smoke` job of CI installs the packed tarball outside the checkout and runs it. The `eval` job adds `pnpm bench:run` (planted defects, see `bench/AGENTS.md`). A failing check is fixed at its cause, never silenced.
 

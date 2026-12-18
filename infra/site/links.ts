@@ -1,6 +1,6 @@
 import { dirname, join, normalize, relative } from "node:path/posix";
 
-const ATTRIBUTE = /\b(href|src|srcset)="([^"]*)"/g;
+const ATTRIBUTE = /\b(href|src|srcset|poster)="([^"]*)"/g;
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 const ANCHOR_ID = /\bid="([^"]+)"/g;
 
@@ -27,7 +27,7 @@ function toRepoPath(sourcePath: string, path: string): string {
 }
 
 /**
- * Rewrites the relative `href`, `src` and `srcset` of the html rendered from the repo file
+ * Rewrites the relative `href`, `src`, `srcset` and `poster` of the html rendered from the repo file
  * `sourcePath` through `resolve`. External links, same page anchors and links `resolve` does not
  * know are left as written, so the link check reports the unknown ones.
  */
