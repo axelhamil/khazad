@@ -149,6 +149,32 @@ Measure on data shaped like production without copying it. `khazad stats --snaps
 
 `khazad security --repo apps/api` reads the code with the repo's own TypeScript and the installed drizzle-orm, with no database. It reports `sql.raw` or `sql.identifier` of a non constant value, `execute` of a built string, SQL built by concatenation and a drizzle-orm inside a known CVE range, each at its `file:line` so `--sarif` puts it in code scanning. Parameterized `sql` templates stay silent, and a rule that cannot run is listed under Not checked instead of passing.
 
+It also catches the Drizzle footguns that lose scope silently:
+
+| Rule | What it catches |
+| --- | --- |
+| `where_may_be_undefined` | `.where(and(a ? x : undefined, b ? y : undefined))`: with no filter set `and()` returns `undefined`, the where vanishes and the statement hits every row |
+| `write_without_where` | `db.update(t).set(...)` or `db.delete(t)` with no `.where()` |
+| `mass_assignment` | `.values(req.body)`, `.set({ ...await c.req.json() })`: a request written with no schema parse in between |
+| `like_unescaped_input` | `ilike(col, \`%${term}%\`)`: the input's `%` and `_` stay wildcards |
+| `limit_from_input` | `.limit(Number(req.query.limit))` with no cap |
+
+On the planted fixtures of the bench:
+
+```sh
+khazad security --repo fixtures/eval/drizzle-app --path fixtures/eval/drizzle-app/src/security/lost-filter.ts \
+  --path fixtures/eval/drizzle-app/src/security/mass-assignment.ts --path fixtures/eval/drizzle-app/src/security/write-without-where.ts
+```
+
+```text
+at                                                               rule                    code
+fixtures/eval/drizzle-app/src/security/lost-filter.ts:14         where_may_be_undefined  db .select() .from(orders) .where( and( ...
+fixtures/eval/drizzle-app/src/security/mass-assignment.ts:12     mass_assignment         db.insert(users).values(req.body)
+fixtures/eval/drizzle-app/src/security/write-without-where.ts:8  write_without_where     db.update(orders)
+```
+
+Each finding prints its fix hint; `khazad rules <rule_id>` gives the fiche with the Drizzle fix, and `--sarif` ranks them with a `security-severity` and a CWE tag.
+
 ### Tenant isolation
 
 Name the tenant column (`--tenant-column`, or `tenantColumns` in `khazad.config.ts`) and khazad checks both sides: the Drizzle queries that forget it, and the RLS policies that should enforce it.
