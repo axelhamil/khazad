@@ -1,6 +1,8 @@
 #!/usr/bin/env bun
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { resolveStateDir } from "@modules/state/infrastructure/state-dir";
+import { recordRun } from "@modules/state/services/run-recorder";
 import { failureEnvelope, successEnvelope } from "@packages/contract/envelope";
 import { EXIT, type ExitCode } from "@packages/contract/exit-codes";
 import { toSarif } from "@packages/contract/sarif";
@@ -31,6 +33,7 @@ const GLOBAL_OPTIONS: OptionSpec = {
 	timeout: { type: "string" },
 	"lock-timeout": { type: "string" },
 	"fail-on": { type: "string" },
+	record: { type: "boolean" },
 	help: { type: "boolean", short: "h" },
 };
 
@@ -46,6 +49,9 @@ const GLOBAL_HELP = [
 	"  --lock-timeout 2s    SET LOCAL lock_timeout (config thresholds.lockTimeout)",
 	"  --fail-on none       exit 1 when a finding matches: none (default), any, or rule ids rule_a,rule_b (config failOn;",
 	"                       a config ignore entry with only a rule drops that rule's findings from --fail-on and --sarif)",
+	"  --record             append one line to .khazad/runs.jsonl (config state.record, state.dir): command, rule ids,",
+	"                       finding and statement fingerprints, verdicts; never a query or a value; only for commands that",
+	"                       report findings, statements or verdicts (explain, compare, investigate, drizzle)",
 	"  -h, --help           help",
 ].join("\n");
 
@@ -172,10 +178,26 @@ async function execute(command: Command<Session>, args: string[], cwd: string): 
 
 	const findings = ignoreFindings(findingsOf(output), config);
 
+	if (values.record === true || config?.state?.record === true)
+		record(command.name, output, findings, resolveStateDir(cwd, config?.state?.dir));
+
 	return {
 		printed: render(command.name, output, { findings, session, values, cwd }),
 		exitCode: failOn(findings) ? EXIT.findings : EXIT.ok,
 	};
+}
+
+function record(name: string, output: CommandOutput, findings: readonly CommandFinding[], stateDir: string): void {
+	const reports = output.findings || output.statements || output.verdicts;
+
+	if (!reports) return;
+
+	recordRun(stateDir, {
+		command: name,
+		findings,
+		statements: output.statements ?? [],
+		verdicts: output.verdicts ?? [],
+	});
 }
 
 const COMPOSE_REPO_COMMANDS = ["probe"];

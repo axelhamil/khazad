@@ -28,6 +28,7 @@ khazad guards against accidents: SQL written in good faith, and the side effects
 
 - `khazad.config.ts` is TypeScript that khazad imports and runs with your credentials, like a `--run` snippet: only run khazad in a repository whose config you trust. It is validated by a strict schema (unknown keys refused).
 - The config cannot relax the guard: a literal `database.url` is checked at load (not local: exit 2), and the resolved URL, whatever its source (flag, config, variable, `.env`), goes through the same guard when the session opens (exit 3).
+- Files: `--record` and `khazad baseline` write only inside the state directory (`.khazad/`, or `state.dir` / `--state-dir`), fingerprints and rule ids only, never a query, a parameter or a result; `baseline.json` goes through a temp file and a rename. They never touch the database.
 
 ### Not guaranteed
 

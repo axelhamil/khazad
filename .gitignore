@@ -22,3 +22,7 @@
 
 # Worktrees
 .worktrees/
+
+# khazad state (baseline.json is committable)
+.khazad/*
+!.khazad/baseline.json

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ConfigSchema } from "./config.ts";
 import { RULE_IDS } from "./rule-ids.ts";
+import { BaselineSchema } from "./state.ts";
 
 const nullableNumber = z.number().nullable();
 
@@ -167,6 +168,8 @@ export const FindingSchema = z
 		numbers: z.record(z.string(), z.number()),
 		hint: z.string(),
 		location: LocationSchema.optional(),
+		fingerprint: z.string().optional().describe("stable id of the finding, see docs/state.md"),
+		statement: z.string().optional().describe("fingerprint of the statement the finding was measured on"),
 	})
 	.meta({ id: "Finding" });
 
@@ -522,6 +525,15 @@ const InitOutputSchema = z.strictObject({
 	path: z.string(),
 	config: ConfigSchema,
 	detected: z.strictObject({ drizzleConfig: z.string().nullable(), postgresImages: z.array(z.string()) }),
+	gitignore: z.array(z.string()).describe("lines to add to .gitignore: ignore the state, keep the baseline"),
+});
+
+const BaselineOutputSchema = z.strictObject({
+	action: z.enum(["accept", "list", "prune"]),
+	dir: z.string(),
+	changed: z.number().int().describe("entries added (accept) or dropped (prune), 0 for list"),
+	baseline: BaselineSchema,
+	warnings: z.array(z.string()).describe("ledger lines skipped as unreadable"),
 });
 
 /**
@@ -545,6 +557,7 @@ export const outputSchemas = {
 	agents: InstallOutputSchema,
 	install: InstallOutputSchema,
 	init: InitOutputSchema,
+	baseline: BaselineOutputSchema,
 } as const;
 
 /** Name of a command with a `--json` contract. */

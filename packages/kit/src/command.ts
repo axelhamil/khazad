@@ -26,6 +26,8 @@ export interface CommandFinding {
 	rule: string;
 	hint: string;
 	location?: { file: string; line: number };
+	fingerprint?: string;
+	statement?: string;
 }
 
 /**
@@ -37,6 +39,8 @@ export interface CommandOutput {
 	text: string;
 	json: unknown;
 	findings?: readonly CommandFinding[];
+	statements?: readonly string[];
+	verdicts?: readonly string[];
 }
 
 /**

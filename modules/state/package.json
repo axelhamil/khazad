@@ -1,0 +1,25 @@
+{
+	"name": "@modules/state",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./state.module": "./src/state.module.ts",
+		"./services/run-recorder": "./src/services/run-recorder.ts",
+		"./infrastructure/state-dir": "./src/infrastructure/state-dir.ts"
+	},
+	"scripts": {
+		"type-check": "tsc --noEmit",
+		"test": "bun test --isolate"
+	},
+	"dependencies": {
+		"@packages/contract": "workspace:*",
+		"@packages/kit": "workspace:*",
+		"@packages/pg": "workspace:*"
+	},
+	"devDependencies": {
+		"@packages/typescript-config": "workspace:*",
+		"@types/bun": "^1.4.4",
+		"typescript": "^5"
+	}
+}
