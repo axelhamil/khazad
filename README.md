@@ -223,6 +223,27 @@ if (!condition) throw new Error("findOrders needs at least one filter");
 
 Each finding carries a CWE and a severity: `--sarif` ranks it in code scanning, `--fail-on high` gates on it. A rule that cannot run is listed as not checked, never as passed. All rules: [SECURITY.md](SECURITY.md#what-khazad-security-checks-in-your-project).
 
+Name the tenant column (`--tenant-column`, or `tenantColumns` in `khazad.config.ts`) and khazad checks both sides: the Drizzle queries that forget it, and the RLS policies that should enforce it.
+
+```sh
+khazad security --repo ./packages/db --tenant-column tenant_id
+khazad audit --security --tenant-column tenant_id
+```
+
+```text
+## Findings
+at                                     rule                      code
+src/security/tenant-missing.ts:9       tenant_predicate_missing  db.select().from(tasks).where(...)
+src/security/tenant-owner-join.ts:10   tenant_predicate_missing  db.select().from(tasks).innerJoin(...)
+
+## Security (2, no app role)
+rule                      scope   finding
+tenant_table_without_rls  schema  public.projects (tenant_id): a tenant table without ...
+rls_policy_tenant_drift   schema  public.invoices (tenant_id; policies own_rows): no ...
+```
+
+A condition on a joined parent counts, so does a `where` on the table's `user_id` column (the signed-in user's own rows; a join on users does not) and a write on the row a query of the same table just read; a query on a view is not reported, and a query meant to cross tenants opts out with `// khazad-ignore tenant_predicate_missing` on its line or above its statement. `audit --security` also reports RLS enabled without any policy, on every table.
+
 ## Migrations
 
 **The problem.** drizzle-kit generates `CREATE INDEX "users_email_idx" ON "users" ...`. On a big table, that blocks every write until the index is built.
