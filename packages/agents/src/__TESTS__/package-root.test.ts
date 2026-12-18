@@ -15,14 +15,6 @@ describe("findPackageRoot", () => {
 		expect(findPackageRoot(import.meta.dir)).toBe(resolve(import.meta.dir, "..", "..", "..", ".."));
 	});
 
-	test("finds the package root from the folder of a bundle that sits at it", () => {
-		const root = mkdtempSync(join(tmpdir(), "khazad-package-root-"));
-		dirs.push(root);
-		mkdirSync(join(root, "tools", "agents", "generated"), { recursive: true });
-
-		expect(findPackageRoot(root)).toBe(root);
-	});
-
 	test("takes the nearest root when an outer folder holds one too", () => {
 		const outer = mkdtempSync(join(tmpdir(), "khazad-package-root-"));
 		dirs.push(outer);

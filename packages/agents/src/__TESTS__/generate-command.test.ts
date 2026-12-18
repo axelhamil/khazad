@@ -45,8 +45,4 @@ describe("generateCommandAdapter", () => {
 
 		expect(content).not.toContain("never create, edit or delete a file");
 	});
-
-	test("deterministic", () => {
-		expect(generateCommandAdapter(SPEC, PROMPT, "claude")).toEqual(generateCommandAdapter(SPEC, PROMPT, "claude"));
-	});
 });

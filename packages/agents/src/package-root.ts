@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { KhazadError } from "@packages/kit/errors";
+import { isObject } from "@packages/kit/values";
 
 const MARKER = join("tools", "agents", "generated");
 
@@ -39,7 +40,7 @@ export function entryArgv(root: string, name: keyof typeof ENTRIES): readonly st
 /** The khazad version at `root`: the `version` release-please bumps, the same field in a checkout and in the package. */
 export function packageVersion(root: string): string {
 	const manifest: unknown = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-	const version = typeof manifest === "object" && manifest !== null ? Reflect.get(manifest, "version") : undefined;
+	const version = isObject(manifest) ? manifest.version : undefined;
 
 	if (typeof version !== "string") throw new KhazadError(`${join(root, "package.json")} has no version.`);
 

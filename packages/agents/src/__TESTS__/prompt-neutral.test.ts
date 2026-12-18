@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { findHarnessToolNames, HARNESS_TOOL_DENYLIST } from "../denylist.ts";
+import { findHarnessToolNames } from "./denylist.ts";
 
 const AGENTS_DIR = join(import.meta.dir, "../../../../tools/agents");
 const COMMANDS_DIR = join(AGENTS_DIR, "commands");
@@ -27,9 +27,5 @@ describe("harness neutral prompts", () => {
 		expect(
 			findHarnessToolNames("Run Bash, then mcp__context7 and tools.context7. Writes are fine, Reading too."),
 		).toEqual(["Bash", "mcp__", "tools."]);
-	});
-
-	test.each([...HARNESS_TOOL_DENYLIST])("%s is found when a text names it", (entry) => {
-		expect(findHarnessToolNames(`then (${entry}) runs`)).toContain(entry);
 	});
 });

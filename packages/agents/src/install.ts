@@ -13,20 +13,21 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { type Harness, MARKDOWN_MARKER, TOML_MARKER, withOpencodeModel } from "./generate.ts";
+import { listFiles } from "./list-files.ts";
 
 /** How an adapter lands in the harness directory: a link to the generated file, or a copy of it. */
 export type InstallMode = "symlink" | "copy";
 
 /**
  * Options of `installAdapters`. `sourceDir` is a `tools/agents/generated` directory, `dir` the
- * harness agents directory (default `defaultAgentsDir(harness)`), `force` replaces a file khazad
+ * harness directory to fill (`defaultAgentsDir`, `defaultCommandsDir`), `force` replaces a file khazad
  * did not write, `model` (OpenCode agents, copy mode only: a link cannot carry it) is written in each copy.
  */
 export interface InstallOptions {
 	harness: Harness;
-	dir?: string;
+	dir: string;
 	mode: InstallMode;
 	force: boolean;
 	sourceDir: string;
@@ -49,6 +50,11 @@ export interface UninstallReport {
 }
 
 type Existing = "none" | "same" | "ours" | "foreign";
+
+interface Adapter {
+	source: string;
+	target: string;
+}
 
 const GENERATED_SEGMENT = `${sep}tools${sep}agents${sep}generated${sep}`;
 const UNCHANGED = "unchanged";
@@ -94,35 +100,34 @@ export function defaultCommandsDir(harness: Harness, home = homedir()): string {
  * subfolder (a Codex skill) keeps its relative path under `dir`.
  */
 export function installAdapters(options: InstallOptions): InstallReport {
-	const sources = listSources(options.sourceDir, options.harness);
-	const dir = options.dir ?? defaultAgentsDir(options.harness);
+	const adapters = listAdapters(options);
+
+	mkdirSync(options.dir, { recursive: true });
+
+	if (isSourceItself(options)) return { written: [], skipped: adapters.map(sourceItself) };
+
 	const report: InstallReport = { written: [], skipped: [] };
 
-	mkdirSync(dir, { recursive: true });
+	for (const adapter of adapters) {
+		const reason = installOne(adapter, options);
 
-	if (isSourceItself(dir, options)) {
-		report.skipped.push(...sources.map((source) => ({ path: source, reason: SOURCE_ITSELF })));
-
-		return report;
-	}
-
-	for (const source of sources) {
-		const target = join(dir, relative(resolve(options.sourceDir, options.harness), source));
-		const content = contentOf(source, options.model);
-		const skipReason = skipReasonOf(inspect(target, source, content, options.mode), options.force);
-
-		if (skipReason) {
-			report.skipped.push({ path: target, reason: skipReason });
-
-			continue;
-		}
-
-		mkdirSync(dirname(target), { recursive: true });
-		place(source, content, target, options.mode);
-		report.written.push(target);
+		if (reason) report.skipped.push({ path: adapter.target, reason });
+		else report.written.push(adapter.target);
 	}
 
 	return report;
+}
+
+function installOne({ source, target }: Adapter, { mode, force, model }: InstallOptions): string | undefined {
+	const content = contentOf(source, model);
+	const skipReason = skipReasonOf(inspect(target, source, content, mode), force);
+
+	if (skipReason) return skipReason;
+
+	mkdirSync(dirname(target), { recursive: true });
+	place(source, content, target, mode);
+
+	return undefined;
 }
 
 /**
@@ -133,25 +138,19 @@ export function installAdapters(options: InstallOptions): InstallReport {
  * an error; never touches the generated directory itself.
  */
 export function uninstallAdapters(options: UninstallOptions): UninstallReport {
-	const sources = listSources(options.sourceDir, options.harness);
-	const dir = options.dir ?? defaultAgentsDir(options.harness);
+	const adapters = listAdapters(options);
 
-	if (!existsSync(dir)) return { removed: [], skipped: [] };
+	if (!existsSync(options.dir)) return { removed: [], skipped: [] };
 
-	if (isSourceItself(dir, options))
-		return { removed: [], skipped: sources.map((path) => ({ path, reason: SOURCE_ITSELF })) };
+	if (isSourceItself(options)) return { removed: [], skipped: adapters.map(sourceItself) };
 
-	const found = sources
-		.map((source) => {
-			const path = join(dir, relative(resolve(options.sourceDir, options.harness), source));
-
-			return { path, existing: inspect(path, source, contentOf(source), "copy") };
-		})
+	const found = adapters
+		.map(({ source, target }) => ({ path: target, existing: inspect(target, source, contentOf(source), "copy") }))
 		.filter(({ existing }) => existing !== "none");
 	const removed = found.filter(({ existing }) => existing !== "foreign").map(({ path }) => path);
 	const skipped = found.filter(({ existing }) => existing === "foreign").map(({ path }) => ({ path, reason: KEPT }));
 
-	for (const path of removed) removeAdapter(path, dir);
+	for (const path of removed) removeAdapter(path, options.dir);
 
 	return { removed, skipped };
 }
@@ -170,8 +169,12 @@ function removeAdapter(path: string, dir: string): void {
 	if (resolve(folder) !== resolve(dir) && readdirSync(folder).length === 0) rmdirSync(folder);
 }
 
-function isSourceItself(dir: string, options: UninstallOptions): boolean {
-	return realpathSync(dir) === realpathSync(resolve(options.sourceDir, options.harness));
+function isSourceItself({ dir, sourceDir, harness }: UninstallOptions): boolean {
+	return realpathSync(dir) === realpathSync(resolve(sourceDir, harness));
+}
+
+function sourceItself({ source }: Adapter) {
+	return { path: source, reason: SOURCE_ITSELF };
 }
 
 function skipReasonOf(existing: Existing, force: boolean): string | undefined {
@@ -182,19 +185,13 @@ function skipReasonOf(existing: Existing, force: boolean): string | undefined {
 	return undefined;
 }
 
-function listSources(sourceDir: string, harness: Harness): string[] {
-	const dir = resolve(sourceDir, harness);
-	const files = existsSync(dir) ? listFiles(dir) : [];
+function listAdapters({ sourceDir, harness, dir }: UninstallOptions): Adapter[] {
+	const from = resolve(sourceDir, harness);
+	const files = listFiles(from);
 
-	if (files.length === 0) throw new Error(`no generated adapter for ${harness} in ${dir}`);
+	if (files.length === 0) throw new Error(`no generated adapter for ${harness} in ${from}`);
 
-	return files;
-}
-
-function listFiles(dir: string): string[] {
-	return readdirSync(dir, { withFileTypes: true })
-		.sort((a, b) => (a.name < b.name ? -1 : 1))
-		.flatMap((entry) => (entry.isDirectory() ? listFiles(join(dir, entry.name)) : [join(dir, entry.name)]));
+	return files.map((path) => ({ source: join(from, path), target: join(dir, path) }));
 }
 
 function inspect(target: string, source: string, content: string, mode: InstallMode): Existing {

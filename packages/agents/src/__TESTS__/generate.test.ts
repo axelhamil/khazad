@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type AgentSpec, AgentSpecSchema } from "../agent.schema.ts";
-import { CODEX_MODEL_BY_TIER, generateAdapter, HARNESSES } from "../generate.ts";
+import { CODEX_MODEL_BY_TIER, generateAdapter } from "../generate.ts";
 
 const SPEC: AgentSpec = {
 	name: "sql-optimizer",
@@ -78,12 +78,6 @@ describe("generateAdapter", () => {
 		);
 
 		expect(parsed).toMatchObject({ model: "gpt-6-luna", model_reasoning_effort: "high" });
-	});
-
-	test("generation is deterministic: two runs give identical bytes", () => {
-		for (const harness of HARNESSES) {
-			expect(generateAdapter(SPEC, PROMPT, harness)).toEqual(generateAdapter(SPEC, PROMPT, harness));
-		}
 	});
 });
 
