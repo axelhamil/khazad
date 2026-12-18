@@ -266,7 +266,8 @@ khazad verify (--file q.sql | -e "SQL" | stdin) [--params JSON] [--after-file q2
                   another shape and reads > 1.5x its custom plan, and the baseline's generic plan did not read as
                   much already); per index: write_cost (its
                   first 100 rows in physical order deleted and reinserted, then their key updated to another
-                  value, EXPLAIN WAL and buffers without then with the index; informs, never fails;
+                  value, EXPLAIN WAL and buffers without then with the index, triggers of the table off; informs,
+                  never fails;
                   inconclusive when the sample write errors), status pass, fail or inconclusive
   a write         same_rows compares the old and new rows of every table the write, a cascade or a trigger changes
                   (baseline run twice, then the candidate, each rolled back): a column that varies on each run of
@@ -434,7 +435,8 @@ URL parameters limited to port, user, password, ssl*, application_name, connect_
 The server is checked right after connecting, before any statement of yours: one in recovery, with a physical replica
 attached, or marked as Amazon RDS or Aurora, Google Cloud SQL, Azure or Neon is refused (exit 3, no override). Not
 detected: a tunnel to a self-hosted server without replica, AlloyDB, hosted Supabase.
-Everything runs in BEGIN [READ ONLY] ... ROLLBACK on one reserved connection: khazad never commits.
+Everything runs in BEGIN [READ ONLY] ... ROLLBACK on one reserved connection: khazad never commits. Without --write
+your query runs read only, also after a setup or a candidate index: a function that writes is refused (exit 4).
 A write (--write, the autopilot, --run) runs for real, several times, then is rolled back. What stays: sequence values,
 dead tuples and WAL, effects of triggers outside the transaction; its row locks make other sessions wait meanwhile.
 Except planner counters: ANALYZE (--analyze, or in a setup) and CREATE INDEX update reltuples, relpages and the

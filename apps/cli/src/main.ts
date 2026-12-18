@@ -29,6 +29,7 @@ import {
 } from "@packages/tui/terminal";
 import { plainUi, richUi, type Ui } from "@packages/tui/ui";
 import packageJson from "../package.json" with { type: "json" };
+import { type AgentSession, agentSession, assertAgentMay } from "./agent-session.ts";
 import { COMMANDS } from "./cli.container.ts";
 import { closeAfter } from "./close-after.ts";
 import { parseCommandArgs } from "./command-args.ts";
@@ -89,7 +90,8 @@ const SAFETY = [
 	"The server is checked right after connecting, before any statement of yours: one in recovery, with a physical replica",
 	"attached, or marked as Amazon RDS or Aurora, Google Cloud SQL, Azure or Neon is refused (exit 3, no override). Not",
 	"detected: a tunnel to a self-hosted server without replica, AlloyDB, hosted Supabase.",
-	"Everything runs in BEGIN [READ ONLY] ... ROLLBACK on one reserved connection: khazad never commits.",
+	"Everything runs in BEGIN [READ ONLY] ... ROLLBACK on one reserved connection: khazad never commits. Without --write",
+	"your query runs read only, also after a setup or a candidate index: a function that writes is refused (exit 4).",
 	"A write (--write, the autopilot, --run) runs for real, several times, then is rolled back. What stays: sequence values,",
 	"dead tuples and WAL, effects of triggers outside the transaction; its row locks make other sessions wait meanwhile.",
 	"Except planner counters: ANALYZE (--analyze, or in a setup) and CREATE INDEX update reltuples, relpages and the",
@@ -144,7 +146,9 @@ export async function main(argv: string[], cwd = process.cwd(), io: Io = PROCESS
 	const progress = terminal.animate && !machine ? liveProgress(io.stderr, terminal) : silentProgress;
 
 	try {
-		const run = await withProgress(progress, () => execute(command, rest, cwd, { ui, progress, stderr: io.stderr }));
+		const run = await withProgress(progress, () =>
+			execute(command, rest, cwd, { ui, progress, stderr: io.stderr, env: io.env }),
+		);
 
 		printLine(io.stdout, run.printed);
 
@@ -185,7 +189,7 @@ export async function runCommand(
 	cwd: string,
 	terminal: Terminal = PLAIN_TERMINAL,
 ): Promise<string> {
-	const display = { ui: uiFor(terminal), progress: silentProgress, stderr: process.stderr };
+	const display = { ui: uiFor(terminal), progress: silentProgress, stderr: process.stderr, env: process.env };
 	const run = await execute(command, args, cwd, display);
 
 	return run.printed;
@@ -222,6 +226,7 @@ interface Display {
 	ui: Ui;
 	progress: Progress;
 	stderr: OutputStream;
+	env: Environment;
 }
 
 interface Settings {
@@ -229,6 +234,7 @@ interface Settings {
 	values: OptionValues;
 	stateDir: string;
 	failOn: FailOn;
+	agent: AgentSession | undefined;
 }
 
 interface Executed {
@@ -244,7 +250,11 @@ async function execute(command: Command<Session>, args: string[], cwd: string, d
 	if (flags.sarif === true && flags.json === true)
 		throw new UsageError("--sarif and --json are two output formats: pass one of them.");
 
-	const settings = await resolveSettings(command, flags, cwd, display.stderr);
+	const agent = agentSession(display.env);
+
+	if (agent) assertAgentMay(agent, command.name, flags);
+
+	const settings = { ...(await resolveSettings(command, flags, cwd, display.stderr)), agent };
 	const executed = await runOnSession(command, positionals, cwd, settings, display);
 
 	return conclude(command.name, executed, cwd, settings, display.ui);
@@ -259,7 +269,7 @@ async function resolveSettings(
 	flags: OptionValues,
 	cwd: string,
 	stderr: OutputStream,
-): Promise<Settings> {
+): Promise<Omit<Settings, "agent">> {
 	const configFree = CONFIG_FREE_COMMANDS.includes(command.name);
 	const config = configFree ? undefined : await loadConfig(cwd, stringOption(flags, "config"));
 	const values = configFree
@@ -277,15 +287,16 @@ async function runOnSession(
 	command: Command<Session>,
 	positionals: string[],
 	cwd: string,
-	{ config, values }: Settings,
+	{ config, values, agent }: Settings,
 	{ ui, progress }: Display,
 ): Promise<Executed> {
 	let session: Session | undefined;
+	const database = () => agent?.database ?? resolveUrl(stringOption(values, "url"), config, cwd);
 	const connect = async () => {
 		if (!session) progress.step("connecting");
 
 		session ??= await openSession({
-			resolved: resolveUrl(stringOption(values, "url"), config, cwd),
+			resolved: database(),
 			statementTimeout: defaultedOption(values, "timeout"),
 			lockTimeout: defaultedOption(values, "lock-timeout"),
 		});
@@ -294,7 +305,7 @@ async function runOnSession(
 	};
 
 	const output = await closeAfter(
-		() => command.run({ connect, values, positionals, cwd, ui, progress }),
+		() => command.run({ connect, databaseUrl: () => database().url, values, positionals, cwd, ui, progress }),
 		async () => session?.close(),
 	);
 
@@ -305,12 +316,12 @@ function conclude(
 	name: string,
 	{ output, session }: Executed,
 	cwd: string,
-	{ config, values, stateDir, failOn }: Settings,
+	{ config, values, stateDir, failOn, agent }: Settings,
 	ui: Ui,
 ): Run {
 	const findings = ignoreFindings(output.findings ?? [], config);
 
-	if (values.record === true || config?.state?.record === true) record(name, output, findings, stateDir);
+	if (!agent && (values.record === true || config?.state?.record === true)) record(name, output, findings, stateDir);
 
 	return {
 		exitCode: failOn(findings) ? EXIT.findings : EXIT.ok,

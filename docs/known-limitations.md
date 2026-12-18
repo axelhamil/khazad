@@ -75,7 +75,7 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 
 ## Verify write cost
 
-- `write_cost` deletes and reinserts the first 100 rows of the table in physical order, then updates their first key column to another value of the table, all rolled back. A table with a generated column, a RESTRICT foreign key pointing at it or a trigger that refuses the write makes the sample fail: the check is `inconclusive`. Triggers that accept the write run and add their own cost to both sides.
+- `write_cost` deletes and reinserts the first 100 rows of the table in physical order, then updates their first key column to another value of the table, all rolled back. The triggers of the table are off during the sample, so nothing they do outside the transaction happens and their cost is not counted. With a role that is not a superuser, foreign keys still work: a RESTRICT one pointing at the table makes the sample fail (the check is `inconclusive`, as with a generated column), and a CASCADE one reaches rows of other tables, whose own triggers then run.
 - An index whose first key is an expression, a column holding a single value, or a key the table refuses to change (unique, foreign key, check) gets no update sample.
 - WAL bytes include full page images when a checkpoint falls between runs: the warm median of 3 runs after a first one damps it, the numbers inform and never decide.
 - On a partitioned parent, `ctid` repeats across partitions, so the sample moves up to 100 rows per partition.
@@ -83,7 +83,10 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 
 ## Autopilot
 
-- The agents are not spawned by khazad: the engine stops at a missing `analysis.json` or `verdict.json` and `--resume` goes on once the harness wrote it. A verdict rewritten after it was stored is not read again: the stored one (`verified-run.json`) stays until that file is removed.
+- khazad spawns `claude` or `opencode` itself when an `analysis.json` or a `verdict.json` is missing. With `--agent none`, no agent CLI on `PATH`, or inside a harness session, it stops there and `--resume` goes on once the file is written. Codex is never spawned.
+- The limits of a spawned agent rest on its CLI applying the permissions khazad passes: khazad checks what reaches its own command (the database, the commands and options allowed), not what the CLI lets out. [SECURITY.md](../SECURITY.md#autopilot-and-the-agent-cli-it-spawns) says what each one holds.
+- The spawned agent gets no ORM snippet, setup or `--analyze`: a fix that needs one to be measured (extended statistics, a Drizzle rewrite at the call site) stays a lead in its answer, to measure by hand.
+- A verdict rewritten after it was stored is not read again: the stored one (`verified-run.json`) stays until that file is removed.
 
 ## Tenant predicate on lookups by a user supplied key
 

@@ -50,6 +50,7 @@ const SESSION: Session = {
 
 const CONTEXT: CommandContext<Session> = {
 	connect: async () => SESSION,
+	databaseUrl: () => "",
 	values: {},
 	positionals: [],
 	ui: plainUi,

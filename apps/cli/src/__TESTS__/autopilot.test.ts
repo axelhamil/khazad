@@ -301,7 +301,19 @@ function fakeClaude(root: string): string {
 	mkdirSync(bin, { recursive: true });
 	writeFileSync(
 		join(bin, "claude"),
-		`#!/bin/sh\ncase "$*" in\n  *"--agent sql-verifier"*) printf '%s' '${confirmed}' ;;\n  *) printf '%s' '${proposal}' ;;\nesac\n`,
+		[
+			"#!/bin/sh",
+			`khazad probe --json > "${root}/probe.json"`,
+			`khazad probe --url postgres://localhost/postgres > /dev/null 2> "${root}/refused.txt"`,
+			`khazad compare -e 'SELECT count(*) FROM users' --after-file /dev/stdin --runs 1 --json > "${root}/compare.json" <<'EOF'`,
+			"SELECT count(id) FROM users WHERE 2 > 1",
+			"EOF",
+			'case "$*" in',
+			`  *"--agent sql-verifier"*) printf '%s' '${confirmed}' ;;`,
+			`  *) printf '%s' '${proposal}' ;;`,
+			"esac",
+			"",
+		].join("\n"),
 	);
 	chmodSync(join(bin, "claude"), 0o755);
 
@@ -322,12 +334,13 @@ describe("autopilot driving an agent CLI", () => {
 		async () => {
 			const root = mkdtempSync(join(tmpdir(), "khazad-autopilot-agent-"));
 			const stateDir = join(root, "state");
-			const saved = { PATH: process.env.PATH, HOME: process.env.HOME };
+			const saved = { PATH: process.env.PATH, HOME: process.env.HOME, DATABASE_URL: process.env.DATABASE_URL };
 			const observer = new SQL({ url: observerUrl(), max: 1 });
 			const before = await commits(observer);
 
 			process.env.PATH = `${fakeClaude(root)}:${saved.PATH ?? ""}`;
 			process.env.HOME = join(root, "home");
+			process.env.DATABASE_URL = observerUrl();
 
 			try {
 				const result = await autopilot(["--top", "2", "--state-dir", stateDir, "--runs", "1", "--agent", "claude"]);
@@ -338,9 +351,18 @@ describe("autopilot driving an agent CLI", () => {
 				expect(result.agent).toMatchObject({ cli: "claude", calls: 4 });
 				expect(readFileSync(result.report ?? "", "utf8")).toContain("4 calls to claude");
 				expect(await committedXids(observer, before.xid, after.xid)).toBe(0);
+
+				const probe = JSON.parse(readFileSync(join(root, "probe.json"), "utf8"));
+				const compare = JSON.parse(readFileSync(join(root, "compare.json"), "utf8"));
+
+				expect(new URL(probe.connection.url).pathname).toBe(new URL(url).pathname);
+				expect(readFileSync(join(root, "refused.txt"), "utf8")).toContain("cannot pass --url to probe");
+				expect(compare.result.candidateQuery).toBe("SELECT count(id) FROM users WHERE 2 > 1");
 			} finally {
-				process.env.PATH = saved.PATH;
-				process.env.HOME = saved.HOME;
+				Object.assign(process.env, saved);
+
+				if (saved.DATABASE_URL === undefined) delete process.env.DATABASE_URL;
+
 				await observer.close();
 			}
 		},

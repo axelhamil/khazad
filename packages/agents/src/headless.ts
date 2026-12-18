@@ -18,13 +18,23 @@ export type HeadlessAgent = "sql-optimizer" | "sql-verifier";
 /** Env variable khazad sets in every agent it spawns: a khazad run inside it is a harness session. */
 export const KHAZAD_AGENT_ENV = "KHAZAD_AUTOPILOT_AGENT";
 
+/** Env variable with the one database URL a khazad run inside a spawned agent may use. */
+export const KHAZAD_AGENT_URL_ENV = "KHAZAD_AUTOPILOT_URL";
+
+/** Env variable set to `1` when the statement the spawned agent works on writes: khazad then takes `--write`. */
+export const KHAZAD_AGENT_WRITE_ENV = "KHAZAD_AUTOPILOT_WRITE";
+
 /**
  * Flags of every `claude -p` khazad runs: one JSON result on stdout, no session saved, no MCP server
  * (none is passed with `--mcp-config`). Read from `claude --help` and https://code.claude.com/docs/en/headless.
  */
 export const CLAUDE_HEADLESS_FLAGS = ["--output-format", "json", "--strict-mcp-config", "--no-session-persistence"];
 
-/** One headless agent call: the CLI, the installed agent, the task, the directories it may read beyond its cwd. */
+/**
+ * One headless agent call: the CLI, the installed agent, the task, the directories it may read beyond its cwd
+ * and, for OpenCode, the `shell` that runs its commands: one that refuses a redirection, which OpenCode's own
+ * rules let through (`khazad x > file` matches `khazad *`).
+ */
 export interface HeadlessCall {
 	cli: HeadlessCli;
 	agent: HeadlessAgent;
@@ -32,6 +42,7 @@ export interface HeadlessCall {
 	model?: string;
 	readDirs: readonly string[];
 	agentsFile?: string;
+	shell?: string;
 }
 
 /** What to spawn: the argv and the env variables to add to the caller's. */
@@ -64,14 +75,24 @@ export interface HeadlessAnswer {
 
 const KHAZAD_ONLY = "khazad *";
 
-const OPENCODE_PERMISSIONS = [
-	{ action: "shell", resource: "*", effect: "deny" },
-	{ action: "shell", resource: KHAZAD_ONLY, effect: "allow" },
-	{ action: "edit", resource: "*", effect: "deny" },
-	{ action: "webfetch", resource: "*", effect: "deny" },
-	{ action: "websearch", resource: "*", effect: "deny" },
-	{ action: "subagent", resource: "*", effect: "deny" },
-];
+interface OpencodeRule {
+	action: string;
+	resource: string;
+	effect: "allow" | "deny";
+}
+
+function opencodePermissions(readDirs: readonly string[]): OpencodeRule[] {
+	return [
+		{ action: "*", resource: "*", effect: "deny" },
+		{ action: "read", resource: "*", effect: "allow" },
+		{ action: "read", resource: "*.env", effect: "deny" },
+		{ action: "read", resource: "*.env.*", effect: "deny" },
+		{ action: "glob", resource: "*", effect: "allow" },
+		{ action: "grep", resource: "*", effect: "allow" },
+		...readDirs.map((dir): OpencodeRule => ({ action: "external_directory", resource: `${dir}/*`, effect: "allow" })),
+		{ action: "shell", resource: KHAZAD_ONLY, effect: "allow" },
+	];
+}
 
 const AGENT_FILES: Record<HeadlessCli, { dir: string[]; userDir: string[] }> = {
 	claude: { dir: [".claude", "agents"], userDir: [".claude", "agents"] },
@@ -99,7 +120,9 @@ const EMPTY_USAGE: HeadlessUsage = {
  * may run is `khazad`, it gets no tool that writes or edits a file, no web tool, no MCP server, and Claude
  * Code loads none of the user's or project's settings (their allow rules would widen the shell); the agent
  * definitions come from `agentsFile` (`claudeAgentDefinitions`). OpenCode runs `--standalone` so its private
- * server reads the permissions passed in `OPENCODE_CONFIG_CONTENT`.
+ * server reads `OPENCODE_CONFIG_CONTENT`: everything denied, then what the agent needs. The last rule that
+ * matches wins and the rules of an agent come after the global ones, so the list is given at both levels:
+ * the user's or project's own rules for that agent cannot widen it.
  */
 export function headlessCommand(call: HeadlessCall): HeadlessCommand {
 	return call.cli === "claude" ? claudeCommand(call) : opencodeCommand(call);
@@ -131,6 +154,9 @@ function claudeCommand(call: HeadlessCall): HeadlessCommand {
 }
 
 function opencodeCommand(call: HeadlessCall): HeadlessCommand {
+	const permissions = opencodePermissions(call.readDirs);
+	const config = { shell: call.shell, permissions, agents: { [call.agent]: { permissions } } };
+
 	return {
 		argv: [
 			"opencode",
@@ -143,7 +169,7 @@ function opencodeCommand(call: HeadlessCall): HeadlessCommand {
 			"json",
 			call.prompt,
 		],
-		env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ permissions: OPENCODE_PERMISSIONS }) },
+		env: { OPENCODE_CONFIG_CONTENT: JSON.stringify(config) },
 	};
 }
 

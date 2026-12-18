@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AUTOPILOT_FILES } from "@packages/contract/autopilot";
@@ -38,24 +38,25 @@ function fixtureResult(name: string): unknown {
 	return JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8")).result;
 }
 
-const RESULTS: Record<StageCommand, () => unknown> = {
-	statements: () => ({
-		available: true,
-		message: "",
-		rows: [
-			{
-				calls: 10,
-				total_ms: 100,
-				mean_ms: 10,
-				max_ms: 20,
-				rows_per_call: 1,
-				shared_hit: 5,
-				shared_read: 5,
-				temp_blocks: 0,
-				query: SLOW,
-			},
-		],
-	}),
+const statementsOf = (query: string) => ({
+	available: true,
+	message: "",
+	rows: [
+		{
+			calls: 10,
+			total_ms: 100,
+			mean_ms: 10,
+			max_ms: 20,
+			rows_per_call: 1,
+			shared_hit: 5,
+			shared_read: 5,
+			temp_blocks: 0,
+			query,
+		},
+	],
+});
+
+const RESULTS: Record<Exclude<StageCommand, "statements">, () => unknown> = {
 	investigate: () => fixtureResult("investigate-run"),
 	"advise-index": () => fixtureResult("advise-index-run"),
 	verify: () => fixtureResult("verify-run"),
@@ -122,29 +123,49 @@ function opencodeAnswering(optimizer: string, verifier: string): void {
 	);
 }
 
+const DATABASE = "postgres://me:secret@localhost:5432/app";
+const SESSION: Session = {
+	capabilities: {
+		version: "18.1",
+		versionNum: 180001,
+		major: 18,
+		explainOptions: [],
+		expectedButRefused: [],
+		buffersImplied: true,
+		plannerFeatures: [],
+	},
+	origin: { url: "postgres://localhost/test", source: "--url" },
+	transaction: async () => {
+		throw new Error("every stage is faked in this test");
+	},
+	close: async () => undefined,
+};
+const FORCED = `KHAZAD_AUTOPILOT_URL=${DATABASE}`;
+
 interface Invocation {
+	query?: string;
 	values?: Record<string, string | boolean>;
 	env?: Record<string, string>;
+	khazad?: string[];
 }
 
-async function autopilot({ values = {}, env = {} }: Invocation) {
+async function autopilot({ values = {}, env = {}, query = SLOW, khazad = ["/usr/bin/env", "true"] }: Invocation) {
 	const ran: StageCommand[] = [];
 	const command = createAutopilotCommand({
 		commands: {
 			run: async (_context, name) => {
 				ran.push(name);
 
-				return RESULTS[name]();
+				return name === "statements" ? statementsOf(query) : RESULTS[name]();
 			},
 		},
 		state: { dir: () => stateDir, recordVerdict: () => undefined },
 		agents: agentFiles,
-		host: { env: { PATH: bin, HOME: home, ...env }, khazad: ["/usr/bin/env", "true"], notice: () => undefined },
+		host: { env: { PATH: bin, HOME: home, ...env }, khazad, notice: () => undefined },
 	});
 	const output = await command.run({
-		connect: async (): Promise<Session> => {
-			throw new Error("no session in this test");
-		},
+		connect: async () => SESSION,
+		databaseUrl: () => DATABASE,
 		values,
 		positionals: [],
 		cwd: repo,
@@ -208,17 +229,82 @@ describe("autopilot with an agent CLI", () => {
 		expect(result.agent?.cli).toBe("claude");
 	});
 
-	test("--url is forced on the agent's khazad through the shim, never written in it", async () => {
+	test("the agent gets the database of the run whatever set it, in its environment and never in a file", async () => {
 		install("claude");
 		claudeAnswering(PROPOSAL, CONFIRMED);
 
-		await autopilot({ values: { url: "postgres://me:secret@localhost:5432/app" } });
+		await autopilot({ env: { DATABASE_URL: "postgres://localhost/other", KHAZAD_AUTOPILOT_URL: "postgres://x/y" } });
 
-		const shim = readFileSync(join(stateDir, AUTOPILOT_FILES.agentDir, "khazad"), "utf8");
+		const agentDir = join(stateDir, AUTOPILOT_FILES.agentDir);
+		const files = readdirSync(agentDir).map((name) => readFileSync(join(agentDir, name), "utf8"));
 
-		expect(calls()).toContain("KHAZAD_AUTOPILOT_URL=postgres://me:secret@localhost:5432/app");
-		expect(shim).toContain('--url "$KHAZAD_AUTOPILOT_URL"');
-		expect(shim).not.toContain("secret");
+		expect([...(calls().match(/^KHAZAD_AUTOPILOT_URL=.*$/gm) ?? [])]).toEqual([FORCED, FORCED]);
+		expect(files.join("\n")).not.toContain("secret");
+	});
+
+	test("the shim marks the agent session itself and hands its arguments over unchanged", async () => {
+		install("claude");
+		claudeAnswering(PROPOSAL, CONFIRMED);
+
+		await autopilot({ khazad: ["/bin/sh", "-c", 'printf "%s|" "$KHAZAD_AUTOPILOT_AGENT" "$@"', "khazad"] });
+
+		const shim = join(stateDir, AUTOPILOT_FILES.agentDir, "khazad");
+		const run = Bun.spawnSync([shim, "explain", "--", "a b"], { env: { PATH: "/usr/bin:/bin" } });
+
+		expect(run.stdout.toString()).toBe("claude|explain|--|a b|");
+	});
+
+	test.each([
+		[SLOW, "0"],
+		["UPDATE orders SET status = $1 WHERE id = $2", "1"],
+	])("the agent of %s may write: %s", async (query, writes) => {
+		install("claude");
+		claudeAnswering(PROPOSAL, CONFIRMED);
+
+		await autopilot({ query, env: { KHAZAD_AUTOPILOT_WRITE: "1" } });
+
+		expect(calls()).toContain(`KHAZAD_AUTOPILOT_WRITE=${writes}`);
+	});
+
+	test("opencode's commands run in a shell that refuses a redirection and keeps the SQL that looks like one", async () => {
+		install("opencode");
+		opencodeAnswering(PROPOSAL, CONFIRMED);
+
+		await autopilot({ values: { agent: "opencode" } });
+
+		const shell = join(stateDir, AUTOPILOT_FILES.agentDir, "shell", "bash");
+		const run = (command: string) =>
+			Bun.spawnSync([shell, "-c", command], { cwd: repo, env: { PATH: "/usr/bin:/bin" } });
+
+		for (const redirect of [">", ">>", "2>", ">|", "<>", "&>", "&>>", "3<>", "{fd}>"]) {
+			const refused = run(`echo x ${redirect} leak`);
+
+			expect(refused.exitCode).not.toBe(0);
+			expect(refused.stderr.toString()).toContain("restricted");
+		}
+
+		for (const command of ["PATH=/x", "/bin/echo x", "exec echo x", "set +r", "cd /"])
+			expect(run(command).exitCode).not.toBe(0);
+
+		const session = { KHAZAD_AUTOPILOT_AGENT: "opencode", KHAZAD_AUTOPILOT_URL: "forced", KHAZAD_AUTOPILOT_WRITE: "0" };
+		const seen = (command: string) =>
+			Bun.spawnSync([shell, "-c", `${command}\nenv`], { cwd: repo, env: { PATH: "/usr/bin:/bin", ...session } })
+				.stdout.toString()
+				.match(/^KHAZAD_AUTOPILOT_(?:URL|WRITE)=.*$/gm) ?? [];
+		const kept = ["KHAZAD_AUTOPILOT_URL=forced", "KHAZAD_AUTOPILOT_WRITE=0"];
+
+		for (const command of [
+			"true",
+			"unset KHAZAD_AUTOPILOT_URL",
+			"export KHAZAD_AUTOPILOT_URL=other KHAZAD_AUTOPILOT_WRITE=1",
+		])
+			expect([...seen(command)].sort()).toEqual(kept);
+
+		expect([...seen("declare +x KHAZAD_AUTOPILOT_URL")]).toEqual(["KHAZAD_AUTOPILOT_WRITE=0"]);
+
+		expect(run("echo 'SELECT 1 WHERE 2 > 1'").stdout.toString()).toBe("SELECT 1 WHERE 2 > 1\n");
+		expect(run("cat <<'EOF'\nSELECT a->>'b'\nEOF").stdout.toString()).toBe("SELECT a->>'b'\n");
+		expect(existsSync(join(repo, "leak"))).toBe(false);
 	});
 
 	test("an answer off the contract fails the query at its hook, --resume asks the agent again", async () => {

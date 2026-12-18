@@ -1,4 +1,4 @@
-import { type CommandContext, defaultedOption, stringOption } from "@packages/kit/command";
+import { type CommandContext, defaultedOption } from "@packages/kit/command";
 import { KhazadError } from "@packages/kit/errors";
 import { callMethod, importObject, resolveFrom } from "@packages/kit/repo-modules";
 import { statementText } from "@packages/kit/sql-text";
@@ -15,7 +15,6 @@ import {
 	transactionPreamble,
 } from "./connection.ts";
 import { assertLocalDatabase, assertSafeSql } from "./guard.ts";
-import { resolveDatabaseUrl } from "./url.ts";
 
 /** The PostgreSQL driver a repo's ORM runs on: `pg`, `postgres` or Bun.SQL. */
 export type RepoDriver = "node-postgres" | "postgres-js" | "bun-sql";
@@ -54,7 +53,7 @@ export interface RolledBackRun {
 export async function guardedRunUrl<TSession>(context: CommandContext<TSession>): Promise<string> {
 	await context.connect();
 
-	const url = resolveDatabaseUrl(stringOption(context.values, "url"), context.cwd).url;
+	const url = context.databaseUrl();
 
 	assertLocalDatabase(url);
 

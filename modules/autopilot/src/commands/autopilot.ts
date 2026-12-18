@@ -67,8 +67,10 @@ export function createAutopilotCommand(deps: AutopilotCommandDeps): Command<Sess
 			"                  missing file, then --resume once written; codex is refused (codex exec selects no agent and",
 			"                  its sandbox refuses the database socket); agents missing: run khazad install --harness <cli>",
 			"  --model M       passed to the agent CLI (claude: sonnet, opus or a model id; opencode: provider/model)",
-			"  agent's khazad  a shim in <state dir>/agent/ first on its PATH, with your --url forced; an agent",
-			"                  call that fails or answers off the contract is the query's failure, --resume asks again;",
+			"  agent's khazad  a shim in <state dir>/agent/ first on its PATH, on the database of this run only, whatever set it;",
+			"                  it accepts probe, stats, rules, explain, investigate, advise-index, compare and verify, --write only",
+			"                  for a statement that writes, and refuses (exit 2) setups, ORM snippets and options that write a file",
+			"  agent failures  a call that fails or answers off the contract is the query's failure, --resume asks again;",
 			"                  tokens and cost the CLI reported go to agent-calls.jsonl and the report",
 			"  --resume        continue the latest run: a stage whose file parses is skipped, a failed one runs again",
 			"  failures        a failing query gets failure.json (stage, error kind, message) and the others go on",
@@ -120,13 +122,12 @@ function writesNotice(count: number, url: string): string {
 function agentCli(
 	choice: AgentChoice,
 	host: AgentHost,
-	{ values, cwd }: CommandContext<Session>,
+	{ values, cwd, databaseUrl }: CommandContext<Session>,
 	stateDir: string,
 ): AgentCli | undefined {
 	if (!choice.cli) return undefined;
 
 	const model = stringOption(values, "model");
-	const url = stringOption(values, "url");
 
 	return agentProcess({
 		cli: choice.cli,
@@ -136,8 +137,8 @@ function agentCli(
 		agentDir: join(stateDir, AUTOPILOT_FILES.agentDir),
 		readDirs: [stateDir],
 		khazad: host.khazad,
+		url: databaseUrl(),
 		...(model ? { model } : {}),
-		...(url ? { url } : {}),
 	});
 }
 

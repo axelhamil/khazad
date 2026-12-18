@@ -6,6 +6,8 @@ import {
 	type HeadlessCli,
 	headlessCommand,
 	KHAZAD_AGENT_ENV,
+	KHAZAD_AGENT_URL_ENV,
+	KHAZAD_AGENT_WRITE_ENV,
 	parseHeadlessOutput,
 } from "@packages/agents/headless";
 import { KhazadError } from "@packages/kit/errors";
@@ -22,7 +24,12 @@ export interface AgentProcessOptions {
 	agentDir: string;
 	readDirs: string[];
 	khazad: readonly string[];
-	url?: string;
+	url: string;
+}
+
+interface AgentDir {
+	agentsFile?: string;
+	shell?: string;
 }
 
 interface Finished {
@@ -32,7 +39,6 @@ interface Finished {
 	timedOut: boolean;
 }
 
-const URL_ENV = "KHAZAD_AUTOPILOT_URL";
 const TIMEOUT_MINUTES = 30;
 const TICK_MS = 1_000;
 const STDERR_CHARS = 500;
@@ -42,17 +48,37 @@ export function onPath(bin: string, env: Environment): string | null {
 }
 
 export function agentProcess(options: AgentProcessOptions): AgentCli {
-	const agentsFile = prepareAgentDir(options);
+	const agentDir = prepareAgentDir(options);
 
-	return { name: options.cli, model: options.model, ask: (question) => ask(options, agentsFile, question) };
+	return { name: options.cli, model: options.model, ask: (question) => ask(options, agentDir, question) };
 }
 
-function prepareAgentDir(options: AgentProcessOptions): string | undefined {
+function prepareAgentDir(options: AgentProcessOptions): AgentDir {
 	mkdirSync(options.agentDir, { recursive: true });
-	writeShim(join(options.agentDir, "khazad"), options.khazad);
+	writeScript(join(options.agentDir, "khazad"), [
+		`export ${KHAZAD_AGENT_ENV}=${shellQuote(options.cli)}`,
+		`exec ${options.khazad.map(shellQuote).join(" ")} "$@"`,
+	]);
 
-	if (options.cli !== "claude") return undefined;
+	return options.cli === "claude" ? { agentsFile: writeAgentsFile(options) } : { shell: writeRestrictedShell(options) };
+}
 
+function writeRestrictedShell({ agentDir, env }: AgentProcessOptions): string {
+	const directory = join(agentDir, "shell");
+	const shell = join(directory, "bash");
+	const startup = join(directory, "startup");
+
+	mkdirSync(directory, { recursive: true });
+	writeFileSync(startup, `readonly ${KHAZAD_AGENT_ENV} ${KHAZAD_AGENT_URL_ENV} ${KHAZAD_AGENT_WRITE_ENV}\n`);
+	writeScript(shell, [
+		`export BASH_ENV=${shellQuote(startup)}`,
+		`exec ${shellQuote(onPath("bash", env) ?? "/bin/bash")} --restricted "$@"`,
+	]);
+
+	return shell;
+}
+
+function writeAgentsFile(options: AgentProcessOptions): string {
 	const file = join(options.agentDir, "claude-agents.json");
 	const agents = Object.entries(options.agentFiles).map(([name, path]) => ({ name, text: readFileSync(path, "utf8") }));
 
@@ -61,10 +87,8 @@ function prepareAgentDir(options: AgentProcessOptions): string | undefined {
 	return file;
 }
 
-function writeShim(path: string, khazad: readonly string[]): void {
-	const command = khazad.map(shellQuote).join(" ");
-
-	writeFileSync(path, `#!/bin/sh\nexec ${command} "$@" \${${URL_ENV}:+--url "$${URL_ENV}"}\n`);
+function writeScript(path: string, lines: readonly string[]): void {
+	writeFileSync(path, `${["#!/bin/sh", ...lines].join("\n")}\n`);
 	chmodSync(path, 0o755);
 }
 
@@ -72,23 +96,19 @@ function shellQuote(arg: string): string {
 	return `'${arg.replaceAll("'", `'\\''`)}'`;
 }
 
-async function ask(
-	options: AgentProcessOptions,
-	agentsFile: string | undefined,
-	question: AgentQuestion,
-): Promise<AgentReply> {
+async function ask(options: AgentProcessOptions, agentDir: AgentDir, question: AgentQuestion): Promise<AgentReply> {
 	const call = headlessCommand({
 		cli: options.cli,
 		agent: question.agent,
 		prompt: question.prompt,
 		model: options.model,
 		readDirs: options.readDirs,
-		agentsFile,
+		...agentDir,
 	});
 	const [bin = options.cli, ...args] = call.argv;
 	const child = Bun.spawn([onPath(bin, options.env) ?? bin, ...args], {
 		cwd: options.cwd,
-		env: childEnv(options, call.env),
+		env: childEnv(options, question, call.env),
 		stdin: "ignore",
 		stdout: "pipe",
 		stderr: "pipe",
@@ -122,13 +142,14 @@ async function finished(
 	}
 }
 
-function childEnv(options: AgentProcessOptions, extra: Record<string, string>): Environment {
+function childEnv(options: AgentProcessOptions, { writes }: AgentQuestion, extra: Record<string, string>): Environment {
 	return {
 		...options.env,
 		...extra,
 		PATH: `${options.agentDir}:${options.env.PATH ?? ""}`,
 		[KHAZAD_AGENT_ENV]: options.cli,
-		...(options.url ? { [URL_ENV]: options.url } : {}),
+		[KHAZAD_AGENT_URL_ENV]: options.url,
+		[KHAZAD_AGENT_WRITE_ENV]: writes ? "1" : "0",
 	};
 }
 

@@ -60,6 +60,7 @@ function record(findings: Finding[], statements: string[], second = 0): void {
 async function baseline(positionals: string[], values: OptionValues = {}) {
 	const context: CommandContext<unknown> = {
 		connect: async () => undefined,
+		databaseUrl: () => "",
 		values: { "state-dir": stateDir, ...values },
 		positionals,
 		cwd: dir,
