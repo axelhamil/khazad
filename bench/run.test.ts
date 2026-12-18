@@ -15,6 +15,7 @@ const ADVISOR_DEFECT: Defect = {
 	args: [],
 	expect: { winnerColumns: ["tenant_id"] },
 };
+const TWO_RUNS_TIMEOUT = 4_000;
 const NO_WINNER_DEFECT: Defect = { ...ADVISOR_DEFECT, expect: { noWinner: true } };
 const KEEP = {
 	decision: "keep",
@@ -279,30 +280,36 @@ describe("runner on the pg18 eval container", () => {
 		server?.stop();
 	}, CONTAINER_STOP_TIMEOUT);
 
-	test("each defect run twice yields the same rule ids and the same finding fingerprints", async () => {
-		const structural = (result: DefectResult) => result.found.filter((rule) => !NOISY_RULES.includes(rule));
-		const differing: string[] = [];
-		let fingerprinted = 0;
+	test(
+		"each defect run twice yields the same rule ids and the same finding fingerprints",
+		async () => {
+			const structural = (result: DefectResult) => result.found.filter((rule) => !NOISY_RULES.includes(rule));
+			const differing: string[] = [];
+			let fingerprinted = 0;
 
-		for (const defect of DEFECTS) {
-			const first = await runDefect(defect, url);
-			const second = await runDefect(defect, url);
+			for (const defect of DEFECTS) {
+				const first = await runDefect(defect, url);
+				const second = await runDefect(defect, url);
 
-			expect(first.pass).toBe(true);
-			expect(second.pass).toBe(true);
+				expect(first.pass).toBe(true);
+				expect(second.pass).toBe(true);
 
-			fingerprinted += first.fingerprints?.length ?? 0;
+				fingerprinted += first.fingerprints?.length ?? 0;
 
-			if (first.fingerprints?.join() !== second.fingerprints?.join())
-				differing.push(`${defect.id}: fingerprints ${first.fingerprints?.join()} then ${second.fingerprints?.join()}`);
+				if (first.fingerprints?.join() !== second.fingerprints?.join())
+					differing.push(
+						`${defect.id}: fingerprints ${first.fingerprints?.join()} then ${second.fingerprints?.join()}`,
+					);
 
-			if (structural(first).join() !== structural(second).join())
-				differing.push(`${defect.id}: ${structural(first).join()} then ${structural(second).join()}`);
-		}
+				if (structural(first).join() !== structural(second).join())
+					differing.push(`${defect.id}: ${structural(first).join()} then ${structural(second).join()}`);
+			}
 
-		expect(differing).toEqual([]);
-		expect(fingerprinted).toBeGreaterThan(0);
-	}, 120_000);
+			expect(differing).toEqual([]);
+			expect(fingerprinted).toBeGreaterThan(0);
+		},
+		DEFECTS.length * TWO_RUNS_TIMEOUT,
+	);
 
 	test("dropping the eval database also drops the role the security defects created", async () => {
 		const admin = server?.url ?? "";
