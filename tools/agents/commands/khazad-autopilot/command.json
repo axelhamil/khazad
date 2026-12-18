@@ -1,0 +1,6 @@
+{
+	"name": "khazad-autopilot",
+	"description": "Run the khazad autopilot on the local PostgreSQL database: top statements, dossier, proposal, verify, adversarial verdict, report. Writes only its agent files under .khazad/.",
+	"argumentHint": "[number of statements, default 5]",
+	"readOnlyCode": false
+}

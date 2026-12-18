@@ -1,3 +1,4 @@
+import { type AutopilotDeps, createAutopilotCommands } from "@modules/autopilot/autopilot.module";
 import { createDrizzleCommands } from "@modules/drizzle/drizzle.module";
 import { installedPackage } from "@modules/drizzle/installed-packages";
 import { renderIndexDdl } from "@modules/drizzle/services/drizzle-ddl";
@@ -15,6 +16,8 @@ import { renderPrismaIndex } from "@modules/prisma/services/prisma-ddl";
 import { createReportCommands } from "@modules/report/report.module";
 import { createSecurityCommands } from "@modules/security/security.module";
 import { createSeedCommands } from "@modules/seed/seed.module";
+import { resolveStateDir } from "@modules/state/infrastructure/state-dir";
+import { recordRun } from "@modules/state/services/run-recorder";
 import { createStateCommands } from "@modules/state/state.module";
 import type { Command } from "@packages/kit/command";
 import { readIndexKeys, readPartitionRoots } from "@packages/pg/catalog";
@@ -22,6 +25,7 @@ import type { Session } from "@packages/pg/connection";
 import { initCommand } from "./commands/init.ts";
 import { agentsInstallCommand, installCommand } from "./commands/install.ts";
 import { rulesCommand } from "./commands/rules.ts";
+import { runSubcommand } from "./subcommand.ts";
 
 const HELP_ORDER = [
 	"probe",
@@ -39,6 +43,7 @@ const HELP_ORDER = [
 	"investigate",
 	"advise-index",
 	"verify",
+	"autopilot",
 	"migrations",
 	"report",
 	"baseline",
@@ -68,6 +73,24 @@ const indexAdvisor: IndexAdvisorDeps = {
 	},
 };
 
+const autopilot: AutopilotDeps = {
+	commands: { run: (context, name, args) => runSubcommand(commandNamed(name), context, args) },
+	state: {
+		dir: resolveStateDir,
+		recordVerdict: (dir, statement, verdict) => {
+			recordRun(dir, { command: "autopilot", findings: [], statements: [statement], verdicts: [verdict] });
+		},
+	},
+};
+
+function commandNamed(name: string): Command<Session> {
+	const command = COMMANDS.find((candidate) => candidate.name === name);
+
+	if (!command) throw new Error(`no command ${name} in the container`);
+
+	return command;
+}
+
 /**
  * Sorts commands by `order`, the order of `khazad --help` (the public contract).
  * Contract: throws when a command is not listed or a listed name has no command, so a forgotten
@@ -94,6 +117,7 @@ export const COMMANDS: Command<Session>[] = orderForHelp(
 		...createSecurityCommands({ packages: { resolve: installedPackage } }),
 		...createPrismaCommands({ measurer: queryMeasurer }),
 		...createIndexAdvisorCommands(indexAdvisor),
+		...createAutopilotCommands(autopilot),
 		...createMigrationLintCommands(),
 		...createReportCommands(),
 		...createStateCommands(),

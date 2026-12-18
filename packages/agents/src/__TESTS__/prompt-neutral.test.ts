@@ -15,8 +15,8 @@ function promptsIn(dir: string, skipped: readonly string[]): string[] {
 const PROMPTS = [...promptsIn(AGENTS_DIR, ["generated", "commands"]), ...promptsIn(COMMANDS_DIR, [])];
 
 describe("harness neutral prompts", () => {
-	test("at least one agent source and the three commands exist", () => {
-		expect(PROMPTS.length).toBeGreaterThanOrEqual(4);
+	test("at least one agent source and the four commands exist", () => {
+		expect(PROMPTS.length).toBeGreaterThanOrEqual(5);
 	});
 
 	test.each(PROMPTS)("%s contains no entry of HARNESS_TOOL_DENYLIST", (path) => {

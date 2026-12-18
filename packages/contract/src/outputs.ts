@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { AUTOPILOT_STAGES, StageFailureSchema } from "./autopilot.ts";
 import { ConfigSchema } from "./config.ts";
 import { RULE_IDS } from "./rule-ids.ts";
 import { BaselineSchema } from "./state.ts";
 import { StatsSnapshotSchema } from "./stats-snapshot.ts";
-import { VerifierVerdictSchema } from "./verifier.ts";
+import { UNVERIFIED, VerifierVerdictSchema } from "./verifier.ts";
 
 const nullableNumber = z.number().nullable();
 
@@ -644,6 +645,44 @@ const InstalledFilesSchema = z.strictObject({
 	skipped: z.array(z.strictObject({ path: z.string(), reason: z.string() })),
 });
 
+const AutopilotQuerySchema = z
+	.strictObject({
+		statement: z.string().describe("statement fingerprint, the name of its directory under queries/"),
+		query: z.string(),
+		dir: z.string().describe("absolute directory of the query's stage files"),
+		status: z.enum(["failed", "no_fix", "awaiting_analysis", "awaiting_verdict", "verified"]),
+		verdict: z
+			.enum(["confirmed", "downgraded", "rejected", UNVERIFIED])
+			.optional()
+			.describe("the stored verdict, the sql-verifier's (storedVerdict), once verified"),
+		reason: z.string().optional().describe("the agent's reason for no_fix"),
+		failure: StageFailureSchema.optional(),
+	})
+	.meta({ id: "AutopilotQuery" });
+
+const AutopilotOutputSchema = z.strictObject({
+	run: z.string().describe("run id, the name of its directory"),
+	dir: z.string().describe("absolute run directory, <state dir>/autopilot/<run>"),
+	top: z.number().int(),
+	resumed: z.boolean(),
+	stages: z.array(
+		z.strictObject({
+			stage: z.enum(AUTOPILOT_STAGES),
+			ran: z.number().int(),
+			skipped: z.number().int().describe("done by an earlier invocation, read back from its file"),
+		}),
+	),
+	queries: z.array(AutopilotQuerySchema),
+	pending: z.array(
+		z.strictObject({
+			statement: z.string(),
+			hook: z.enum(["analysis", "verdict"]),
+			file: z.string().describe("the absolute path the agent writes"),
+		}),
+	),
+	report: z.string().optional().describe("absolute path of report.md, absent while an agent hook is pending"),
+});
+
 const ReportOutputSchema = z.strictObject({
 	format: z.enum(["report", "pr-comment"]),
 	command: z.string().describe("the command whose --json run was rendered"),
@@ -765,6 +804,7 @@ export const outputSchemas = {
 	investigate: InvestigateOutputSchema,
 	"advise-index": AdviseIndexOutputSchema,
 	verify: VerifyOutputSchema,
+	autopilot: AutopilotOutputSchema,
 	report: ReportOutputSchema,
 	rules: RulesOutputSchema,
 	agents: InstallOutputSchema,

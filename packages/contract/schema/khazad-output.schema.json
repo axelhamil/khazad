@@ -2431,6 +2431,141 @@
 				},
 				"command": {
 					"type": "string",
+					"const": "autopilot"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"type": "object",
+					"properties": {
+						"run": {
+							"type": "string",
+							"description": "run id, the name of its directory"
+						},
+						"dir": {
+							"type": "string",
+							"description": "absolute run directory, <state dir>/autopilot/<run>"
+						},
+						"top": {
+							"type": "integer",
+							"minimum": -9007199254740991,
+							"maximum": 9007199254740991
+						},
+						"resumed": {
+							"type": "boolean"
+						},
+						"stages": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"stage": {
+										"type": "string",
+										"enum": ["statements", "investigate", "advise-index", "analysis", "verify", "verdict", "report"]
+									},
+									"ran": {
+										"type": "integer",
+										"minimum": -9007199254740991,
+										"maximum": 9007199254740991
+									},
+									"skipped": {
+										"type": "integer",
+										"minimum": -9007199254740991,
+										"maximum": 9007199254740991,
+										"description": "done by an earlier invocation, read back from its file"
+									}
+								},
+								"required": ["stage", "ran", "skipped"],
+								"additionalProperties": false
+							}
+						},
+						"queries": {
+							"type": "array",
+							"items": {
+								"$ref": "#/$defs/AutopilotQuery"
+							}
+						},
+						"pending": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {
+									"statement": {
+										"type": "string"
+									},
+									"hook": {
+										"type": "string",
+										"enum": ["analysis", "verdict"]
+									},
+									"file": {
+										"type": "string",
+										"description": "the absolute path the agent writes"
+									}
+								},
+								"required": ["statement", "hook", "file"],
+								"additionalProperties": false
+							}
+						},
+						"report": {
+							"description": "absolute path of report.md, absent while an agent hook is pending",
+							"type": "string"
+						}
+					},
+					"required": ["run", "dir", "top", "resumed", "stages", "queries", "pending"],
+					"additionalProperties": false
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "autopilot"
+				},
+				"connection": {
+					"$ref": "#/$defs/Connection"
+				},
+				"server": {
+					"$ref": "#/$defs/Server"
+				},
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/Error"
+				},
+				"result": {
+					"type": "null"
+				}
+			},
+			"required": ["schemaVersion", "command", "ok", "error", "result"],
+			"additionalProperties": false
+		},
+		{
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
 					"const": "report"
 				},
 				"connection": {
@@ -5784,6 +5919,59 @@
 				}
 			},
 			"required": ["scenario", "params", "check", "evidence"],
+			"additionalProperties": false
+		},
+		"AutopilotQuery": {
+			"type": "object",
+			"properties": {
+				"statement": {
+					"type": "string",
+					"description": "statement fingerprint, the name of its directory under queries/"
+				},
+				"query": {
+					"type": "string"
+				},
+				"dir": {
+					"type": "string",
+					"description": "absolute directory of the query's stage files"
+				},
+				"status": {
+					"type": "string",
+					"enum": ["failed", "no_fix", "awaiting_analysis", "awaiting_verdict", "verified"]
+				},
+				"verdict": {
+					"description": "the stored verdict, the sql-verifier's (storedVerdict), once verified",
+					"type": "string",
+					"enum": ["confirmed", "downgraded", "rejected", "unverified"]
+				},
+				"reason": {
+					"description": "the agent's reason for no_fix",
+					"type": "string"
+				},
+				"failure": {
+					"$ref": "#/$defs/AutopilotFailure"
+				}
+			},
+			"required": ["statement", "query", "dir", "status"],
+			"additionalProperties": false
+		},
+		"AutopilotFailure": {
+			"type": "object",
+			"properties": {
+				"stage": {
+					"type": "string",
+					"enum": ["statements", "investigate", "advise-index", "analysis", "verify", "verdict", "report"]
+				},
+				"code": {
+					"type": "string",
+					"enum": ["usage", "unsafe_target", "database", "runtime"],
+					"description": "the error kind, its exit code"
+				},
+				"message": {
+					"type": "string"
+				}
+			},
+			"required": ["stage", "code", "message"],
 			"additionalProperties": false
 		}
 	}

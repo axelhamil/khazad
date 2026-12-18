@@ -79,7 +79,7 @@ Every candidate was created for real, measured, then rolled back. Nothing was le
 - **Leaves no trace.** Each unit of work is `BEGIN ... ROLLBACK` on one reserved connection. Seeds, candidate indexes and `--write` queries all vanish.
 - **Local databases only.** Production, staging and cloud hosts are refused, with no override flag.
 - **Speaks your ORM.** khazad captures the SQL Drizzle or Prisma really emits (N+1 loops included) and renders the winning index as a Drizzle `index()` line or a Prisma `@@index`, with your repo's own drizzle-kit or `prisma migrate diff` migration.
-- **The agent proposes, khazad disposes.** The LLM may suggest anything; only a measured `keep` verdict ships.
+- **The agent proposes, khazad disposes.** The LLM may suggest anything; only a measured `keep` verdict ships, and the verdict khazad stores is the adversarial verifier's, never the proposer's.
 
 ## Quick start
 
@@ -211,6 +211,25 @@ A condition on a joined parent counts, a query on a view is not reported, and a 
 
 A Prisma repo (6.16 or later, with the `@prisma/adapter-pg` driver adapter) gets the same measurements. `khazad prisma-env --repo apps/api` lists the installed versions, the schema and the generated client. `khazad prisma snippet.ts --repo apps/api` records the SQL the repo's own client sends without a database, `--run` executes it on a rolled-back connection and groups repeats (N+1), and `khazad advise-index --prisma snippet.ts` prints the `@@index` line next to the DDL.
 
+## Autopilot
+
+`khazad autopilot` runs the whole loop in a fixed order and writes every step under `.khazad/autopilot/<run>/`, so a long audit survives an interruption: the top read statements of `pg_stat_statements`, then for each one the `investigate` dossier and the `advise-index` candidates. There it waits for the agent: the proposing agent writes `analysis.json` (indexes, a rewrite, or `no_fix`), `--resume` runs `khazad verify` on it, the read-only `sql-verifier` writes `verdict.json`, and the next `--resume` stores that verdict (one `runs.jsonl` line) and writes `report.md`. A stage already done is skipped, a failing query gets a typed `failure.json` and the others go on. khazad never applies a fix; `/khazad-autopilot` drives the agents for you.
+
+```text
+$ khazad autopilot --top 2
+## Queries
+statement            outcome
+s1:4d31e5bf83d74f92  awaiting analysis
+s1:2491e8854759eecd  awaiting analysis
+
+$ khazad autopilot --resume     # after analysis.json, then again after verdict.json
+## Queries
+statement            outcome
+s1:4d31e5bf83d74f92  verified: confirmed
+s1:2491e8854759eecd  no fix: count over 1 % of the rows, the seq scan is the cheapest plan
+report: .khazad/autopilot/2026-12-18T15-06-43-250Z/report.md
+```
+
 ## What it does
 
 | Command | Purpose |
@@ -224,6 +243,7 @@ A Prisma repo (6.16 or later, with the `@prisma/adapter-pg` driver adapter) gets
 | `khazad advise-index` | Btree candidates from the plan, screened by HypoPG, measured for real, one winner |
 | `khazad investigate` | One deterministic dossier: environment, tables, indexes, statistics, scenarios, findings |
 | `khazad verify` | Checks a proposed fix on hot, cold and largest tenant values: same rows, no regression, generic plan, index write cost; keep or reject (the proposed verdict; the `sql-verifier` agent's verdict, stored and reported, goes in `verified`) |
+| `khazad autopilot` | Resumable pipeline over the top `pg_stat_statements` reads: investigate, advise-index, the agent's proposal, verify, the `sql-verifier` verdict (the one stored), then a markdown report; `--resume` skips what is done, a failing query never stops the others |
 | `khazad audit [--repo DIR]` | Index and table health: unused, duplicate, redundant, invalid, unindexed foreign keys, bloat; each as a finding with a rule id and, with `--repo`, a Drizzle fix; `--security` adds the security posture from the catalog (app role attributes and ownership, `PUBLIC` grants, `SECURITY DEFINER` functions, extensions that reach outside, secrets in plain text, tenant tables without RLS or with policies that ignore the tenant column), each finding marked schema or environment fact |
 | `khazad statements` | Top of `pg_stat_statements` with the age of its counters |
 | `khazad drizzle` | The SQL a Drizzle snippet emits, then explain or compare it; `--run --scale-setup` runs it at two data sizes and flags the N+1 whose query count grows with the data |
@@ -291,7 +311,7 @@ khazad advise-index --prisma /tmp/orders.ts --repo ./packages/db    # winner as 
 khazad install --harness claude     # or codex, opencode
 ```
 
-This installs the `sql-optimizer` agent, which drives khazad: it measures before it claims, proposes a fix, proves it with `compare` and reports the numbers, and the read-only `sql-verifier` agent, which takes a proposal and its `khazad verify` output and tries to break it (another parameter, tenant or write pattern), then returns `confirmed`, `downgraded` or `rejected` with the measured counterexample. It also installs three commands: `/khazad-audit` (index and table health plus the slowest statements), `/khazad-pr` (the Drizzle code the branch changes, measured against the local database) and `/khazad-slow` (the costliest statements, investigated one by one); on Codex they are skills, `$khazad-audit` and so on. Add `--dir` and `--commands-dir` to choose the folders, `--copy` to copy instead of link, `--force` to replace a file khazad did not write. The sources live in `tools/agents/`.
+This installs the `sql-optimizer` agent, which drives khazad: it measures before it claims, proposes a fix, proves it with `compare` and reports the numbers, and the read-only `sql-verifier` agent, which takes a proposal and its `khazad verify` output and tries to break it (another parameter, tenant or write pattern), then returns `confirmed`, `downgraded` or `rejected` with the measured counterexample. It also installs four commands: `/khazad-audit` (index and table health plus the slowest statements), `/khazad-pr` (the Drizzle code the branch changes, measured against the local database), `/khazad-slow` (the costliest statements, investigated one by one) and `/khazad-autopilot` (the autopilot above, driven to its report); on Codex they are skills, `$khazad-audit` and so on. Add `--dir` and `--commands-dir` to choose the folders, `--copy` to copy instead of link, `--force` to replace a file khazad did not write. The sources live in `tools/agents/`.
 
 ### As an MCP server
 
@@ -346,7 +366,7 @@ khazad guards against accidents in good-faith SQL and ORM code, not against adve
 | [SECURITY.md](SECURITY.md) | the threat model: what is guaranteed, what is not, how to report a vulnerability |
 | [known limitations](docs/known-limitations.md) | the gaps khazad knows about, each with its reason |
 | [GitHub Action](docs/github-action.md) | run khazad on pull requests: inputs, SARIF, comment, fork limits |
-| [roadmap](docs/roadmap/ROADMAP.md) | what comes next (N+1 by data scale shipped): autopilot, tenant and RLS checks, `khazad security`, Prisma |
+| [roadmap](docs/roadmap/ROADMAP.md) | what comes next (N+1 by data scale and autopilot shipped): tenant and RLS checks, `khazad security`, Prisma |
 | [research](docs/research/report.md) | why khazad exists and how it compares with existing tools |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | setup, the checks, adding a rule or a planted defect |
 

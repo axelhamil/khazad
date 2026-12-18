@@ -53,3 +53,8 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 - WAL bytes include full page images when a checkpoint falls between runs: the warm median of 3 runs after a first one damps it, the numbers inform and never decide.
 - On a partitioned parent, `ctid` repeats across partitions, so the sample moves up to 100 rows per partition.
 - `n_plus_one_scaling` counts calls per scale, not time: Drizzle's logger fires before the send, so a statement has no duration. It also needs a snippet that sizes its loop from the data; one that loops over a constant list gives the same count at every scale and is read as bounded.
+
+## Autopilot
+
+- The statements stage ranks `pg_stat_statements` as it is: a later fresh run also sees the reads khazad itself ran on application tables in an earlier one (verify's row checks, investigate's samples). Reset the counters (`SELECT pg_stat_statements_reset()`) and replay the workload before a fresh run; `--resume` never reads them again.
+- The agents are not spawned by khazad: the engine stops at a missing `analysis.json` or `verdict.json` and `--resume` goes on once the harness wrote it. A verdict rewritten after it was stored is not read again: the stored one (`verified-run.json`) stays until that file is removed.

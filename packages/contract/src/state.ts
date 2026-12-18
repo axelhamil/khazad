@@ -83,15 +83,20 @@ export type StateParse<T> = { ok: true; value: T } | { ok: false; reason: string
 
 /** Parses the text of `baseline.json`. Contract: never throws; a bad text is `{ ok: false, reason }`. */
 export function parseBaseline(text: string): StateParse<Baseline> {
-	return parseJson(text, BaselineSchema);
+	return parseStored(text, BaselineSchema);
 }
 
 /** Parses one line of `runs.jsonl`. Contract: never throws; a truncated or unknown line is `{ ok: false, reason }`. */
 export function parseLedgerLine(line: string): StateParse<LedgerLine> {
-	return parseJson(line, LedgerLineSchema);
+	return parseStored(line, LedgerLineSchema);
 }
 
-function parseJson<T>(text: string, schema: z.ZodType<T>): StateParse<T> {
+/**
+ * Parses a stored JSON text against `schema`: the `.khazad/` files and the autopilot run files.
+ * Contract: never throws; bad JSON or a document off the schema is `{ ok: false, reason }`, the reason
+ * naming the first failing path.
+ */
+export function parseStored<T>(text: string, schema: z.ZodType<T>): StateParse<T> {
 	let raw: unknown;
 
 	try {

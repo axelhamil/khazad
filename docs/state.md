@@ -1,11 +1,12 @@
 # Project state `.khazad/`
 
-khazad is stateless by default. With `--record` (or `state.record: true` in `khazad.config.ts`) a run leaves a trace in `.khazad/` at the git root, and `khazad baseline` keeps the findings a team accepted. Only fingerprints, rule ids and decisions are stored: never a query text, a parameter or a result.
+khazad is stateless by default. With `--record` (or `state.record: true` in `khazad.config.ts`) a run leaves a trace in `.khazad/` at the git root, and `khazad baseline` keeps the findings a team accepted. Only fingerprints, rule ids and decisions are stored: never a query text, a parameter or a result. The one exception is `autopilot/`: its stage files are the `--json` runs themselves, with query texts, plans and parameters, so it stays out of git like the ledger; its ledger line holds only the statement fingerprint and the stored verdict.
 
 | File | Content | Git |
 | --- | --- | --- |
 | `.khazad/baseline.json` | accepted findings (fingerprint, rule, date) and statements checked fine | commit it |
 | `.khazad/runs.jsonl` | append-only run ledger, one JSON line per recorded run | ignore it |
+| `.khazad/autopilot/<run>/` | `khazad autopilot` stages: the `--json` envelope of each stage, the agents' `analysis.json` and `verdict.json`, `report.md` | ignore it |
 
 `khazad init` prints the `.gitignore` lines: `.khazad/*` then `!.khazad/baseline.json`. The directory is `state.dir` of the config or `--state-dir` (a relative path resolves against the git root).
 

@@ -20,11 +20,11 @@ BugHunter's autopilot chains recon, hunt, validate and report with a determinist
 
 ## Acceptance criteria
 
-- [ ] Test with a fake agent port: interrupt after stage 2, `--resume` skips stages 1 and 2 and completes (call counts asserted).
-- [ ] Test: a failing query does not abort the others and appears as a typed failure in the report.
-- [ ] Run on `fixtures/drizzle-app` end to end produces the report file from KZD-09, committed nothing, database rolled back (`pg_stat_database.xact_commit` unchanged check).
-- [ ] `pnpm check:agents` passes with the new command.
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] Test with a fake agent port: interrupt after stage 2, `--resume` skips stages 1 and 2 and completes (call counts asserted).
+- [x] Test: a failing query does not abort the others and appears as a typed failure in the report.
+- [x] Run on `fixtures/drizzle-app` end to end produces the report file from KZD-09, committed nothing, database rolled back (`pg_stat_database.xact_commit` unchanged check).
+- [x] `pnpm check:agents` passes with the new command.
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

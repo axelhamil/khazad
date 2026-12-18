@@ -14,8 +14,8 @@ const HASHES = new Set(
 );
 
 describe("command sources and generated commands", () => {
-	test("exist: three commands in three harnesses and their sources", () => {
-		expect(COMMAND_FILES.length).toBe(3 * 2 + 3 * 3);
+	test("exist: four commands in three harnesses and their sources", () => {
+		expect(COMMAND_FILES.length).toBe(4 * 2 + 4 * 3);
 	});
 
 	test("hold no personal path, private name or secret", () => {

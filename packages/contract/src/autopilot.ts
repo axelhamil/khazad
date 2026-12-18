@@ -1,0 +1,100 @@
+import { z } from "zod";
+import { parseStored, type StateParse } from "./state.ts";
+import { type VerifierVerdict, VerifierVerdictSchema } from "./verifier.ts";
+
+/** Directory of the autopilot runs inside the state directory, one sub directory per run. */
+export const AUTOPILOT_DIR = "autopilot";
+
+/**
+ * The files of an autopilot run, public contract of the `/khazad-autopilot` command: the run directory
+ * holds `manifest`, `statements` and `report`, each `queries/<statement fingerprint>/` the others. The engine
+ * writes every file but `analysis` (the proposing agent) and `verdict` (the `sql-verifier` agent).
+ */
+export const AUTOPILOT_FILES = {
+	manifest: "run.json",
+	statements: "statements.json",
+	investigate: "investigate.json",
+	adviseIndex: "advise-index.json",
+	analysis: "analysis.json",
+	candidate: "candidate.sql",
+	verify: "verify.json",
+	verdict: "verdict.json",
+	verifiedRun: "verified-run.json",
+	failure: "failure.json",
+	report: "report.md",
+} as const;
+
+/** The pipeline stages, in order; `analysis` and `verdict` are the agent hooks. */
+export const AUTOPILOT_STAGES = [
+	"statements",
+	"investigate",
+	"advise-index",
+	"analysis",
+	"verify",
+	"verdict",
+	"report",
+] as const;
+
+/** One stage of the autopilot pipeline. */
+export type AutopilotStage = (typeof AUTOPILOT_STAGES)[number];
+
+/**
+ * `analysis.json`, written by the proposing agent from the dossier: a candidate for `khazad verify`
+ * (`indexes` DDL, a rewritten `afterQuery`, the `params` to verify on, else verify picks hot, cold and
+ * largest tenant), or `no_fix` with its reason. Contract: a proposal carries an index or a rewrite.
+ */
+export const AnalysisSchema = z
+	.discriminatedUnion("decision", [
+		z.strictObject({
+			decision: z.literal("propose"),
+			reason: z.string().min(1),
+			indexes: z.array(z.string().min(1)).optional().describe("CREATE INDEX statements, verify --index"),
+			afterQuery: z.string().min(1).optional().describe("the rewritten query, verify --after-file"),
+			params: z.array(z.unknown()).optional().describe("verify --params; absent: hot, cold, largest tenant"),
+		}),
+		z.strictObject({ decision: z.literal("no_fix"), reason: z.string().min(1) }),
+	])
+	.refine((analysis) => analysis.decision === "no_fix" || (analysis.indexes ?? []).length > 0 || analysis.afterQuery, {
+		message: "a proposal needs indexes or an afterQuery",
+	})
+	.meta({ id: "AutopilotAnalysis" });
+
+/** A validated `analysis.json`. */
+export type Analysis = z.infer<typeof AnalysisSchema>;
+
+/** `failure.json`: the stage a query failed at, the error kind (the exit code it would have) and the message. */
+export const StageFailureSchema = z
+	.strictObject({
+		stage: z.enum(AUTOPILOT_STAGES),
+		code: z.enum(["usage", "unsafe_target", "database", "runtime"]).describe("the error kind, its exit code"),
+		message: z.string(),
+	})
+	.meta({ id: "AutopilotFailure" });
+
+/** A typed stage failure of one query. */
+export type StageFailure = z.infer<typeof StageFailureSchema>;
+
+/** `run.json`: what a resumed run keeps from the first invocation. */
+export const RunManifestSchema = z.strictObject({
+	id: z.string().min(1),
+	startedAt: z.iso.datetime(),
+	top: z.number().int().positive(),
+});
+
+/** A validated `run.json`. */
+export type RunManifest = z.infer<typeof RunManifestSchema>;
+
+/** Parses `analysis.json`. Contract: never throws; a bad text is `{ ok: false, reason }`. */
+export function parseAnalysis(text: string): StateParse<Analysis> {
+	return parseStored(text, AnalysisSchema);
+}
+
+/** Parses `verdict.json`, the `sql-verifier` answer. Contract: never throws. */
+export function parseVerdict(text: string): StateParse<VerifierVerdict> {
+	return parseStored(text, VerifierVerdictSchema);
+}
+
+/** Parses `run.json`. Contract: never throws. */
+export function parseRunManifest(text: string): StateParse<RunManifest> {
+	return parseStored(text, RunManifestSchema);
+}
