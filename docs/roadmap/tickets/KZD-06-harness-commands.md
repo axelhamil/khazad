@@ -21,11 +21,11 @@ Users reach BugHunter through 16 slash commands; khazad has one agent and a CLI,
 
 ## Acceptance criteria
 
-- [ ] `pnpm check:agents` fails when a generated command differs from its source (test with a tampered file).
-- [ ] Install test into a temp dir for each harness lists the command files at the documented locations.
-- [ ] Old `khazad agents install` still works, tested.
-- [ ] No command file contains a personal path or client name (grep test, also enforced later by KZD-23).
-- [ ] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
+- [x] `pnpm check:agents` fails when a generated command differs from its source (test with a tampered file).
+- [x] Install test into a temp dir for each harness lists the command files at the documented locations.
+- [x] Old `khazad agents install` still works, tested.
+- [x] No command file contains a personal path or client name (grep test, also enforced later by KZD-23).
+- [x] Full chain green: `pnpm check`, `pnpm type-check`, `pnpm test`, `pnpm check:boundaries`, `pnpm check:duplication`, `pnpm check:unused`, `pnpm check:kit-jsdoc`, `pnpm check:agents`, `pnpm bench:run`.
 
 ## Depends on
 

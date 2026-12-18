@@ -1,0 +1,5 @@
+{
+	"name": "khazad-audit",
+	"description": "Audit the local PostgreSQL database with khazad: index and table health, slowest statements, ranked findings. Read only.",
+	"readOnlyCode": true
+}

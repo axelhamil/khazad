@@ -487,10 +487,7 @@ const AdviseIndexOutputSchema = z.strictObject({
 	reason: z.string().optional(),
 });
 
-const AgentsInstallOutputSchema = z.strictObject({
-	harness: z.string(),
-	dir: z.string(),
-	mode: z.enum(["symlink", "copy"]),
+const InstalledFilesSchema = z.strictObject({
 	written: z.array(z.string()),
 	skipped: z.array(z.strictObject({ path: z.string(), reason: z.string() })),
 });
@@ -507,10 +504,17 @@ const RulesOutputSchema = z.union([
 	z.strictObject({ rules: z.array(z.strictObject({ id: z.enum(RULE_IDS), summary: z.string() })) }),
 	z.strictObject({ id: z.enum(RULE_IDS), summary: z.string(), markdown: z.string() }),
 ]);
+const InstallOutputSchema = z.strictObject({
+	harness: z.string(),
+	dir: z.string(),
+	mode: z.enum(["symlink", "copy"]),
+	...InstalledFilesSchema.shape,
+	commands: z.strictObject({ dir: z.string(), ...InstalledFilesSchema.shape }),
+});
 
 /**
  * The `result` schema of each command, keyed by the command name the envelope carries (`agents`
- * is `agents install`, its only subcommand). Contract: a command missing here has no `--json` contract.
+ * is `agents install`, the alias of `install`). Contract: a command missing here has no `--json` contract.
  */
 export const outputSchemas = {
 	probe: ProbeOutputSchema,
@@ -524,9 +528,10 @@ export const outputSchemas = {
 	"drizzle-ddl": DrizzleDdlOutputSchema,
 	investigate: InvestigateOutputSchema,
 	"advise-index": AdviseIndexOutputSchema,
-	agents: AgentsInstallOutputSchema,
 	report: ReportOutputSchema,
 	rules: RulesOutputSchema,
+	agents: InstallOutputSchema,
+	install: InstallOutputSchema,
 } as const;
 
 /** Name of a command with a `--json` contract. */

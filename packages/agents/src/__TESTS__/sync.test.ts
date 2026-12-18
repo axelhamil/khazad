@@ -19,6 +19,12 @@ beforeEach(() => {
 	mkdirSync(join(agentsDir, "probe-reader"));
 	writeFileSync(join(agentsDir, "probe-reader/agent.json"), JSON.stringify(SPEC));
 	writeFileSync(join(agentsDir, "probe-reader/prompt.md"), "You read probes.\n");
+	mkdirSync(join(agentsDir, "commands/khazad-probe"), { recursive: true });
+	writeFileSync(
+		join(agentsDir, "commands/khazad-probe/command.json"),
+		JSON.stringify({ name: "khazad-probe", description: "Probe.", readOnlyCode: true }),
+	);
+	writeFileSync(join(agentsDir, "commands/khazad-probe/prompt.md"), "Probe it.\n");
 });
 
 afterEach(async () => {
@@ -30,6 +36,9 @@ describe("check-agents", () => {
 		expect(findDrift(agentsDir).map(({ path, reason }) => `${reason} ${path}`)).toEqual([
 			"missing claude/probe-reader.md",
 			"missing codex/probe-reader.toml",
+			"missing commands/claude/khazad-probe.md",
+			"missing commands/codex/khazad-probe/SKILL.md",
+			"missing commands/opencode/khazad-probe.md",
 			"missing opencode/probe-reader.md",
 		]);
 
@@ -43,6 +52,25 @@ describe("check-agents", () => {
 		appendFileSync(join(agentsDir, "generated/claude/probe-reader.md"), "Hand edit.\n");
 
 		expect(findDrift(agentsDir)).toEqual([{ path: "claude/probe-reader.md", reason: "edited" }]);
+	});
+
+	test("check-agents fails when a generated command differs from its source", () => {
+		writeGenerated(agentsDir);
+		appendFileSync(join(agentsDir, "generated/commands/codex/khazad-probe/SKILL.md"), "Tampered.\n");
+		writeFileSync(join(agentsDir, "commands/khazad-probe/prompt.md"), "Probe it twice.\n");
+
+		expect(findDrift(agentsDir).map(({ path, reason }) => `${reason} ${path}`)).toEqual([
+			"edited commands/claude/khazad-probe.md",
+			"edited commands/codex/khazad-probe/SKILL.md",
+			"edited commands/opencode/khazad-probe.md",
+		]);
+	});
+
+	test("a generated command file no source produces is reported stale", () => {
+		writeGenerated(agentsDir);
+		writeFileSync(join(agentsDir, "generated/commands/claude/gone.md"), "");
+
+		expect(findDrift(agentsDir)).toEqual([{ path: "commands/claude/gone.md", reason: "stale" }]);
 	});
 
 	test("a generated file no source produces is reported stale", () => {

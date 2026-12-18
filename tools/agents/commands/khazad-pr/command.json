@@ -1,0 +1,6 @@
+{
+	"name": "khazad-pr",
+	"description": "Measure the Drizzle queries and schema changed by the current branch against the local database with khazad. Read only.",
+	"argumentHint": "[base branch]",
+	"readOnlyCode": true
+}

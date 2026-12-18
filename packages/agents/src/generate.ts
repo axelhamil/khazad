@@ -49,7 +49,8 @@ const OPENCODE_NOTE = [
 	'Context7 is reached through `execute`: `tools["context7"]["query-docs"]({ libraryId, query })`. Docs and changelogs not on Context7 are fetched with `curl -s` in `shell`.',
 ].join("\n");
 
-const CODEX_READ_ONLY =
+/** Line a Codex adapter carries when the agent or command never edits code, as Codex cannot enforce it. */
+export const CODEX_READ_ONLY =
 	"Read only on code: never create, edit or delete a file in the repository, even when the sandbox allows it; you report, the caller applies.";
 
 const CODEX_RULE_BY_DENIED: Record<AgentSpec["denied"][number], string> = {

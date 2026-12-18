@@ -108,12 +108,15 @@ function countEntries(dir: string, keep: (name: string, isDirectory: boolean) =>
 
 /**
  * The counts the code holds: harnesses (`HARNESSES`), agent sources (`tools/agents/*`, generated
- * adapters aside), rule ids (`RULE_IDS`), CLI commands (`COMMANDS` of `apps/cli`) and roadmap tickets.
+ * adapters and `commands/` aside), rule ids (`RULE_IDS`), CLI commands (`COMMANDS` of `apps/cli`) and roadmap tickets.
  */
 export function codeCounts(root: string): DocCounts {
 	return {
 		harnesses: HARNESSES.length,
-		agents: countEntries(join(root, AGENT_SOURCES_DIR), (name, isDirectory) => isDirectory && name !== "generated"),
+		agents: countEntries(
+			join(root, AGENT_SOURCES_DIR),
+			(name, isDirectory) => isDirectory && name !== "generated" && name !== "commands",
+		),
 		"rule ids": RULE_IDS.length,
 		"CLI commands": COMMANDS.length,
 		tickets: countEntries(join(root, TICKETS_DIR), (name, isDirectory) => !isDirectory && name.endsWith(".md")),

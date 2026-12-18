@@ -1,0 +1,6 @@
+{
+	"name": "khazad-slow",
+	"description": "Take the slowest statements of the local PostgreSQL database and investigate each with khazad. Read only.",
+	"argumentHint": "[number of statements, default 5]",
+	"readOnlyCode": true
+}

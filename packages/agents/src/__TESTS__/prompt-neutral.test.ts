@@ -4,13 +4,19 @@ import { join } from "node:path";
 import { findHarnessToolNames, HARNESS_TOOL_DENYLIST } from "../denylist.ts";
 
 const AGENTS_DIR = join(import.meta.dir, "../../../../tools/agents");
-const PROMPTS = readdirSync(AGENTS_DIR, { withFileTypes: true })
-	.filter((entry) => entry.isDirectory() && entry.name !== "generated")
-	.map((entry) => join(AGENTS_DIR, entry.name, "prompt.md"));
+const COMMANDS_DIR = join(AGENTS_DIR, "commands");
+
+function promptsIn(dir: string, skipped: readonly string[]): string[] {
+	return readdirSync(dir, { withFileTypes: true })
+		.filter((entry) => entry.isDirectory() && !skipped.includes(entry.name))
+		.map((entry) => join(dir, entry.name, "prompt.md"));
+}
+
+const PROMPTS = [...promptsIn(AGENTS_DIR, ["generated", "commands"]), ...promptsIn(COMMANDS_DIR, [])];
 
 describe("harness neutral prompts", () => {
-	test("at least one agent source exists", () => {
-		expect(PROMPTS.length).toBeGreaterThan(0);
+	test("at least one agent source and the three commands exist", () => {
+		expect(PROMPTS.length).toBeGreaterThanOrEqual(4);
 	});
 
 	test.each(PROMPTS)("%s contains no entry of HARNESS_TOOL_DENYLIST", (path) => {
