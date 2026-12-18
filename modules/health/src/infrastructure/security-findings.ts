@@ -9,10 +9,12 @@ import {
 	type SecurityFinding,
 	securityFinding,
 } from "../domain/security-rules.ts";
+import { tenantPolicyDrift, tenantTablesWithoutRls } from "./tenant-rls-findings.ts";
 
 export interface SecurityInput {
 	appRole: string | undefined;
 	sensitiveColumns: string[];
+	tenantColumns: string[];
 }
 
 interface NotChecked {
@@ -30,10 +32,13 @@ interface SecurityCheck {
 	rules: CatalogSecurityRuleId[];
 	catalogs: string[];
 	needsRole: boolean;
+	needsTenant: boolean;
 	read(tx: Tx, input: SecurityInput): Promise<SecurityFinding[]>;
 }
 
 const NO_ROLE_REASON = "no app role given: pass --app-role or set security.appRole in khazad.config.ts";
+
+const NO_TENANT_REASON = "no tenant column given: pass --tenant-column or set tenantColumns in khazad.config.ts";
 
 export async function readSecurityAudit(tx: Tx, input: SecurityInput): Promise<SecurityAudit> {
 	const unreadable = await unreadableCatalogs(tx);
@@ -61,6 +66,8 @@ function skipReason(
 	user: string,
 ): string | undefined {
 	if (check.needsRole && !input.appRole) return NO_ROLE_REASON;
+
+	if (check.needsTenant && input.tenantColumns.length === 0) return NO_TENANT_REASON;
 
 	const blocked = check.catalogs.filter((catalog) => unreadable.has(catalog));
 
@@ -214,47 +221,70 @@ const SENSITIVE_COLUMNS_SQL = `
 	  AND NOT EXISTS (SELECT 1 FROM unnest($2::text[]) m WHERE strpos(lower(a.attname), m) > 0)
 	ORDER BY object`;
 
+const RLS_WITHOUT_POLICY_SQL = `
+	SELECT format('%I.%I', n.nspname, c.relname) AS object
+	FROM pg_catalog.pg_class c
+	JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+	WHERE c.relkind IN ('r', 'p') AND c.relrowsecurity AND ${USER_SCHEMA("n")}
+	  AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE p.polrelid = c.oid)
+	  AND ${NOT_EXTENSION_MEMBER("pg_class", "c.oid")}
+	ORDER BY object`;
+
+const TENANT_CATALOGS = [
+	"pg_catalog.pg_class",
+	"pg_catalog.pg_namespace",
+	"pg_catalog.pg_attribute",
+	"pg_catalog.pg_policy",
+];
+
 const CHECKS: SecurityCheck[] = [
 	{
 		rules: ["app_role_superuser", "app_role_bypass_rls", "app_role_create_privileges"],
 		catalogs: ["pg_catalog.pg_roles"],
 		needsRole: true,
+		needsTenant: false,
 		read: roleAttributeFindings,
 	},
 	{
 		rules: ["app_role_owns_rls_table"],
 		catalogs: ["pg_catalog.pg_class", "pg_catalog.pg_namespace"],
 		needsRole: true,
+		needsTenant: false,
 		read: (tx, input) => objectFindings(tx, "app_role_owns_rls_table", OWNED_RLS_TABLES_SQL, [input.appRole]),
 	},
 	{
 		rules: ["schema_create_to_public"],
 		catalogs: ["pg_catalog.pg_namespace"],
 		needsRole: false,
+		needsTenant: false,
 		read: (tx) => objectFindings(tx, "schema_create_to_public", SCHEMA_CREATE_TO_PUBLIC_SQL),
 	},
 	{
 		rules: ["public_table_grant"],
 		catalogs: ["pg_catalog.pg_class", "pg_catalog.pg_namespace", "pg_catalog.pg_depend"],
 		needsRole: false,
+		needsTenant: false,
 		read: (tx) => objectFindings(tx, "public_table_grant", PUBLIC_TABLE_GRANT_SQL),
 	},
 	{
 		rules: ["public_default_privileges"],
 		catalogs: ["pg_catalog.pg_default_acl", "pg_catalog.pg_namespace"],
 		needsRole: false,
+		needsTenant: false,
 		read: (tx) => objectFindings(tx, "public_default_privileges", PUBLIC_DEFAULT_PRIVILEGES_SQL),
 	},
 	{
 		rules: ["security_definer_search_path"],
 		catalogs: ["pg_catalog.pg_proc", "pg_catalog.pg_namespace", "pg_catalog.pg_depend"],
 		needsRole: false,
+		needsTenant: false,
 		read: (tx) => objectFindings(tx, "security_definer_search_path", DEFINER_WITHOUT_SEARCH_PATH_SQL),
 	},
 	{
 		rules: ["function_in_writable_schema"],
 		catalogs: ["pg_catalog.pg_proc", "pg_catalog.pg_namespace", "pg_catalog.pg_depend"],
 		needsRole: true,
+		needsTenant: false,
 		read: (tx, input) =>
 			objectFindings(tx, "function_in_writable_schema", FUNCTIONS_IN_WRITABLE_SCHEMA_SQL, [input.appRole]),
 	},
@@ -262,6 +292,7 @@ const CHECKS: SecurityCheck[] = [
 		rules: ["external_access_extension"],
 		catalogs: ["pg_catalog.pg_extension", "pg_catalog.pg_language"],
 		needsRole: false,
+		needsTenant: false,
 		read: (tx) =>
 			objectFindings(tx, "external_access_extension", EXTERNAL_ACCESS_SQL, [textArray(EXTERNAL_ACCESS_EXTENSIONS)]),
 	},
@@ -275,10 +306,32 @@ const CHECKS: SecurityCheck[] = [
 			"pg_catalog.pg_depend",
 		],
 		needsRole: false,
+		needsTenant: false,
 		read: (tx, input) =>
 			objectFindings(tx, "sensitive_column_plain_text", SENSITIVE_COLUMNS_SQL, [
 				textArray(input.sensitiveColumns),
 				textArray(PROTECTED_VALUE_MARKERS),
 			]),
+	},
+	{
+		rules: ["tenant_table_without_rls"],
+		catalogs: TENANT_CATALOGS,
+		needsRole: false,
+		needsTenant: true,
+		read: (tx, input) => tenantTablesWithoutRls(tx, input.tenantColumns),
+	},
+	{
+		rules: ["rls_enabled_without_policy"],
+		catalogs: ["pg_catalog.pg_class", "pg_catalog.pg_namespace", "pg_catalog.pg_policy", "pg_catalog.pg_depend"],
+		needsRole: false,
+		needsTenant: false,
+		read: (tx) => objectFindings(tx, "rls_enabled_without_policy", RLS_WITHOUT_POLICY_SQL),
+	},
+	{
+		rules: ["rls_policy_tenant_drift"],
+		catalogs: [...TENANT_CATALOGS, "pg_catalog.pg_depend"],
+		needsRole: false,
+		needsTenant: true,
+		read: (tx, input) => tenantPolicyDrift(tx, input.tenantColumns),
 	},
 ];

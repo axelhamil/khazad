@@ -3,9 +3,11 @@ import type { CommandResult } from "@packages/contract/outputs";
 import type { RepoPackage, RepoPackages } from "../application/ports/repo-packages.port.ts";
 import { CODE_RULES, codeHint } from "../domain/code-findings.ts";
 import { type Advisory, DRIZZLE_ORM_ADVISORIES } from "../domain/drizzle-orm-advisories.ts";
+import { TENANT_RULE, type TenantTable, tenantHint } from "../domain/tenant-findings.ts";
 import { dependencyLine, readSource, sourceFiles } from "../infrastructure/source-files.ts";
 import { matchingAdvisories } from "./advisories.ts";
 import { isTypeScriptApi, scanSource, type TypeScriptApi } from "./code-scan.ts";
+import { scanTenantPredicates, tenantTablesOf } from "./tenant-scan.ts";
 
 export type SecurityReport = CommandResult<"security">;
 
@@ -15,6 +17,7 @@ export interface SecurityScanInput {
 	repo: string;
 	paths: string[];
 	cwd: string;
+	tenantColumns: string[];
 }
 
 export async function scanSecurity(packages: RepoPackages, input: SecurityScanInput): Promise<SecurityReport> {
@@ -22,7 +25,8 @@ export async function scanSecurity(packages: RepoPackages, input: SecurityScanIn
 	const typescript = packages.resolve("typescript", input.repo);
 	const ts = typescript ? await loadTypeScript(typescript) : undefined;
 	const files = ts ? sourceFiles(input.paths) : [];
-	const codeFindings = ts ? files.flatMap((file) => codeFindingsOf(ts, file, input.cwd)) : [];
+	const tenantTables = ts ? repoTenantTables(ts, input) : [];
+	const codeFindings = ts ? files.flatMap((file) => codeFindingsOf(ts, file, input.cwd, tenantTables)) : [];
 
 	return {
 		repo: input.repo,
@@ -30,7 +34,7 @@ export async function scanSecurity(packages: RepoPackages, input: SecurityScanIn
 		typescript: typescript ? { version: typescript.version, path: typescript.dir } : null,
 		files: files.length,
 		findings: [...codeFindings, ...versionFindings(drizzleOrm, input)],
-		notChecked: notChecked(input.repo, ts, drizzleOrm),
+		notChecked: [...notChecked(input.repo, ts, drizzleOrm), ...tenantNotChecked(ts, input, tenantTables)],
 	};
 }
 
@@ -43,12 +47,23 @@ async function loadTypeScript(typescript: RepoPackage): Promise<TypeScriptApi | 
 	return isTypeScriptApi(loaded) ? loaded : undefined;
 }
 
-function codeFindingsOf(ts: TypeScriptApi, file: string, cwd: string): Finding[] {
-	const location = relative(cwd, file);
+function repoTenantTables(ts: TypeScriptApi, input: SecurityScanInput): TenantTable[] {
+	if (input.tenantColumns.length === 0) return [];
 
-	return scanSource(ts, file, readSource(file)).map((hit) =>
+	return sourceFiles([input.repo]).flatMap((file) => tenantTablesOf(ts, file, readSource(file), input.tenantColumns));
+}
+
+function codeFindingsOf(ts: TypeScriptApi, file: string, cwd: string, tenantTables: TenantTable[]): Finding[] {
+	const location = relative(cwd, file);
+	const text = readSource(file);
+	const injections = scanSource(ts, file, text).map((hit) =>
 		finding(hit.rule, hit.excerpt, codeHint(hit.rule), { file: location, line: hit.line }),
 	);
+	const tenants = scanTenantPredicates(ts, file, text, tenantTables).map((hit) =>
+		finding(TENANT_RULE, hit.excerpt, tenantHint(hit.table), { file: location, line: hit.line }),
+	);
+
+	return [...injections, ...tenants].sort((a, b) => (a.location?.line ?? 0) - (b.location?.line ?? 0));
 }
 
 function versionFindings(drizzleOrm: RepoPackage | undefined, input: SecurityScanInput): Finding[] {
@@ -92,7 +107,7 @@ function notChecked(
 
 	if (!ts)
 		entries.push({
-			rules: [...CODE_RULES],
+			rules: [...CODE_RULES, TENANT_RULE],
 			reason: `no typescript resolves from ${repo}: the code rules parse with the repo's own typescript, install it`,
 		});
 
@@ -103,4 +118,29 @@ function notChecked(
 		});
 
 	return entries;
+}
+
+function tenantNotChecked(
+	ts: TypeScriptApi | undefined,
+	input: SecurityScanInput,
+	tenantTables: TenantTable[],
+): SecurityReport["notChecked"] {
+	if (!ts) return [];
+
+	if (input.tenantColumns.length === 0)
+		return [
+			{
+				rules: [TENANT_RULE],
+				reason: "no tenant column given: pass --tenant-column or set tenantColumns in khazad.config.ts",
+			},
+		];
+
+	if (tenantTables.length > 0) return [];
+
+	return [
+		{
+			rules: [TENANT_RULE],
+			reason: `no pgTable of ${input.repo} carries ${input.tenantColumns.join(", ")}: check --tenant-column or --repo`,
+		},
+	];
 }

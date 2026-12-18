@@ -5,7 +5,7 @@ import type { Ui } from "@packages/tui/ui";
 import type { RepoPackages } from "../application/ports/repo-packages.port.ts";
 import { type SecurityReport, scanSecurity } from "../services/security-scan.ts";
 
-const USAGE = "security --repo <package dir> [--path <file or dir>]...";
+const USAGE = "security --repo <package dir> [--path <file or dir>]... [--tenant-column c]...";
 
 export function createSecurityCommand(packages: RepoPackages): Command<unknown> {
 	return {
@@ -15,6 +15,7 @@ export function createSecurityCommand(packages: RepoPackages): Command<unknown> 
 		options: {
 			repo: { type: "string" },
 			path: { type: "string", multiple: true },
+			"tenant-column": { type: "string", multiple: true },
 		},
 		help: [
 			"  --repo DIR      package that depends on drizzle-orm: its own typescript parses the code, its installed",
@@ -23,8 +24,13 @@ export function createSecurityCommand(packages: RepoPackages): Command<unknown> 
 			"                  dot directories are skipped",
 			"  rules           sql_raw_dynamic, sql_identifier_dynamic (sql.raw/sql.identifier of a non constant),",
 			"                  execute_dynamic_string (execute of a built string), sql_string_concatenation,",
-			"                  drizzle_orm_vulnerable_version; each finding carries file:line (--sarif); a rule that",
-			"                  cannot run is listed under Not checked, never a silent pass",
+			"                  drizzle_orm_vulnerable_version, tenant_predicate_missing; each finding carries file:line",
+			"                  (--sarif); a rule that cannot run is listed under Not checked, never a silent pass",
+			"  --tenant-column C  tenant column, `col`, `table.col` or `schema.table.col`, repeatable (config tenantColumns):",
+			"                  a select, update, delete or db.query read of a pgTable of --repo carrying it, whose where",
+			"                  and join conditions name no tenant column, is reported; a predicate it cannot read (a",
+			"                  variable, a helper, $dynamic) is skipped; mark an admin query with a comment",
+			"                  `// khazad-ignore tenant_predicate_missing` on its line or above its statement",
 		].join("\n"),
 		run: async (context) => {
 			const repoDir = stringOption(context.values, "repo");
@@ -37,6 +43,7 @@ export function createSecurityCommand(packages: RepoPackages): Command<unknown> 
 				repo,
 				paths: paths.length > 0 ? paths : [repo],
 				cwd: context.cwd,
+				tenantColumns: listOption(context.values, "tenant-column"),
 			});
 
 			return { text: reportText(report, context.ui), json: report, findings: report.findings };

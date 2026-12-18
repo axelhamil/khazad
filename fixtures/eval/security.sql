@@ -46,6 +46,21 @@ CREATE EXTENSION pgcrypto;
 -- sensitive_column_plain_text: password is plain text, password_hash a hash, reset_token not text.
 CREATE TABLE sec.accounts (id int PRIMARY KEY, password text, password_hash text, reset_token bytea);
 
+-- With --tenant-column tenant_id. tenant_table_without_rls: tenant_projects has no RLS, tenant_tasks has.
+-- rls_policy_tenant_drift: tenant_invoices' only policy reads owner_id; tenant_tasks isolates on tenant_id,
+-- tenant_comments through its parent task's tenant_id. rls_enabled_without_policy: tenant_notes above.
+CREATE TABLE sec.tenant_projects (id int PRIMARY KEY, tenant_id int NOT NULL);
+CREATE TABLE sec.tenant_tasks (id int PRIMARY KEY, tenant_id int NOT NULL);
+ALTER TABLE sec.tenant_tasks ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON sec.tenant_tasks USING (tenant_id = current_setting('app.tenant_id')::int);
+CREATE TABLE sec.tenant_comments (id int PRIMARY KEY, tenant_id int NOT NULL, task_id int NOT NULL);
+ALTER TABLE sec.tenant_comments ENABLE ROW LEVEL SECURITY;
+CREATE POLICY via_task ON sec.tenant_comments
+	USING (task_id IN (SELECT id FROM sec.tenant_tasks WHERE tenant_id = current_setting('app.tenant_id')::int));
+CREATE TABLE sec.tenant_invoices (id int PRIMARY KEY, tenant_id int NOT NULL, owner_id int NOT NULL);
+ALTER TABLE sec.tenant_invoices ENABLE ROW LEVEL SECURITY;
+CREATE POLICY own_rows ON sec.tenant_invoices USING (owner_id = current_setting('app.user_id')::int);
+
 -- public_default_privileges: new tables in sec_open go to PUBLIC, those in sec to one role. Last, so the
 -- tables above keep their own grants.
 ALTER DEFAULT PRIVILEGES IN SCHEMA sec_open GRANT SELECT ON TABLES TO PUBLIC;

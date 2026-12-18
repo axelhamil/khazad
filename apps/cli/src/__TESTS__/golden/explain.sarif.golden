@@ -320,6 +320,45 @@
   }
   },
   {
+  "id": "tenant_table_without_rls",
+  "defaultConfiguration": {
+  "level": "warning"
+  },
+  "properties": {
+  "security-severity": "6.5",
+  "tags": [
+  "security",
+  "external/cwe/cwe-862"
+  ]
+  }
+  },
+  {
+  "id": "rls_enabled_without_policy",
+  "defaultConfiguration": {
+  "level": "warning"
+  },
+  "properties": {
+  "security-severity": "4.0",
+  "tags": [
+  "security",
+  "external/cwe/cwe-863"
+  ]
+  }
+  },
+  {
+  "id": "rls_policy_tenant_drift",
+  "defaultConfiguration": {
+  "level": "error"
+  },
+  "properties": {
+  "security-severity": "7.5",
+  "tags": [
+  "security",
+  "external/cwe/cwe-863"
+  ]
+  }
+  },
+  {
   "id": "sql_raw_dynamic",
   "defaultConfiguration": {
   "level": "error"
@@ -381,6 +420,19 @@
   "tags": [
   "security",
   "external/cwe/cwe-1395"
+  ]
+  }
+  },
+  {
+  "id": "tenant_predicate_missing",
+  "defaultConfiguration": {
+  "level": "warning"
+  },
+  "properties": {
+  "security-severity": "7.0",
+  "tags": [
+  "security",
+  "external/cwe/cwe-863"
   ]
   }
   },

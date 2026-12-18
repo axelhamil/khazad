@@ -1,5 +1,6 @@
 import { UsageError } from "@packages/kit/errors";
 import { quoteIdentifier } from "@packages/kit/sql-text";
+import { isTenantColumn } from "@packages/kit/tenant-columns";
 import { optStr, str, strList } from "@packages/kit/values";
 import type { Tx } from "@packages/pg/connection";
 import {
@@ -141,23 +142,13 @@ async function mapParam(
 	if (!picked)
 		return { unmapped: `${target} has pg_stats but neither most_common_vals nor histogram_bounds (all NULL?)` };
 
-	const largest = isTenantColumn(column, tenantColumns) ? await largestTenant(tx, column) : undefined;
+	const largest = isTenantColumn(tenantColumns, column) ? await largestTenant(tx, column) : undefined;
 
 	return {
 		hot: await paramValue(tx, match, column, picked.hot),
 		cold: await paramValue(tx, match, column, picked.cold),
 		largest: largest && (await paramValue(tx, match, column, largest)),
 	};
-}
-
-function isTenantColumn(column: ResolvedColumn, tenantColumns: string[]): boolean {
-	const names = [
-		column.column,
-		`${column.table}.${column.column}`,
-		`${column.schema}.${column.table}.${column.column}`,
-	];
-
-	return tenantColumns.some((tenant) => names.includes(tenant));
 }
 
 async function largestTenant(tx: Tx, column: ResolvedColumn): Promise<PickedValue | undefined> {

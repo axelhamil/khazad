@@ -150,6 +150,10 @@ function securityDefect(id: string, file: string, rule: RuleId, line: number): D
 	};
 }
 
+function tenantScan(name: string): string[] {
+	return [...securityScan(name), "--tenant-column", "tenant_id"];
+}
+
 function securityControl(id: string, file: string): Defect {
 	return { id, command: "security", args: securityScan(file), expect: { absentRules: CODE_SECURITY_RULES } };
 }
@@ -441,6 +445,39 @@ export const DEFECTS: readonly Defect[] = [
 	securityControl("execute-safe", "execute-safe.ts"),
 	securityDefect("sql-string-concatenation", "concatenated-query.ts", "sql_string_concatenation", 8),
 	securityControl("sql-concatenation-safe", "concatenated-safe.ts"),
+	{
+		id: "tenant-predicate-missing",
+		command: "security",
+		args: tenantScan("tenant-missing.ts"),
+		expect: {
+			rules: ["tenant_predicate_missing"],
+			location: { rule: "tenant_predicate_missing", file: join(SECURITY_DIR, "tenant-missing.ts"), line: 9 },
+		},
+	},
+	{
+		id: "tenant-predicate-safe",
+		command: "security",
+		args: tenantScan("tenant-safe.ts"),
+		expect: { absentRules: ["tenant_predicate_missing", ...CODE_SECURITY_RULES] },
+	},
+	{
+		id: "security-tenant-rls",
+		command: "audit",
+		args: ["--security", "--tenant-column", "tenant_id"],
+		expect: {
+			flagged: [
+				{ rule: "tenant_table_without_rls", object: "sec.tenant_projects" },
+				{ rule: "rls_policy_tenant_drift", object: "sec.tenant_invoices" },
+				{ rule: "rls_enabled_without_policy", object: "sec.tenant_notes" },
+			],
+			notFlagged: [
+				{ rule: "tenant_table_without_rls", object: "sec.tenant_tasks" },
+				{ rule: "rls_policy_tenant_drift", object: "sec.tenant_tasks" },
+				{ rule: "rls_policy_tenant_drift", object: "sec.tenant_comments" },
+				{ rule: "rls_enabled_without_policy", object: "sec.tenant_tasks" },
+			],
+		},
+	},
 	{
 		id: "drizzle-orm-vulnerable-version",
 		command: "security",
