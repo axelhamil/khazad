@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { isObject } from "@packages/kit/values";
 import { SQL } from "bun";
 import { CHECKOUT_ID, checkoutContainer } from "./checkout.ts";
+import { publishedPort } from "./container.ts";
 
 const PG_SCRIPT = join(import.meta.dir, "..", "pg.sh");
 const PG_ENV = { ...process.env, KHAZAD_TEST_CHECKOUT: CHECKOUT_ID };
@@ -11,10 +12,9 @@ export const FIXTURES = join(import.meta.dir, "..", "..", "..", "fixtures");
 
 /** URL of the throwaway container for a major version, undefined when it is not running. */
 export function containerUrl(major: number): string | undefined {
-	const result = Bun.spawnSync(["docker", "port", checkoutContainer(`khazad-test-pg${major}`), "5432/tcp"]);
-	const port = /:(\d+)/.exec(result.stdout.toString())?.[1];
+	const port = publishedPort(checkoutContainer(`khazad-test-pg${major}`));
 
-	return result.exitCode === 0 && port ? `postgres://postgres:khazad@127.0.0.1:${port}/khazad_test` : undefined;
+	return port ? `postgres://postgres:khazad@127.0.0.1:${port}/khazad_test` : undefined;
 }
 
 /** Recreates the throwaway containers so every run starts from an empty database. */

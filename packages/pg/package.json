@@ -19,6 +19,7 @@
 		"test": "bun test --isolate"
 	},
 	"dependencies": {
+		"@packages/contract": "workspace:*",
 		"@packages/kit": "workspace:*"
 	},
 	"devDependencies": {

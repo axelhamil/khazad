@@ -32,21 +32,19 @@ export function resolveDatabaseUrl(flagUrl: string | undefined, cwd: string): Re
 }
 
 function findInEnvFiles(cwd: string): ResolvedUrl | undefined {
-	const stop = findGitRoot(cwd) ?? cwd;
+	const directories = ancestors(cwd, findGitRoot(cwd) ?? cwd);
+	const paths = directories.flatMap((directory) => ENV_FILES.map((name) => join(directory, name)));
 
-	for (const directory of ancestors(cwd, stop)) {
-		for (const name of ENV_FILES) {
-			const path = join(directory, name);
-			const url = existsSync(path) ? readEnvVariable(readFileSync(path, "utf8"), "DATABASE_URL") : undefined;
+	for (const path of paths.filter(existsSync)) {
+		const url = readEnvVariable(readFileSync(path, "utf8"), "DATABASE_URL");
 
-			if (url) return { url, source: path };
-		}
+		if (url) return { url, source: path };
 	}
 
 	return undefined;
 }
 
-function ancestors(from: string, stop: string): string[] {
+function ancestors(from: string, stop?: string): string[] {
 	const list = [from];
 	let current = from;
 
@@ -63,24 +61,10 @@ function ancestors(from: string, stop: string): string[] {
  * Contract: undefined outside a git repository.
  */
 export function findGitRoot(from: string): string | undefined {
-	let current = from;
-
-	while (true) {
-		if (existsSync(join(current, ".git"))) return current;
-
-		const parent = dirname(current);
-
-		if (parent === current) return undefined;
-
-		current = parent;
-	}
+	return ancestors(from).find((directory) => existsSync(join(directory, ".git")));
 }
 
-/**
- * Reads one variable from dotenv text, honoring `export`, quotes, inline comments and `${VAR}`
- * references to other variables of the same file or of the environment.
- */
-export function readEnvVariable(text: string, name: string): string | undefined {
+function readEnvVariable(text: string, name: string): string | undefined {
 	const variables = parseDotenv(text);
 	const raw = variables.get(name);
 

@@ -1,3 +1,4 @@
+import { ERROR_KINDS } from "@packages/kit/errors";
 import { z } from "zod";
 import { type CommandName, outputSchemas } from "./outputs.ts";
 
@@ -7,16 +8,7 @@ import { type CommandName, outputSchemas } from "./outputs.ts";
  */
 export const SCHEMA_VERSION = 1 as const;
 
-/**
- * Why a run failed: `usage` for bad arguments or input (exit 2), `unsafe_target` when the guard refuses
- * the URL (exit 3), `database` or `runtime` for any other failure (exit 4), with the human message.
- */
-export const ErrorSchema = z
-	.strictObject({
-		code: z.enum(["usage", "unsafe_target", "database", "runtime"]),
-		message: z.string(),
-	})
-	.meta({ id: "Error" });
+const ErrorSchema = z.strictObject({ code: z.enum(ERROR_KINDS), message: z.string() }).meta({ id: "Error" });
 
 const ConnectionSchema = z.strictObject({ url: z.string(), source: z.string() }).meta({ id: "Connection" });
 

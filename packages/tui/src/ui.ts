@@ -105,6 +105,15 @@ const SEVERITIES: { severity: Severity; title: string; color: Hex }[] = [
 	{ severity: "note", title: "notes", color: PALETTE.slate },
 ];
 
+type Ink = (text: string, style: Paint) => string;
+type ToneText = (text: string, name: Tone) => string;
+
+interface Pens {
+	glyphs: Glyphs;
+	ink: Ink;
+	tone: ToneText;
+}
+
 const BAR_WIDTH = 28;
 const GUTTER = 15;
 
@@ -116,8 +125,8 @@ const GUTTER = 15;
  */
 export function richUi(terminal: Terminal): Ui {
 	const glyphs = glyphsFor(terminal.unicode);
-	const ink = (text: string, style: Paint) => paint(text, style, terminal.depth);
-	const tone = (text: string, name: Tone) => ink(text, TONES[name]);
+	const ink: Ink = (text, style) => paint(text, style, terminal.depth);
+	const tone: ToneText = (text, name) => ink(text, TONES[name]);
 
 	return {
 		styled: true,
@@ -138,7 +147,7 @@ export function richUi(terminal: Terminal): Ui {
 		verdict: (decision, reason) => `${padVisible(badge(decision, ink), GUTTER, "right")}  ${reason}`,
 		change: (text) => changeTone(text, tone),
 		findings: (items) => findingGroups(items, terminal.width, { glyphs, ink, tone }),
-		deltaBars: (bars) => deltaBars(bars, glyphs, ink, tone),
+		deltaBars: (bars) => deltaBars(bars, { glyphs, ink, tone }),
 		recap: (line) => `\n\n${tone(glyphs.marker, "accent")} ${line}`,
 		connection: (line) =>
 			`${tone(glyphs.marker, "accent")} ${ink(line.url, { fg: PALETTE.frost })}  ${tone(`from ${line.source}`, "muted")}  ${tone(`PostgreSQL ${shortVersion(line.version)}`, "muted")}`,
@@ -153,7 +162,7 @@ function fitLines(body: string, width: number): string {
 		.join("\n");
 }
 
-function field(label: string, value: string, width: number, tone: (text: string, name: Tone) => string): string {
+function field(label: string, value: string, width: number, tone: ToneText): string {
 	const indent = Math.max(GUTTER, visibleWidth(label)) + 2;
 	const [first = "", ...rest] = wrapVisible(value, Math.max(20, width - indent));
 	const hanging = rest.map((line) => `${" ".repeat(indent)}${line}`);
@@ -163,14 +172,14 @@ function field(label: string, value: string, width: number, tone: (text: string,
 
 const PLAN_NODE = /^(\s*(?:->\s+)?)([A-Z][\w ]*?(?: on \S+| using \S+(?: on \S+)?)?)(\s{2}\(cost=.*)$/;
 
-function planText(text: string, width: number, tone: (text: string, name: Tone) => string): string {
+function planText(text: string, width: number, tone: ToneText): string {
 	return text
 		.split("\n")
 		.flatMap((line) => hang(planLine(line, tone), width, leadingSpaces(line) + 4))
 		.join("\n");
 }
 
-function planLine(line: string, tone: (text: string, name: Tone) => string): string {
+function planLine(line: string, tone: ToneText): string {
 	const node = PLAN_NODE.exec(line);
 
 	if (!node) return tone(line, "muted");
@@ -186,22 +195,16 @@ function hang(line: string, width: number, indent: number): string[] {
 	return [first, ...rest.map((part) => `${" ".repeat(indent)}${part}`)];
 }
 
-function badge(decision: Decision, ink: (text: string, style: Paint) => string): string {
+function badge(decision: Decision, ink: Ink): string {
 	return ink(` ${decision.toUpperCase()} `, { fg: PALETTE.ink, bg: DECISION_COLOR[decision], bold: true });
 }
 
-function changeTone(text: string, tone: (text: string, name: Tone) => string): string {
+function changeTone(text: string, tone: ToneText): string {
 	if (text.startsWith("-")) return tone(text, "good");
 
 	if (text.startsWith("+") || text === "new" || text === "DIFFERENT") return tone(text, "bad");
 
 	return tone(text, "muted");
-}
-
-interface Pens {
-	glyphs: Glyphs;
-	ink: (text: string, style: Paint) => string;
-	tone: (text: string, name: Tone) => string;
 }
 
 function findingGroups(items: FindingItem[], width: number, { glyphs, ink, tone }: Pens): string {
@@ -223,12 +226,7 @@ function findingGroups(items: FindingItem[], width: number, { glyphs, ink, tone 
 	}).join("\n");
 }
 
-function deltaBars(
-	bars: DeltaBar[],
-	glyphs: Glyphs,
-	ink: (text: string, style: Paint) => string,
-	tone: (text: string, name: Tone) => string,
-): string {
+function deltaBars(bars: DeltaBar[], { glyphs, ink, tone }: Pens): string {
 	const labelWidth = Math.max(...bars.map((bar) => visibleWidth(bar.label)));
 	const valueWidth = Math.max(...bars.flatMap((bar) => [visibleWidth(bar.beforeText), visibleWidth(bar.afterText)]));
 	const lines = bars.flatMap((bar) => {
@@ -262,7 +260,7 @@ function shortVersion(version: string): string {
 
 const HELP_FLAG = /^( {2})(-[^ ].*?|[a-z][\w-]*(?: [^ ]+)?)( {2,})(.*)$/;
 
-function helpText(text: string, width: number, tone: (text: string, name: Tone) => string): string {
+function helpText(text: string, width: number, tone: ToneText): string {
 	return text
 		.split("\n")
 		.flatMap((source) => {
@@ -287,7 +285,7 @@ function leadingSpaces(line: string): number {
 	return line.length - line.trimStart().length;
 }
 
-function helpLine(line: string, tone: (text: string, name: Tone) => string): string {
+function helpLine(line: string, tone: ToneText): string {
 	if (line.startsWith("khazad: ")) return `${tone("khazad", "accent")}${tone(line.slice(6), "muted")}`;
 
 	if (line.startsWith("khazad ")) return `${tone("khazad", "accent")} ${tone(line.slice(7), "strong")}`;

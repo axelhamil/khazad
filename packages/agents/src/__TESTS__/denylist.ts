@@ -4,7 +4,7 @@
  * calls them. An entry ending in a letter matches a whole word, case sensitive ("Read" but not
  * "Reading"); an entry ending in `_` or `.` matches as a prefix (`mcp__context7`).
  */
-export const HARNESS_TOOL_DENYLIST: readonly string[] = [
+const HARNESS_TOOL_DENYLIST: readonly string[] = [
 	"Read",
 	"Edit",
 	"MultiEdit",

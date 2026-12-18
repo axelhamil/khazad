@@ -1,14 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isObject, type JsonObject } from "@packages/kit/values";
 import { outputJsonSchema, parseEnvelope, SCHEMA_VERSION } from "../envelope.ts";
 import { RULE_IDS } from "../rule-ids.ts";
-
-type JsonObject = Record<string, unknown>;
-
-function isObject(value: unknown): value is JsonObject {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function branches(): JsonObject[] {
 	const anyOf = outputJsonSchema().anyOf;

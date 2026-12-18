@@ -3,8 +3,7 @@ import type { Tx } from "./connection.ts";
 
 const TOP_VALUES = 5;
 
-/** Planner settings shown by probe, in display order. */
-export const KEY_SETTINGS = [
+const KEY_SETTINGS = [
 	"jit",
 	"jit_above_cost",
 	"track_io_timing",
@@ -18,8 +17,7 @@ export const KEY_SETTINGS = [
 	"max_parallel_workers_per_gather",
 ];
 
-/** Extensions probe and investigate report, in display order. */
-export const WATCHED_EXTENSIONS = [
+const WATCHED_EXTENSIONS = [
 	"pg_stat_statements",
 	"hypopg",
 	"index_advisor",
@@ -100,7 +98,7 @@ export const FK_WITHOUT_INDEX = `k.contype = 'f'
 	      AND (string_to_array(i.indkey::text, ' ')::int2[])[1:cardinality(k.conkey)] @> k.conkey
 	      AND (string_to_array(i.indkey::text, ' ')::int2[])[1:cardinality(k.conkey)] <@ k.conkey)`;
 
-/** Values and sources of planner settings, in the given order. */
+/** Values and sources of planner settings, in the given order (default: the ones probe shows). */
 export async function readSettings(tx: Tx, settings: string[] = KEY_SETTINGS): Promise<JsonObject[]> {
 	const names = settings.map((name) => `'${name}'`).join(", ");
 
@@ -109,7 +107,7 @@ export async function readSettings(tx: Tx, settings: string[] = KEY_SETTINGS): P
 	);
 }
 
-/** Watched extensions with their available and installed versions, in WATCHED_EXTENSIONS order. */
+/** The extensions probe and investigate report, with their available and installed versions, in display order. */
 export async function readExtensions(tx: Tx): Promise<JsonObject[]> {
 	const names = WATCHED_EXTENSIONS.map((name) => `'${name}'`).join(", ");
 
@@ -227,40 +225,41 @@ export interface IndexKeys {
 
 /** Valid indexes of the given `schema.name` tables, ordered by table then index name. */
 export async function readIndexKeys(tx: Tx, tables: string[]): Promise<IndexKeys[]> {
-	const rows = await tx.rows(
-		`SELECT c.relname AS name, n.nspname || '.' || t.relname AS table_name, am.amname AS method,
-		        i.indisunique AS is_unique, coalesce(pg_get_expr(i.indpred, i.indrelid), '') AS predicate,
-		        ARRAY(SELECT coalesce(a.attname::text, '') FROM generate_series(0, i.indnkeyatts - 1) k
-		              LEFT JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[k] AND i.indkey[k] <> 0
-		              ORDER BY k) AS key_columns,
-		        ARRAY(SELECT CASE WHEN i.indoption[k] & 1 = 1 THEN 'desc' ELSE 'asc' END
-		              FROM generate_series(0, i.indnkeyatts - 1) k ORDER BY k) AS key_orders
-		 FROM pg_index i
-		 JOIN pg_class c ON c.oid = i.indexrelid
-		 JOIN pg_class t ON t.oid = i.indrelid
-		 JOIN pg_namespace n ON n.oid = t.relnamespace
-		 JOIN pg_am am ON am.oid = c.relam
-		 WHERE i.indisvalid AND n.nspname || '.' || t.relname = ANY($1::text[])
-		 ORDER BY table_name, name`,
-		[textArray(tables)],
-	);
+	const rows = await tx.rows(INDEX_KEYS_SQL, [textArray(tables)]);
 
-	return rows.map((row) => {
-		const orders = strList(row, "key_orders");
-		const predicate = str(row, "predicate");
+	return rows.map(toIndexKeys);
+}
 
-		return {
-			name: str(row, "name"),
-			table: str(row, "table_name"),
-			method: str(row, "method"),
-			keys: strList(row, "key_columns").map((column, position) => ({
-				column: column === "" ? undefined : column,
-				order: orders[position] === "desc" ? "desc" : "asc",
-			})),
-			unique: bool(row, "is_unique"),
-			partial: predicate === "" ? undefined : predicate,
-		};
-	});
+const INDEX_KEYS_SQL = `
+	SELECT c.relname AS name, n.nspname || '.' || t.relname AS table_name, am.amname AS method,
+	       i.indisunique AS is_unique, coalesce(pg_get_expr(i.indpred, i.indrelid), '') AS predicate,
+	       ARRAY(SELECT coalesce(a.attname::text, '') FROM generate_series(0, i.indnkeyatts - 1) k
+	             LEFT JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[k] AND i.indkey[k] <> 0
+	             ORDER BY k) AS key_columns,
+	       ARRAY(SELECT CASE WHEN i.indoption[k] & 1 = 1 THEN 'desc' ELSE 'asc' END
+	             FROM generate_series(0, i.indnkeyatts - 1) k ORDER BY k) AS key_orders
+	FROM pg_index i
+	JOIN pg_class c ON c.oid = i.indexrelid
+	JOIN pg_class t ON t.oid = i.indrelid
+	JOIN pg_namespace n ON n.oid = t.relnamespace
+	JOIN pg_am am ON am.oid = c.relam
+	WHERE i.indisvalid AND n.nspname || '.' || t.relname = ANY($1::text[])
+	ORDER BY table_name, name`;
+
+function toIndexKeys(row: JsonObject): IndexKeys {
+	const orders = strList(row, "key_orders");
+
+	return {
+		name: str(row, "name"),
+		table: str(row, "table_name"),
+		method: str(row, "method"),
+		keys: strList(row, "key_columns").map((column, position) => ({
+			column: column || undefined,
+			order: orders[position] === "desc" ? "desc" : "asc",
+		})),
+		unique: bool(row, "is_unique"),
+		partial: str(row, "predicate") || undefined,
+	};
 }
 
 /**

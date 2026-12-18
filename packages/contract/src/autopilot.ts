@@ -1,3 +1,4 @@
+import { ERROR_KINDS } from "@packages/kit/errors";
 import { z } from "zod";
 import { parseStored, type StateParse } from "./state.ts";
 import { type VerifierVerdict, VerifierVerdictSchema } from "./verifier.ts";
@@ -42,12 +43,7 @@ export const AUTOPILOT_STAGES = [
 /** One stage of the autopilot pipeline. */
 export type AutopilotStage = (typeof AUTOPILOT_STAGES)[number];
 
-/**
- * `analysis.json`, written by the proposing agent from the dossier: a candidate for `khazad verify`
- * (`indexes` DDL, a rewritten `afterQuery`, the `params` to verify on, else verify picks hot, cold, rare
- * and largest tenant), or `no_fix` with its reason. Contract: a proposal carries an index or a rewrite.
- */
-export const AnalysisSchema = z
+const AnalysisSchema = z
 	.discriminatedUnion("decision", [
 		z.strictObject({
 			decision: z.literal("propose"),
@@ -63,14 +59,18 @@ export const AnalysisSchema = z
 	})
 	.meta({ id: "AutopilotAnalysis" });
 
-/** A validated `analysis.json`. */
+/**
+ * A validated `analysis.json`, written by the proposing agent from the dossier: a candidate for `khazad verify`
+ * (`indexes` DDL, a rewritten `afterQuery`, the `params` to verify on, else verify picks hot, cold, rare
+ * and largest tenant), or `no_fix` with its reason. Contract: a proposal carries an index or a rewrite.
+ */
 export type Analysis = z.infer<typeof AnalysisSchema>;
 
 /** `failure.json`: the stage a query failed at, the error kind (the exit code it would have) and the message. */
 export const StageFailureSchema = z
 	.strictObject({
 		stage: z.enum(AUTOPILOT_STAGES),
-		code: z.enum(["usage", "unsafe_target", "database", "runtime"]).describe("the error kind, its exit code"),
+		code: z.enum(ERROR_KINDS).describe("the error kind, its exit code"),
 		message: z.string(),
 	})
 	.meta({ id: "AutopilotFailure" });
@@ -78,15 +78,14 @@ export const StageFailureSchema = z
 /** A typed stage failure of one query. */
 export type StageFailure = z.infer<typeof StageFailureSchema>;
 
-/** `run.json`: what a resumed run keeps from the first invocation. */
-export const RunManifestSchema = z.strictObject({
+const RunManifestSchema = z.strictObject({
 	id: z.string().min(1),
 	startedAt: z.iso.datetime(),
 	top: z.number().int().positive(),
 	readsOnly: z.boolean().optional().describe("--reads-only: writes are left out of the top"),
 });
 
-/** A validated `run.json`. */
+/** A validated `run.json`: what a resumed run keeps from the first invocation. */
 export type RunManifest = z.infer<typeof RunManifestSchema>;
 
 /** Parses `analysis.json`. Contract: never throws; a bad text is `{ ok: false, reason }`. */
@@ -104,11 +103,7 @@ export function parseRunManifest(text: string): StateParse<RunManifest> {
 	return parseStored(text, RunManifestSchema);
 }
 
-/**
- * One line of `agent-calls.jsonl`: an agent CLI call the engine made at a hook, its duration and the tokens
- * and cost the CLI reported (zero when it reported none). The report totals them over the whole run.
- */
-export const AgentCallSchema = z
+const AgentCallSchema = z
 	.strictObject({
 		statement: z.string(),
 		hook: z.enum(["analysis", "verdict"]),
@@ -125,7 +120,10 @@ export const AgentCallSchema = z
 	})
 	.meta({ id: "AutopilotAgentCall" });
 
-/** A validated line of `agent-calls.jsonl`. */
+/**
+ * A validated line of `agent-calls.jsonl`: an agent CLI call the engine made at a hook, its duration and the tokens
+ * and cost the CLI reported (zero when it reported none). The report totals them over the whole run.
+ */
 export type AgentCall = z.infer<typeof AgentCallSchema>;
 
 /** Parses one line of `agent-calls.jsonl`. Contract: never throws. */

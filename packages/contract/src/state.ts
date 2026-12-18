@@ -46,18 +46,7 @@ export const BaselineSchema = z.strictObject({
 /** A validated baseline file. */
 export type Baseline = z.infer<typeof BaselineSchema>;
 
-/** One accepted finding of the baseline. */
-export type AcceptedFinding = z.infer<typeof AcceptedFindingSchema>;
-
-/** One statement checked fine in the baseline. */
-export type CheckedFine = z.infer<typeof CheckedFineSchema>;
-
-/**
- * One line of `.khazad/runs.jsonl`, written by `--record`. `findings` carry the finding fingerprint
- * and the fingerprint of its statement; `statements` every statement the run measured; `verdicts`
- * the keep or reject decisions. Fingerprints and ids only: never a query, a parameter or a result.
- */
-export const LedgerLineSchema = z.strictObject({
+const LedgerLineSchema = z.strictObject({
 	schemaVersion: z.literal(STATE_VERSION),
 	id: z.string().min(1),
 	at: z.iso.datetime(),
@@ -75,7 +64,11 @@ export const LedgerLineSchema = z.strictObject({
 	verdicts: z.array(z.string()),
 });
 
-/** A validated ledger line. */
+/**
+ * A validated line of `.khazad/runs.jsonl`, written by `--record`. `findings` carry the finding fingerprint
+ * and the fingerprint of its statement; `statements` every statement the run measured; `verdicts`
+ * the keep or reject decisions. Fingerprints and ids only: never a query, a parameter or a result.
+ */
 export type LedgerLine = z.infer<typeof LedgerLineSchema>;
 
 /** Outcome of reading a stored text: the value, or the one-line reason it is unusable. */

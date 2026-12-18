@@ -6,7 +6,7 @@ import { type Token, tokenize } from "./sql-text.ts";
  * normalization or the hashed fields bumps it: an old baseline then matches nothing instead of
  * silently matching the wrong finding.
  */
-export const FINGERPRINT_VERSION = 1;
+const FINGERPRINT_VERSION = 1;
 
 const HASH_LENGTH = 16;
 const NUMERIC_PIECE = /^[0-9.]$/;

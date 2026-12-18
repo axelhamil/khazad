@@ -1,14 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { budgetProblems, estimateTokens, TOKEN_BUDGET } from "../token-budget.ts";
-
-describe("estimateTokens", () => {
-	test("is the character count over 4, rounded up, and deterministic", () => {
-		expect(estimateTokens("")).toBe(0);
-		expect(estimateTokens("abcd")).toBe(1);
-		expect(estimateTokens("abcde")).toBe(2);
-		expect(estimateTokens("abcde")).toBe(estimateTokens("abcde"));
-	});
-});
+import { budgetProblems, TOKEN_BUDGET } from "../token-budget.ts";
 
 describe("budgetProblems", () => {
 	test("is empty at the budget and names the file one token above it", () => {

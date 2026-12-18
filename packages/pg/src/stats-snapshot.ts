@@ -1,34 +1,11 @@
+import type { StatsSnapshot } from "@packages/contract/stats-snapshot";
 import { UsageError } from "@packages/kit/errors";
 import { bool, type JsonObject, num, numList, optNum, str, strList } from "@packages/kit/values";
 import type { Tx } from "./connection.ts";
 
-/** Planner statistics of one column: numbers, plus the most common values only when asked. */
-export interface ColumnSnapshot {
-	name: string;
-	type: string;
-	notNull: boolean;
-	nullFrac: number;
-	nDistinct: number;
-	correlation: number;
-	mcv: { freqs: number[]; values?: string[] } | null;
-}
-
-/** A foreign key of a table, by column names. */
-export interface ForeignKeySnapshot {
-	columns: string[];
-	refSchema: string;
-	refTable: string;
-	refColumns: string[];
-}
-
-/** Row estimate, columns and foreign keys of one table. */
-export interface TableSnapshot {
-	schema: string;
-	name: string;
-	rows: number;
-	columns: ColumnSnapshot[];
-	foreignKeys: ForeignKeySnapshot[];
-}
+type TableSnapshot = StatsSnapshot["tables"][number];
+type ColumnSnapshot = TableSnapshot["columns"][number];
+type ForeignKeySnapshot = TableSnapshot["foreignKeys"][number];
 
 /**
  * Reads the planner statistics (`pg_class.reltuples`, `pg_stats`) and the foreign keys of `tables`

@@ -141,10 +141,11 @@ function describeWithTier(spec: AgentSpec): string {
 	return `${spec.description} It works on ${tier}.`;
 }
 
-function markdown(header: (string | undefined)[], prompt: string): string {
+/** A generated Markdown file: the header lines that are set as frontmatter, `MARKDOWN_MARKER`, then `body`. */
+export function markdown(header: (string | undefined)[], body: string): string {
 	const frontmatter = header.filter((line) => line !== undefined).join("\n");
 
-	return `---\n${frontmatter}\n---\n${MARKDOWN_MARKER}\n\n${prompt}`;
+	return `---\n${frontmatter}\n---\n${MARKDOWN_MARKER}\n\n${body}`;
 }
 
 function tomlMultiline(text: string): string {

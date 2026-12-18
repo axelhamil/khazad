@@ -1,5 +1,5 @@
 import type { CommandSpec } from "./command.schema.ts";
-import { CODEX_READ_ONLY, type GeneratedFile, type Harness, MARKDOWN_MARKER } from "./generate.ts";
+import { CODEX_READ_ONLY, type GeneratedFile, type Harness, markdown } from "./generate.ts";
 
 const CLAUDE_OPENCODE_ARGUMENTS = "## Arguments\n\n$ARGUMENTS\n";
 const CODEX_ARGUMENTS = "## Arguments\n\nThe text the user wrote after the skill name; none means the default above.\n";
@@ -28,7 +28,7 @@ function claudeCommand(spec: CommandSpec, prompt: string): GeneratedFile {
 
 	return {
 		relativePath: `commands/claude/${spec.name}.md`,
-		content: document(header, `${prompt}\n${CLAUDE_OPENCODE_ARGUMENTS}`),
+		content: markdown(header, `${prompt}\n${CLAUDE_OPENCODE_ARGUMENTS}`),
 	};
 }
 
@@ -37,7 +37,7 @@ function opencodeCommand(spec: CommandSpec, prompt: string): GeneratedFile {
 
 	return {
 		relativePath: `commands/opencode/${spec.name}.md`,
-		content: document(header, `${prompt}\n${CLAUDE_OPENCODE_ARGUMENTS}`),
+		content: markdown(header, `${prompt}\n${CLAUDE_OPENCODE_ARGUMENTS}`),
 	};
 }
 
@@ -47,12 +47,6 @@ function codexSkill(spec: CommandSpec, prompt: string): GeneratedFile {
 
 	return {
 		relativePath: `commands/codex/${spec.name}/SKILL.md`,
-		content: document(header, `${prompt}${readOnly}\n${CODEX_ARGUMENTS}`),
+		content: markdown(header, `${prompt}${readOnly}\n${CODEX_ARGUMENTS}`),
 	};
-}
-
-function document(header: (string | undefined)[], body: string): string {
-	const frontmatter = header.filter((line) => line !== undefined).join("\n");
-
-	return `---\n${frontmatter}\n---\n${MARKDOWN_MARKER}\n\n${body}`;
 }

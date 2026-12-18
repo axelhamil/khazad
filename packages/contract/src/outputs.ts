@@ -183,14 +183,9 @@ export const FindingSchema = z
 	})
 	.meta({ id: "Finding" });
 
-/**
- * One schema health finding of `audit`: a `Finding` whose `node` is the index, constraint or table it
- * names, `numbers` its evidence (size, counters age), and `fix` the Drizzle schema change, never SQL for an index.
- */
-export const AuditFindingSchema = FindingSchema.extend({ fix: z.string().optional() }).meta({ id: "AuditFinding" });
+const AuditFindingSchema = FindingSchema.extend({ fix: z.string().optional() }).meta({ id: "AuditFinding" });
 
-/** Keep or reject decision of `compare`, with the rule that decided and the relative buffer and time changes. */
-export const VerdictSchema = z
+const VerdictSchema = z
 	.object({
 		decision: z.enum(["keep", "keep (time only)", "reject", "reject (noise)"]),
 		rule: z.string(),
@@ -341,16 +336,20 @@ const StatsOutputSchema = z.strictObject({
  * function, schema, extension, column), with `scope` saying whether it follows the migrations to prod
  * (`schema`) or is a fact of this server to check on prod by hand (`environment`).
  */
-export const SecurityFindingSchema = FindingSchema.extend({ scope: z.enum(["schema", "environment"]) }).meta({
+const SecurityFindingSchema = FindingSchema.extend({ scope: z.enum(["schema", "environment"]) }).meta({
 	id: "SecurityFinding",
 });
+
+const NotCheckedSchema = z
+	.strictObject({ rules: z.array(z.enum(RULE_IDS)), reason: z.string() })
+	.meta({ id: "NotChecked" });
 
 const SecurityAuditSchema = z
 	.strictObject({
 		appRole: z.string().nullable().describe("role the role rules were checked for, null when none was given"),
 		findings: z.array(SecurityFindingSchema),
 		notChecked: z
-			.array(z.strictObject({ rules: z.array(z.enum(RULE_IDS)), reason: z.string() }))
+			.array(NotCheckedSchema)
 			.describe("rules left unchecked, never a silent pass: missing app role or unreadable catalog"),
 	})
 	.meta({ id: "SecurityAudit" });
@@ -437,10 +436,6 @@ const PrismaOutputSchema = z.union([
 const InstalledPackageSchema = z
 	.strictObject({ version: z.string(), path: z.string() })
 	.meta({ id: "InstalledPackage" });
-
-const NotCheckedSchema = z
-	.strictObject({ rules: z.array(z.enum(RULE_IDS)), reason: z.string() })
-	.meta({ id: "NotChecked" });
 
 const SecurityOutputSchema = z.strictObject({
 	repo: z.string(),
@@ -529,6 +524,15 @@ const SpreadSchema = z
 	.object({ cold: z.number().describe("the first run"), median: z.number(), min: z.number(), max: z.number() })
 	.meta({ id: "Spread" });
 
+const ParamValueSchema = z.strictObject({
+	param: z.number(),
+	column: z.string(),
+	type: z.string(),
+	operator: z.string(),
+	value: z.unknown(),
+	rule: z.string(),
+});
+
 const InvestigatedStatementSchema = z.strictObject({
 	position: z.number(),
 	calls: z.number(),
@@ -538,16 +542,7 @@ const InvestigatedStatementSchema = z.strictObject({
 		z.strictObject({
 			name: z.enum(["hot", "cold", "rare", "given"]),
 			params: z.array(z.unknown()),
-			values: z.array(
-				z.strictObject({
-					param: z.number(),
-					column: z.string(),
-					type: z.string(),
-					operator: z.string(),
-					value: z.unknown(),
-					rule: z.string(),
-				}),
-			),
+			values: z.array(ParamValueSchema),
 		}),
 	),
 	tables: z.array(
@@ -684,12 +679,7 @@ const VerifyScenarioSchema = z
 		name: z.enum(["given", "hot", "cold", "rare", "largest_tenant"]),
 		params: z.array(z.unknown()),
 		values: z.array(
-			z.strictObject({
-				param: z.number(),
-				column: z.string(),
-				type: z.string(),
-				operator: z.string(),
-				value: z.unknown(),
+			ParamValueSchema.extend({
 				rule: z.string().describe("how the value was picked, `most_common_vals[1]`, `largest tenant`"),
 			}),
 		),
