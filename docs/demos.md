@@ -1,6 +1,18 @@
 # Demos
 
-Real recordings in a terminal, each a problem, the khazad run, then the fix. Pause, seek or go fullscreen; the commands and outputs are those of the run, at reading pace.
+The film first, then real recordings in a terminal: each a problem, the khazad run, then the fix. Pause, seek or go fullscreen; the commands and outputs are those of the run, at reading pace.
+
+## The film
+
+Thirteen short examples in 3 min 14 s: queries that read too much, a filter that disappears, a migration that blocks writes, an update on the wrong rows, a slow delete, two fixes khazad rejects, and khazad plugged into Codex over MCP. Every number comes from a real run on a local database, the agent sessions are real ones, and cuts are marked "…". Same film in two languages.
+
+English:
+
+https://github.com/user-attachments/assets/3f7d10ef-27a0-4c06-96ac-24cf4d6f2b17
+
+Version française :
+
+https://github.com/user-attachments/assets/d6a6eda4-996f-4073-8209-b4e74ec2f983
 
 ## Tour
 
