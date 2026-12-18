@@ -3,7 +3,7 @@ import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { type Envelope, parseEnvelope } from "@packages/contract/envelope";
 import { EXIT, type ExitCode } from "@packages/contract/exit-codes";
-import { FindingSchema, outputSchemas } from "@packages/contract/outputs";
+import { outputSchemas } from "@packages/contract/outputs";
 import type { RuleId } from "@packages/contract/rule-ids";
 import { describeError, errorKind, UsageError } from "@packages/kit/errors";
 import { isObject } from "@packages/kit/values";
@@ -11,29 +11,22 @@ import { assertLocalDatabase } from "@packages/pg/guard";
 import { startHypopgContainer } from "@packages/test/hypopg-server";
 import { DEFECTS, type Defect, NOISY_RULES, objectKey } from "./defects.ts";
 import { loadEvalDatabase } from "./eval-database.ts";
+import { type Finding, findingsIn } from "./findings.ts";
+import { spawnKhazad } from "./khazad-process.ts";
 import { type AdvisorWinner, type DefectResult, score } from "./score.ts";
 
 const ROOT = join(import.meta.dir, "..");
-const CLI = join(ROOT, "apps", "cli", "src", "main.ts");
 const CONTAINER = "khazad-eval-pg18";
-
-type Finding = ReturnType<typeof FindingSchema.parse>;
 
 /**
  * Runs one defect through the khazad binary, as a user would, with `--url` and `--json`, and judges
  * its output against the manifest; a failed run also gets the first stderr line of khazad as a reason.
  */
 export async function runDefect(defect: Defect, url: string): Promise<DefectResult> {
-	const run = Bun.spawn(["bun", CLI, defect.command, ...defect.args, "--url", url, "--json"], {
-		cwd: ROOT,
-		stdout: "pipe",
-		stderr: "pipe",
-	});
-	const [stdout, stderr, exitCode] = await Promise.all([
-		new Response(run.stdout).text(),
-		new Response(run.stderr).text(),
-		run.exited,
-	]);
+	const { stdout, stderr, exitCode } = await spawnKhazad(
+		[defect.command, ...defect.args, "--url", url, "--json"],
+		ROOT,
+	);
 	const result = judge(defect, exitCode, stdout);
 	const firstError = stderr.split("\n").find((line) => line.trim() !== "");
 
@@ -214,29 +207,6 @@ function fingerprintsIn(findings: Finding[]): string[] {
 		.flatMap((finding) => (finding.fingerprint ? [finding.fingerprint] : []));
 
 	return [...new Set(fingerprints)].sort();
-}
-
-/** Every finding under a `findings` array of the result. */
-function findingsIn(value: unknown): Finding[] {
-	const findings: Finding[] = [];
-	const visit = (node: unknown, key?: string): void => {
-		if (Array.isArray(node)) {
-			for (const item of node) {
-				const finding = key === "findings" ? FindingSchema.safeParse(item) : undefined;
-
-				if (finding?.success) findings.push(finding.data);
-				else visit(item);
-			}
-
-			return;
-		}
-
-		if (isObject(node)) for (const [child, inner] of Object.entries(node)) visit(inner, child);
-	};
-
-	visit(value);
-
-	return findings;
 }
 
 function winnerIn(result: unknown): AdvisorWinner | undefined {

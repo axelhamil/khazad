@@ -22,6 +22,8 @@
 		"check:package": "bun infra/checks/check-package.ts",
 		"build:package": "bun infra/checks/build-package.ts",
 		"bench:run": "bun bench/run.ts",
+		"eval:real": "bun bench/real-app-run.ts",
+		"eval:agent": "bun bench/agent-eval.ts",
 		"prepare": "husky"
 	},
 	"devDependencies": {

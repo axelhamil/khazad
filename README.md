@@ -20,6 +20,7 @@
     <td>
       <a href="https://github.com/axelhamil/khazad/actions/workflows/ci.yml"><img alt="ci" src="https://img.shields.io/github/actions/workflow/status/axelhamil/khazad/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=ci"></a>
       <a href="bench/AGENTS.md"><img alt="planted defects" src="https://img.shields.io/badge/planted%20defects-0%20false%20alarm-3F4D66?style=flat-square&logo=postgresql&logoColor=white"></a>
+      <a href="docs/eval/real-app.md"><img alt="real app eval" src="https://img.shields.io/badge/real%20app-16%2F18%20detected%2C%206%20false%20alarms-3F4D66?style=flat-square&logo=postgresql&logoColor=white"></a>
     </td>
   </tr>
   <tr>
@@ -384,6 +385,23 @@ In a terminal khazad draws colors, a live progress line on stderr while it measu
 | `3` | Unsafe target: the URL guard refused the database, no connection opened |
 | `4` | Database or runtime error (unreachable server, failed statement), even with `--fail-on` |
 
+## Eval on a real app
+
+Planted defects prove the rules fire; a real codebase shows what they miss and where they cry wolf. khazad is measured on [nextjs/saas-starter](https://github.com/nextjs/saas-starter) (MIT), cloned at a pinned commit, never vendored, seeded at mid-size SaaS scale (1,000,000 activity rows), against a set labeled by hand from its code: 18 defects (6 foreign keys without an index, 8 whole-table reads among its 13 read queries, 3 tenant tables without row level security, a drizzle-orm version inside a CVE).
+
+```text
+$ pnpm eval:real
+MISS sign-in:Seq Scan on team_members (known: the Limit stops the scan after the user's row ...: only estimate_off fires, on the wrong cause)
+MISS invite-existing-invitation:Seq Scan on invitations (known: 582 pages, under SEQ_SCAN_MIN_PAGES (1,000) ...)
+score: detected 16/18, falseAlarms 6 (known 6, new 0), precision 0.73
+```
+
+The 6 false alarms are 5 `tenant_predicate_missing` on membership lookups (the queries that find the tenant) and 1 `estimate_off` on a scan a `LIMIT` cut short. CI (`eval-real.yml`, on `main` and nightly, no secret) fails on any finding the labels do not explain and on any lost detection.
+
+The agent eval (`pnpm eval:agent`, on demand, it costs money) runs `/khazad-autopilot` in Claude Code with a pinned model on the same app and writes [precision, tokens and cost per query](docs/eval/agent-eval.md). Its first finding is a khazad gap: the autopilot investigate stage fails on every Drizzle read, whose `LIMIT $n` and normalized literals have no column to draw a value from ([known limitations](docs/known-limitations.md)), so the agent had nothing to propose. Method, labels and how to reproduce: [docs/eval/real-app.md](docs/eval/real-app.md).
+
+To reproduce: `pnpm install`, Docker running, then `pnpm eval:real` (clones into the system temp dir, or `--dir`; `--url` for your own local server).
+
 ## Safety
 
 khazad guards against accidents in good-faith SQL and ORM code, not against adversarial input. It refuses non-local hosts, rolls back every unit of work and rejects transaction control in setups and snippets. Some effects survive a rollback by PostgreSQL design (`ANALYZE` statistics, sequences, `dblink_exec`, `COPY ... PROGRAM`). [SECURITY.md](SECURITY.md) lists exactly what is and is not guaranteed, and how to report a vulnerability.
@@ -397,7 +415,8 @@ khazad guards against accidents in good-faith SQL and ORM code, not against adve
 | [SECURITY.md](SECURITY.md) | the threat model: what is guaranteed, what is not, how to report a vulnerability; what `khazad security` checks in your project |
 | [known limitations](docs/known-limitations.md) | the gaps khazad knows about, each with its reason |
 | [GitHub Action](docs/github-action.md) | run khazad on pull requests: inputs, SARIF, comment, fork limits |
-| [roadmap](docs/roadmap/ROADMAP.md) | what comes next: an eval on a real Drizzle app |
+| [real app eval](docs/eval/real-app.md) | how khazad scores on a real open-source Drizzle app: labeled set, method, misses and false alarms, agent precision and cost |
+| [roadmap](docs/roadmap/ROADMAP.md) | every ticket of the roadmap is done; the gaps the real app eval found are in the known limitations |
 | [research](docs/research/report.md) | why khazad exists and how it compares with existing tools |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | setup, the checks, adding a rule or a planted defect |
 

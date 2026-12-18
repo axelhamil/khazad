@@ -16,35 +16,46 @@ const EVAL_MARK = "created by khazad bench:run";
  * the bench's comment, else a UsageError, so `--url` never drops a database the bench did not create.
  */
 export async function loadEvalDatabase(serverUrl: string): Promise<string> {
-	const evalUrl = new URL(serverUrl);
+	const evalUrl = await recreateOwnDatabase(serverUrl, EVAL_DATABASE, EVAL_MARK);
 
-	evalUrl.pathname = `/${EVAL_DATABASE}`;
+	await commitSql(evalUrl, await Bun.file(EVAL_SCHEMA).text());
+	await commitSql(evalUrl, await Bun.file(EVAL_SECURITY).text());
+	await commitSql(evalUrl, await Bun.file(EVAL_SEED).text());
+	await commitSql(evalUrl, "ANALYZE");
 
-	await assertOwnDatabase(serverUrl);
-	await commitSql(serverUrl, `DROP DATABASE IF EXISTS ${EVAL_DATABASE} WITH (FORCE)`);
-	await commitSql(serverUrl, `CREATE DATABASE ${EVAL_DATABASE}`);
-	await commitSql(serverUrl, `COMMENT ON DATABASE ${EVAL_DATABASE} IS '${EVAL_MARK}'`);
-
-	if (await hasHypopg(evalUrl.href)) await commitSql(evalUrl.href, "CREATE EXTENSION hypopg");
-
-	await commitSql(evalUrl.href, await Bun.file(EVAL_SCHEMA).text());
-	await commitSql(evalUrl.href, await Bun.file(EVAL_SECURITY).text());
-	await commitSql(evalUrl.href, await Bun.file(EVAL_SEED).text());
-	await commitSql(evalUrl.href, "ANALYZE");
-
-	return evalUrl.href;
+	return evalUrl;
 }
 
-async function assertOwnDatabase(serverUrl: string): Promise<void> {
+/**
+ * Drops and recreates database `name` on the server of `serverUrl`, marks it with the comment `mark` and installs
+ * HypoPG when the server has it. Returns its URL. Contract: an existing `name` is dropped only when it carries
+ * `mark`, else a UsageError, so a `--url` server never loses a database the bench did not create.
+ */
+export async function recreateOwnDatabase(serverUrl: string, name: string, mark: string): Promise<string> {
+	const url = new URL(serverUrl);
+
+	url.pathname = `/${name}`;
+
+	await assertOwnDatabase(serverUrl, name, mark);
+	await commitSql(serverUrl, `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+	await commitSql(serverUrl, `CREATE DATABASE ${name}`);
+	await commitSql(serverUrl, `COMMENT ON DATABASE ${name} IS '${mark}'`);
+
+	if (await hasHypopg(url.href)) await commitSql(url.href, "CREATE EXTENSION hypopg");
+
+	return url.href;
+}
+
+async function assertOwnDatabase(serverUrl: string, name: string, mark: string): Promise<void> {
 	const [existing] = await queryRows(
 		serverUrl,
-		`SELECT shobj_description(oid, 'pg_database') AS mark FROM pg_database WHERE datname = '${EVAL_DATABASE}'`,
+		`SELECT shobj_description(oid, 'pg_database') AS mark FROM pg_database WHERE datname = '${name}'`,
 	);
 
-	if (!isObject(existing) || existing.mark === EVAL_MARK) return;
+	if (!isObject(existing) || existing.mark === mark) return;
 
 	throw new UsageError(
-		`database ${EVAL_DATABASE} exists and was not created by bench:run: drop it yourself or pass another --url`,
+		`database ${name} exists and was not created by the bench: drop it yourself or pass another --url`,
 	);
 }
 

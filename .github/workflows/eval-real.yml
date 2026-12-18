@@ -1,0 +1,40 @@
+name: Eval on a real app
+
+# khazad on nextjs/saas-starter at a pinned commit, against the committed hand labeled set (bench/real-app-labels.ts).
+# Fails on a finding no label explains or a labeled defect no longer detected. Needs no secret.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: eval-real-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  eval-real:
+    name: Eval on saas-starter (PostgreSQL 18)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build the PostgreSQL 18 image with HypoPG
+        run: docker compose build pg18
+
+      - run: pnpm eval:real --dir "$RUNNER_TEMP/saas-starter"
