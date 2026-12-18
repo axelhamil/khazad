@@ -90,6 +90,18 @@ describe("exit codes", () => {
 		TIMEOUT,
 	);
 
+	test(
+		"a statement the server refuses exits 4 with its own error, not the aborted transaction that follows",
+		async () => {
+			const run = await khazad(["investigate", "--url", url18, "-e", "SELECT 1/0"]);
+
+			expect(run.code).toBe(4);
+			expect(run.stderr).toContain("division by zero");
+			expect(run.stderr).not.toContain("aborted");
+		},
+		TIMEOUT,
+	);
+
 	test("unknown command exits 2", async () => {
 		const run = await khazad(["frobnicate"]);
 

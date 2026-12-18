@@ -44,8 +44,8 @@ export type AutopilotStage = (typeof AUTOPILOT_STAGES)[number];
 
 /**
  * `analysis.json`, written by the proposing agent from the dossier: a candidate for `khazad verify`
- * (`indexes` DDL, a rewritten `afterQuery`, the `params` to verify on, else verify picks hot, cold and
- * largest tenant), or `no_fix` with its reason. Contract: a proposal carries an index or a rewrite.
+ * (`indexes` DDL, a rewritten `afterQuery`, the `params` to verify on, else verify picks hot, cold, rare
+ * and largest tenant), or `no_fix` with its reason. Contract: a proposal carries an index or a rewrite.
  */
 export const AnalysisSchema = z
 	.discriminatedUnion("decision", [
@@ -54,7 +54,7 @@ export const AnalysisSchema = z
 			reason: z.string().min(1),
 			indexes: z.array(z.string().min(1)).optional().describe("CREATE INDEX statements, verify --index"),
 			afterQuery: z.string().min(1).optional().describe("the rewritten query, verify --after-file"),
-			params: z.array(z.unknown()).optional().describe("verify --params; absent: hot, cold, largest tenant"),
+			params: z.array(z.unknown()).optional().describe("verify --params; absent: hot, cold, rare, largest tenant"),
 		}),
 		z.strictObject({ decision: z.literal("no_fix"), reason: z.string().min(1) }),
 	])

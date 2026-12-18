@@ -1846,7 +1846,7 @@
 											"properties": {
 												"name": {
 													"type": "string",
-													"enum": ["hot", "cold", "given"]
+													"enum": ["hot", "cold", "rare", "given"]
 												},
 												"params": {
 													"type": "array",
@@ -4973,6 +4973,7 @@
 					}
 				},
 				"cold": {
+					"description": "the first run, apart from the median; khazad drops no cache before it",
 					"$ref": "#/$defs/RunMetrics"
 				},
 				"median": {
@@ -5043,6 +5044,10 @@
 				},
 				"genericShape": {
 					"type": "string"
+				},
+				"switchesToGeneric": {
+					"description": "generic mode only: PostgreSQL itself picks the generic plan after 5 executions on these parameters (plan_cache_mode auto)",
+					"type": "boolean"
 				},
 				"indexes": {
 					"type": "array",
@@ -5385,6 +5390,11 @@
 				},
 				"timeChange": {
 					"type": "number"
+				},
+				"regression": {
+					"description": "what the candidate makes worse: shared hit + read (10 % and 4 blocks), a spill to disk, or every warm run of two rounds slower by 30 %",
+					"type": "string",
+					"enum": ["buffers", "temp", "time"]
 				},
 				"vacuumFirst": {
 					"description": "table to VACUUM (ANALYZE) before measuring again: the candidate could answer by an index only scan, but the table's visibility map is not set",
@@ -6136,7 +6146,8 @@
 			"type": "object",
 			"properties": {
 				"cold": {
-					"type": "number"
+					"type": "number",
+					"description": "the first run"
 				},
 				"median": {
 					"type": "number"
@@ -6183,7 +6194,7 @@
 			"properties": {
 				"name": {
 					"type": "string",
-					"enum": ["given", "hot", "cold", "largest_tenant"]
+					"enum": ["given", "hot", "cold", "rare", "largest_tenant"]
 				},
 				"params": {
 					"type": "array",
@@ -6303,7 +6314,7 @@
 			"properties": {
 				"scenario": {
 					"type": "string",
-					"description": "a verify scenario (`given`, `hot`, `cold`, `largest_tenant`) or the value the verifier tried"
+					"description": "a verify scenario (`given`, `hot`, `cold`, `rare`, `largest_tenant`) or the value the verifier tried"
 				},
 				"params": {
 					"type": "array",

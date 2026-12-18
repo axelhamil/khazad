@@ -4,7 +4,7 @@ Warm runs still read more blocks from disk than from cache: the working set exce
 
 ## Why it is slow
 
-After the cold run the pages a query needs should be cached. If later runs still read from outside shared buffers the working set does not fit, or the query touches far more pages than it should.
+After the first run the pages a query needs should be cached. If later runs still read from outside shared buffers the working set does not fit, or the query touches far more pages than it should.
 
 ## Reading it in the plan
 

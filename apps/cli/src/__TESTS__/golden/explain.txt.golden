@@ -3,7 +3,7 @@ query: SELECT id, created_at FROM events WHERE tenant_id = 8 ORDER BY created_at
 params: []
 
 ## Custom plan (real parameter values), EXPLAIN (ANALYZE, BUFFERS, SETTINGS, SERIALIZE, MEMORY)
-metric  cold (run 1)  median runs 2..3
+metric  first run  median runs 2..3
 execution T
 planning T
 shared hit  1,112  1,112

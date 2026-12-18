@@ -124,7 +124,7 @@ function why(): string {
 	return `<section class="section" aria-labelledby="why-title">
 <header><h2 id="why-title">Agents guess. khazad measures.</h2>
 <p>An agent sees <code>WHERE lower(email) = $1</code>, proposes an index on <code>users (name)</code> and says the query is faster. It reads well, and nobody ran it.</p>
-<p>khazad builds the index in a transaction it rolls back, runs the query cold and warm, and decides on buffers, which do not drift between runs the way time does.</p></header>
+<p>khazad builds the index in a transaction it rolls back, runs the query several times, and decides on buffers, which do not drift between runs the way time does.</p></header>
 <div>
 <figure class="shot"><figcaption>The guess, checked</figcaption><div class="code term"><pre><code><span class="cmd"><span class="prompt">$</span> khazad verify --file fixtures/eval/defects/non-sargable.sql \\</span>
 <span class="cmd">    --params '["user123456@example.com"]' \\</span>
@@ -151,7 +151,7 @@ const JOBS: readonly { anchor: string; title: string; text: string; commands: st
 	{
 		anchor: "measure",
 		title: "Measure a query or a fix",
-		text: "Cold and warm runs, buffers and plan, then keep or reject.",
+		text: "First and warm runs, buffers and plan, then keep or reject.",
 		commands: "explain, compare, verify, investigate",
 	},
 	{

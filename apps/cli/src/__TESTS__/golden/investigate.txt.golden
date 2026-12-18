@@ -37,8 +37,8 @@ extended statistics:
 none
 
 ## 7. Measurements
-warm runs exclude run 1 (cold); 3 runs each
-scenario  plan  buffers cold  buffers median  buffers min..max  read median  temp  exec median  exec min..max  planning  rows  indexes used
+warm runs exclude the first one; 3 runs each
+scenario  plan  buffers first run  buffers median  buffers min..max  read median  temp  exec median  exec min..max  planning  rows  indexes used
 given  custom  1,112  1,112  1,112..1,112  0  0  T  TT  T  20  none
 plan given custom:
 Limit  (cost=1492.32..1492.37 rows=20 width=12) (actual time=T rows=20.00 loops=1)

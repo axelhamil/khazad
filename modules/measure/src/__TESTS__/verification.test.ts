@@ -26,7 +26,10 @@ function metrics(buffers: number): RunMetrics {
 	};
 }
 
-function measured(buffers: number, options: { shape?: string; hash?: string; mode?: "custom" | "generic" } = {}) {
+function measured(
+	buffers: number,
+	options: { shape?: string; hash?: string; mode?: "custom" | "generic"; switches?: boolean } = {},
+) {
 	const median = metrics(buffers);
 	const measurement: Measurement = {
 		mode: options.mode ?? "custom",
@@ -43,6 +46,7 @@ function measured(buffers: number, options: { shape?: string; hash?: string; mod
 		rowCount: 20,
 		resultHash: options.hash ?? "20 rows, md5 a",
 		genericShape: undefined,
+		switchesToGeneric: options.mode === "generic" ? (options.switches ?? true) : undefined,
 		indexes: [],
 		indexesUsed: [],
 	};
@@ -51,7 +55,9 @@ function measured(buffers: number, options: { shape?: string; hash?: string; mod
 }
 
 function comparison(name: string, before: Measurement, after: Measurement, generic?: Measurement): ScenarioComparison {
-	return { scenario: name, before, after, afterGeneric: generic, verdict: decide(before, after, false) };
+	const verdict = decide({ before, after, sameInput: false }, { withIndex: false });
+
+	return { scenario: name, before, after, beforeGeneric: undefined, afterGeneric: generic, verdict };
 }
 
 function scenario(name: string, before: number, after: number, generic?: Measurement): ScenarioComparison {
@@ -59,13 +65,13 @@ function scenario(name: string, before: number, after: number, generic?: Measure
 }
 
 function statusOf(comparison: ScenarioComparison, check: string): string | undefined {
-	return scenarioChecks(comparison).find((item) => item.check === check)?.status;
+	return scenarioChecks([comparison]).find((item) => item.check === check)?.status;
 }
 
 describe("verify checks", () => {
 	test("a fix that wins on hot but reads 30 times more on cold fails no_regression on cold and is rejected", () => {
 		const comparisons = [scenario("hot", 1500, 25), scenario("cold", 45, 1500)];
-		const checks = comparisons.flatMap(scenarioChecks);
+		const checks = scenarioChecks(comparisons);
 
 		expect(statusOf(comparisons[1] ?? scenario("x", 0, 0), "no_regression")).toBe("fail");
 		expect(verifyVerdict(checks, comparisons).decision).toBe("reject");
@@ -75,7 +81,7 @@ describe("verify checks", () => {
 		const comparisons = [scenario("hot", 1500, 25), scenario("cold", 100, 105)];
 
 		expect(statusOf(comparisons[1] ?? scenario("x", 0, 0), "no_regression")).toBe("pass");
-		expect(verifyVerdict(comparisons.flatMap(scenarioChecks), comparisons).decision).toBe("keep");
+		expect(verifyVerdict(scenarioChecks(comparisons), comparisons).decision).toBe("keep");
 	});
 
 	test("different rows fail same_rows", () => {
@@ -91,19 +97,47 @@ describe("verify checks", () => {
 		expect(statusOf(scenario("hot", 1500, 25, measured(25, { mode: "generic" })), "generic_plan")).toBe("pass");
 	});
 
+	test("3 to 4 buffers on one scenario is no regression, 30 to 40 is", () => {
+		expect(statusOf(scenario("rare", 3, 4), "no_regression")).toBe("pass");
+		expect(statusOf(scenario("rare", 30, 40), "no_regression")).toBe("fail");
+	});
+
+	test("a bad generic plan PostgreSQL never picks on any scenario passes, one it picks on another scenario fails", () => {
+		const seqScan = (switches: boolean) => measured(5000, { shape: "0:Seq Scan", mode: "generic", switches });
+		const rare = scenario("rare", 1500, 25, seqScan(false));
+		const statuses = (hot: ScenarioComparison) =>
+			scenarioChecks([hot, rare])
+				.filter(({ check }) => check === "generic_plan")
+				.map(({ status }) => status);
+
+		expect(statuses(scenario("hot", 5000, 5000, seqScan(false)))).toEqual(["pass", "pass"]);
+		expect(statuses(scenario("hot", 5000, 5000, measured(5000, { mode: "generic" })))).toEqual(["pass", "fail"]);
+	});
+
+	test("a bad generic plan the baseline already had is not held against the candidate, a worse one is", () => {
+		const generic = (buffers: number, switches = true) =>
+			measured(buffers, { shape: "0:Seq Scan", mode: "generic", switches });
+		const statusAfter = (beforeGeneric: Measurement) =>
+			statusOf({ ...scenario("hot", 1500, 25, generic(5000)), beforeGeneric }, "generic_plan");
+
+		expect(statusAfter(generic(5000))).toBe("pass");
+		expect(statusAfter(generic(1000))).toBe("fail");
+		expect(statusAfter(generic(5000, false))).toBe("fail");
+	});
+
 	test("a candidate blocked by an unset visibility map is rejected with the VACUUM to run first", () => {
 		const blocked: ScenarioComparison = {
 			...scenario("hot", 100, 101),
-			verdict: { ...decide(measured(100), measured(101), false), vacuumFirst: "users" },
+			verdict: { ...scenario("hot", 100, 101).verdict, vacuumFirst: "users" },
 		};
 
-		expect(verifyVerdict(scenarioChecks(blocked), [blocked]).reason).toContain("run VACUUM (ANALYZE) users");
+		expect(verifyVerdict(scenarioChecks([blocked]), [blocked]).reason).toContain("run VACUUM (ANALYZE) users");
 	});
 
 	test("a candidate that wins nowhere is rejected even without a failed check", () => {
 		const comparisons = [scenario("hot", 100, 100), scenario("cold", 50, 50)];
 
-		expect(verifyVerdict(comparisons.flatMap(scenarioChecks), comparisons).decision).toBe("reject");
+		expect(verifyVerdict(scenarioChecks(comparisons), comparisons).decision).toBe("reject");
 	});
 
 	test("write_cost reports the extra WAL of the index and is inconclusive when the sample write failed", () => {

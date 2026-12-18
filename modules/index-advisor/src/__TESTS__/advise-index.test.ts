@@ -70,13 +70,14 @@ const CREATED = 'CREATE INDEX "khazad_adv_events_created_at_desc" ON "public"."e
 const CREATED_TENANT =
 	'CREATE INDEX "khazad_adv_events_created_at_desc_tenant_id" ON "public"."events" ("created_at" DESC, "tenant_id")';
 
-function verdict(decision: Verdict["decision"], bufferChange: number): Verdict {
+function verdict(decision: Verdict["decision"], bufferChange: number, regression?: Verdict["regression"]): Verdict {
 	return {
 		decision,
 		rule: decision === "keep" ? "shared hit + read drop >= 10 %" : "shared hit + read do not grow",
 		reason: "",
 		bufferChange,
 		timeChange: 0,
+		regression,
 	};
 }
 
@@ -329,10 +330,10 @@ describe("advise-index use case", () => {
 		expect(result.tried[0]?.scenarios?.map((scenario) => scenario.params)).toEqual([["paris"], ["lyon"]]);
 	});
 
-	test("a keep on the cold params that grows the hot ones beyond 10 % is no winner", async () => {
+	test("a keep on the cold params that is a regression on the hot ones is no winner", async () => {
 		const { dependencies } = deps({
 			byParams: {
-				'["paris"]': { hypothetical: [], measured: { [TENANT]: verdict("reject", 0.3) } },
+				'["paris"]': { hypothetical: [], measured: { [TENANT]: verdict("reject", 0.3, "buffers") } },
 				'["lyon"]': {
 					hypothetical: [{ ddl: TENANT, cost: 10, used: true }],
 					measured: { [TENANT]: verdict("keep", -0.76) },
@@ -344,6 +345,22 @@ describe("advise-index use case", () => {
 
 		expect(result.winner).toBeUndefined();
 		expect(result.tried[0]?.verdict).toMatchObject({ decision: "reject", bufferChange: 0.3 });
+	});
+
+	test("one more block on the other params, 3 to 4, is no regression: the candidate still wins", async () => {
+		const { dependencies } = deps({
+			byParams: {
+				'["paris"]': { hypothetical: [], measured: { [TENANT]: verdict("reject", 0.33) } },
+				'["lyon"]': {
+					hypothetical: [{ ddl: TENANT, cost: 10, used: true }],
+					measured: { [TENANT]: verdict("keep", -0.76) },
+				},
+			},
+		});
+
+		const result = await adviseIndex(dependencies, SESSION, input({ params: [["paris"], ["lyon"]] }));
+
+		expect(result.winner).toMatchObject({ ddl: TENANT, params: ["lyon"] });
 	});
 
 	test("a candidate blocked by an unset visibility map: no winner yet, the reason says which VACUUM to run", async () => {

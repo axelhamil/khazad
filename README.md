@@ -69,7 +69,7 @@ https://github.com/user-attachments/assets/606a3230-e66a-4bbe-9a64-ef39df23c8bd
 
 Indexes and ORM queries are mostly guessed. An agent sees `WHERE lower(email) = $1`, proposes an index on `users (name)` and says the query is faster. A repository method reads well and sends one query per user. A migration passes review and blocks writes on deploy. The plan would have said so; nobody ran it.
 
-khazad runs it. It builds the change in a transaction it rolls back, runs the query cold and warm, and decides on buffers, which do not drift between runs the way time does:
+khazad runs it. It builds the change in a transaction it rolls back, runs the query several times, and decides on buffers, which do not drift between runs the way time does:
 
 ```text
 $ khazad verify --file fixtures/eval/defects/non-sargable.sql \
@@ -84,8 +84,8 @@ The guessed index is rejected; the expression index takes the query from 10,080 
 
 ### Philosophy
 
-- **Measured, never guessed.** Buffers decide; time only counts when the gap is large. Same input, same verdict.
-- **Real plans, real data shape.** Custom and generic plans, cold apart from warm, hot and cold parameters from `pg_stats`.
+- **Measured, never guessed.** Buffers decide. A new spill to disk rejects. Time counts only when every run of two rounds agrees, and never between two identical plans.
+- **Real plans, real data shape.** Custom plans, and the generic plan when PostgreSQL would really pick it. Hot, cold and rare parameters from `pg_stats`, taken from rows that exist.
 - **Leaves no trace.** Everything it builds is rolled back.
 - **Speaks your ORM.** It reads the SQL your code really sends and answers in your schema's syntax.
 - **The agent proposes, khazad disposes.** An LLM may suggest anything; only a measured `keep` ships, and the stored verdict is the verifier's.
@@ -269,14 +269,14 @@ CREATE INDEX "khazad_adv_payments_tenant_id_created_at_desc_amount"
 KEEP: buffers -99.4 %, time -99.7 %
 ```
 
-On a skewed column, `--also-params` measures each candidate on the rare values too, and keeps it only when no other params grow by more than 10 %:
+On a skewed column, `--also-params` measures each candidate on the rare values too, and keeps it only when no other params get worse:
 
 ```text
 $ khazad advise-index --setup fixtures/seed-users.sql \
     -e 'SELECT id, email FROM users WHERE city = $1' \
     --params '["paris"]' --also-params '["lyon"]'
 CREATE INDEX "khazad_adv_users_city" ON "public"."users" ("city")
-KEEP: on ["lyon"], no other params grow beyond 10 %: buffers -75.9 %, time -98.3 %
+KEEP: on ["lyon"], no other params get worse: buffers -75.9 %, time -98.3 %
 ```
 
 A table never vacuumed hides the gain of an index only scan: the verdict then names the `VACUUM (ANALYZE)` to run first.
@@ -409,8 +409,8 @@ Without them, the [MCP server](#any-mcp-client) gives the same measures to any c
 **khazad.** `khazad autopilot` runs a fixed pipeline on the top statements and hands each judgment to an agent:
 
 1. **statements**: the top of `pg_stat_statements`, reads and writes (`--reads-only` leaves the writes out)
-2. **investigate**: one dossier per statement, hot and cold parameters from `pg_stats`
-3. **advise-index**: the measured index candidates, on the hot and the cold parameters
+2. **investigate**: one dossier per statement, hot, cold and rare parameters from `pg_stats`
+3. **advise-index**: the measured index candidates, on the hot, cold and rare parameters
 4. **propose**: `sql-optimizer` answers `analysis.json`: indexes, a rewrite or `no_fix`
 5. **verify**: khazad runs `verify` on the proposal
 6. **verdict**: the read only `sql-verifier` answers `verdict.json`, then khazad writes `report.md`
@@ -473,9 +473,9 @@ On Codex the same loop is the `$khazad-autopilot` skill; on OpenCode, the `/khaz
 | `probe` | Server version, EXPLAIN capabilities, settings, extensions, top tables |
 | `stats` | Planner statistics of a table; `--snapshot` for every table as JSON |
 | `seed` | Deterministic SQL that fills tables in the shape of a snapshot |
-| `explain` | One query measured: cold run, warm medians, findings, plan |
+| `explain` | One query measured: first run, warm medians, findings, plan |
 | `compare` | Baseline against a rewrite, index or setup, with a keep or reject verdict |
-| `verify` | A proposed fix checked on hot, cold and largest tenant values |
+| `verify` | A proposed fix checked on hot, cold, rare and largest tenant values |
 | `investigate` | One deterministic dossier on a query before any change |
 | `advise-index` | Candidate indexes screened by HypoPG, measured for real on each param set, one winner |
 | `autopilot` | Resumable pipeline from the top statements to a verified report, asking Claude Code or OpenCode at each hook |

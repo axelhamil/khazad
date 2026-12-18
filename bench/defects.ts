@@ -55,7 +55,7 @@ export function objectKey({ rule, object }: FlaggedObject): string {
  * that the runner adds (paths are absolute, the working directory does not matter), and what the run
  * must show: rule ids present or absent, findings of a rule on a named object present (`flagged`) or
  * absent (`notFlagged`, the control next to the defect), a non-empty audit section, a compare or verify verdict,
- * the verify checks that must fail (`failedChecks`), an advisor winner whose key columns are exactly
+ * the verify checks that must fail (`failedChecks`) or must not (`passedChecks`, a failure is a false alarm), an advisor winner whose key columns are exactly
  * `winnerColumns` and whose verdict is `keep`, no advisor winner (`noWinner`), a finding of `location.rule` at
  * `location.file` (absolute) and `location.line`, findings on each of `nodes` (an index, constraint or table name)
  * and none on `absentNodes`, or an audit finding on `fix.node` whose Drizzle fix is `fix.line`.
@@ -83,6 +83,7 @@ export interface Defect {
 		auditSection?: Exclude<keyof CommandResult<"audit">, "countersSince">;
 		verdict?: CommandResult<"compare">["verdict"]["decision"];
 		failedChecks?: CommandResult<"verify">["checks"][number]["check"][];
+		passedChecks?: CommandResult<"verify">["checks"][number]["check"][];
 		winnerColumns?: string[];
 		noWinner?: boolean;
 		location?: { rule: RuleId; file: string; line: number };
@@ -184,6 +185,8 @@ function writeRewrite(id: string, query: string, after: string, expect: Defect["
 	return { id, command: "verify", args: writeRun(query, "--after-file", defectFile(after)), expect };
 }
 
+const SINGLE_LOGIN = "[101000]";
+
 const DELETED_PARENT = ["--setup", defectFile("write-parent.setup.sql")];
 const INDEXED_CHILD = [...DELETED_PARENT, "--setup", defectFile("write-parent-indexed.setup.sql")];
 
@@ -266,6 +269,162 @@ const WRITE_DEFECTS: readonly Defect[] = [
 	writeRewrite("write-rewrite-volatile-column", "write-insert-volatile.sql", "write-insert-volatile-fast.sql", {
 		verdict: "keep",
 	}),
+];
+
+function verifyRewrite(query: string, after: string, ...args: string[]): string[] {
+	return ["--file", defectFile(query), "--after-file", defectFile(after), ...args];
+}
+
+/**
+ * What a verdict on shared blocks alone gets wrong. Each threshold of khazad's own has a defect just beyond it and
+ * a control just inside; `pg_sleep` sets the times, so a ratio does not depend on the machine.
+ */
+const VERDICT_DEFECTS: readonly Defect[] = [
+	{
+		id: "verify-spill",
+		command: "verify",
+		args: verifyRewrite("verify-by-id.sql", "verify-by-date.sql"),
+		expect: { verdict: "reject", failedChecks: ["no_regression"] },
+	},
+	{
+		id: "verify-same-spill",
+		command: "verify",
+		args: [
+			"--file",
+			defectFile("verify-spilling-sort.sql"),
+			"--setup",
+			defectFile("verify-small-work-mem.setup.sql"),
+			"--index",
+			"CREATE INDEX ON payments (amount)",
+		],
+		expect: { verdict: "keep" },
+	},
+	{
+		id: "verify-quadratic",
+		command: "verify",
+		args: verifyRewrite("verify-exists.sql", "verify-exists-quadratic.sql"),
+		expect: { verdict: "reject", failedChecks: ["no_regression"] },
+	},
+	{
+		id: "verify-slower",
+		command: "verify",
+		args: verifyRewrite("verify-timed.sql", "verify-timed-slower.sql"),
+		expect: { verdict: "reject", failedChecks: ["no_regression"] },
+	},
+	{
+		id: "verify-slightly-slower",
+		command: "verify",
+		args: verifyRewrite("verify-timed.sql", "verify-timed-close.sql"),
+		expect: { verdict: "keep" },
+	},
+	{
+		id: "compare-faster",
+		command: "compare",
+		args: verifyRewrite("verify-timed.sql", "compare-timed-faster.sql"),
+		expect: { verdict: "keep (time only)" },
+	},
+	{
+		id: "compare-slightly-faster",
+		command: "compare",
+		args: verifyRewrite("verify-timed.sql", "compare-timed-close.sql"),
+		expect: { verdict: "reject (noise)" },
+	},
+	{
+		id: "compare-identical",
+		command: "compare",
+		args: verifyRewrite("verify-exists.sql", "verify-exists.sql"),
+		expect: { verdict: "reject (noise)" },
+	},
+	{
+		id: "compare-setting-faster",
+		command: "compare",
+		args: [
+			"--file",
+			defectFile("compare-paused.sql"),
+			"--setup",
+			defectFile("compare-pause-long.setup.sql"),
+			"--after-setup",
+			defectFile("compare-pause-short.setup.sql"),
+		],
+		expect: { verdict: "keep (time only)" },
+	},
+	{
+		id: "verify-growth",
+		command: "verify",
+		args: verifyRewrite("verify-account-logins.sql", "verify-account-logins-exists.sql", "--params", SINGLE_LOGIN),
+		expect: { verdict: "reject", failedChecks: ["no_regression"] },
+	},
+	{
+		id: "verify-few-more-blocks",
+		command: "verify",
+		args: verifyRewrite("verify-account-logins.sql", "verify-account-logins-or.sql", "--params", SINGLE_LOGIN),
+		expect: { passedChecks: ["no_regression"] },
+	},
+	{
+		id: "compare-blocks-saved",
+		command: "compare",
+		args: verifyRewrite("verify-account-logins-exists.sql", "verify-account-logins.sql", "--params", SINGLE_LOGIN),
+		expect: { verdict: "keep" },
+	},
+	{
+		id: "compare-few-blocks-saved",
+		command: "compare",
+		args: verifyRewrite("verify-account-logins-or.sql", "verify-account-logins.sql", "--params", SINGLE_LOGIN),
+		expect: { verdict: "reject (noise)" },
+	},
+	{
+		id: "verify-rare-regression",
+		command: "verify",
+		args: verifyRewrite(
+			"verify-recent-logins.sql",
+			"verify-recent-logins-cast.sql",
+			"--index",
+			"CREATE INDEX ON logins (created_at DESC)",
+		),
+		expect: { verdict: "reject", failedChecks: ["no_regression"] },
+	},
+	{
+		id: "verify-rare-holds",
+		command: "verify",
+		args: [
+			"--file",
+			defectFile("verify-recent-logins.sql"),
+			"--index",
+			"CREATE INDEX ON logins (account_id, created_at DESC)",
+		],
+		expect: { verdict: "keep" },
+	},
+	{
+		id: "verify-real-combination",
+		command: "verify",
+		args: ["--file", defectFile("verify-region-logins.sql"), "--index", "CREATE INDEX ON logins (account_id, region)"],
+		expect: { verdict: "reject" },
+	},
+	{
+		id: "verify-generic-switch",
+		command: "verify",
+		args: ["--file", defectFile("verify-status-total.sql"), "--index", "CREATE INDEX ON orders (total DESC, id DESC)"],
+		expect: { verdict: "reject", failedChecks: ["generic_plan"] },
+	},
+	{
+		id: "verify-generic-never-picked",
+		command: "verify",
+		args: [
+			"--file",
+			defectFile("verify-email-prefix.sql"),
+			"--params",
+			'["User12345%"]',
+			"--index",
+			"CREATE INDEX ON users (email text_pattern_ops)",
+		],
+		expect: { verdict: "keep" },
+	},
+	{
+		id: "generic-plan-never-picked",
+		command: "investigate",
+		args: ["--file", defectFile("verify-email-prefix.sql"), "--params", '["User123456@Example.com"]'],
+		expect: { absentRules: ["generic_plan_worse"] },
+	},
 ];
 
 /**
@@ -604,6 +763,7 @@ export const DEFECTS: readonly Defect[] = [
 		args: ["--drizzle", defectFile("rqb-nested-relation-indexed.ts"), ...EVAL_DRIZZLE_RELATIONS],
 		expect: { absentRules: ["seq_scan_selective_filter"] },
 	},
+	...VERDICT_DEFECTS,
 	...WRITE_DEFECTS,
 	migrationDefect("index-not-concurrent", "index_not_concurrent"),
 	migrationDefect("index-concurrent"),

@@ -199,6 +199,29 @@ describe("explain and compare", () => {
 		},
 		TIMEOUT,
 	);
+
+	test(
+		"every PostgreSQL version says whether it would switch to the generic plan",
+		async () => {
+			const urls = [13, 16, 18, 19].flatMap((major) => containerUrl(major) ?? []);
+			const setups = ["--setup", EVENTS_SEED, "--analyze", "events", "--setup", join(FIXTURES, "partial-index.sql")];
+			const switches = async (url: string, query: string, params: string) => {
+				const args = ["--url", url, ...setups, "-e", query, "--params", params, "--generic", "--runs", "1"];
+
+				return at(await runJson(explainCommand, args), "generic", "switchesToGeneric");
+			};
+
+			expect(urls.length).toBeGreaterThanOrEqual(3);
+
+			for (const url of urls) {
+				const pending = "SELECT id FROM events WHERE status = $1 ORDER BY created_at LIMIT 10";
+
+				expect(await switches(url, "SELECT created_at FROM events WHERE id = $1", "[42]")).toBe(true);
+				expect(await switches(url, pending, '["pending"]')).toBe(false);
+			}
+		},
+		TIMEOUT,
+	);
 });
 
 describe("audit", () => {

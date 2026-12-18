@@ -13,6 +13,15 @@ import { runJson } from "./run-json.ts";
 const TIMEOUT = 120_000;
 const CONTAINER_TIMEOUT = 300_000;
 const TENANT_QUERY = "SELECT id, created_at FROM events WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 20";
+const VISITS = `
+	CREATE TABLE visits (id int PRIMARY KEY, shop_id int NOT NULL, region text NOT NULL, created_at timestamptz NOT NULL);
+	INSERT INTO visits
+	SELECT g,
+	       CASE WHEN g % 10 < 3 THEN 1 WHEN g % 10 < 8 THEN 2 + g / 10 % 19 ELSE 1000 + g END,
+	       CASE WHEN g % 10 < 3 THEN 'us' ELSE 'eu' END,
+	       '2025-01-01'::timestamptz + g * interval '1 minute'
+	FROM generate_series(1, 20000) g;
+	ANALYZE visits;`;
 const TENANT_INDEX = "CREATE INDEX ON events (tenant_id, created_at DESC)";
 
 let server: HypopgServer | undefined;
@@ -26,6 +35,7 @@ beforeAll(async () => {
 	await commitSql(server.url, "CREATE DATABASE verify");
 	await commitSql(url, await Bun.file(join(FIXTURES, "seed-events.sql")).text());
 	await commitSql(url, await Bun.file(join(FIXTURES, "seed-teams.sql")).text());
+	await commitSql(url, VISITS);
 }, CONTAINER_TIMEOUT);
 
 afterAll(() => {
@@ -44,6 +54,10 @@ function stableChecks(result: CommandResult<"verify">) {
 		status,
 		reason,
 	}));
+}
+
+function rowsPerScenario(result: CommandResult<"verify">): number[] {
+	return result.checks.flatMap(({ check, numbers }) => (check === "same_rows" ? [numbers.rows_before ?? 0] : []));
 }
 
 async function databaseState(): Promise<unknown> {
@@ -69,7 +83,7 @@ describe("verify on PostgreSQL 18", () => {
 			const second = await verify(args);
 			const largest = first.scenarios.find((scenario) => scenario.name === "largest_tenant");
 
-			expect(first.scenarios.map((scenario) => scenario.name)).toEqual(["hot", "cold", "largest_tenant"]);
+			expect(first.scenarios.map((scenario) => scenario.name)).toEqual(["hot", "cold", "rare", "largest_tenant"]);
 			expect(largest?.params).toEqual(["1"]);
 			expect(second.scenarios).toEqual(first.scenarios);
 			expect(stableChecks(second)).toEqual(stableChecks(first));
@@ -87,6 +101,33 @@ describe("verify on PostgreSQL 18", () => {
 
 			expect(result.scenarios.map((scenario) => scenario.name)).toEqual(["hot", "cold"]);
 			expect(result.scenarios[1]?.params.slice(4)).toEqual(["[]", "true", "true", "true"]);
+			expect(result.verdict.decision).toBe("keep");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a skewed column adds the rare scenario, and each scenario measures a combination that exists",
+		async () => {
+			const query = "SELECT id FROM visits WHERE shop_id = $1 AND region = $2 ORDER BY id";
+			const result = await verify(["-e", query, "--index", "CREATE INDEX ON visits (shop_id, region)"]);
+			const [hot, cold, rare] = result.scenarios;
+
+			expect(result.scenarios.map(({ name }) => name)).toEqual(["hot", "cold", "rare"]);
+			expect([hot?.params, cold?.params[1], rare?.params[1]]).toEqual([["1", "us"], "eu", "eu"]);
+			expect(rowsPerScenario(result).map((rows) => rows > 0)).toEqual([true, true, true]);
+			expect(rowsPerScenario(result)[2]).toBe(1);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a range with two bounds on one column is measured on rows, not on an empty range",
+		async () => {
+			const query = "SELECT id FROM visits WHERE created_at >= $1 AND created_at < $2 ORDER BY id";
+			const result = await verify(["-e", query, "--index", "CREATE INDEX ON visits (created_at)"]);
+
+			expect(rowsPerScenario(result).map((rows) => rows > 0)).toEqual([true, true]);
 			expect(result.verdict.decision).toBe("keep");
 		},
 		TIMEOUT,

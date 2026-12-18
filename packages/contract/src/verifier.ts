@@ -4,7 +4,7 @@ const CounterexampleSchema = z
 	.strictObject({
 		scenario: z
 			.string()
-			.describe("a verify scenario (`given`, `hot`, `cold`, `largest_tenant`) or the value the verifier tried"),
+			.describe("a verify scenario (`given`, `hot`, `cold`, `rare`, `largest_tenant`) or the value the verifier tried"),
 		params: z.array(z.unknown()).describe("the parameters the counterexample ran with"),
 		check: z
 			.string()

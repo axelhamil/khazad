@@ -197,6 +197,12 @@ export const VerdictSchema = z
 		reason: z.string(),
 		bufferChange: z.number(),
 		timeChange: z.number(),
+		regression: z
+			.enum(["buffers", "temp", "time"])
+			.optional()
+			.describe(
+				"what the candidate makes worse: shared hit + read (10 % and 4 blocks), a spill to disk, or every warm run of two rounds slower by 30 %",
+			),
 		vacuumFirst: z
 			.string()
 			.optional()
@@ -210,7 +216,7 @@ const MeasurementSchema = z
 	.object({
 		mode: z.enum(["custom", "generic"]),
 		explainOptions: z.array(z.string()),
-		cold: RunMetricsSchema,
+		cold: RunMetricsSchema.describe("the first run, apart from the median; khazad drops no cache before it"),
 		median: RunMetricsSchema,
 		runs: z.array(RunMetricsSchema),
 		findings: z.array(FindingSchema),
@@ -233,6 +239,12 @@ const MeasurementSchema = z
 			.describe("writes only: rows one run changes per table, triggers and cascades included"),
 		resultHash: z.string().optional(),
 		genericShape: z.string().optional(),
+		switchesToGeneric: z
+			.boolean()
+			.optional()
+			.describe(
+				"generic mode only: PostgreSQL itself picks the generic plan after 5 executions on these parameters (plan_cache_mode auto)",
+			),
 		indexes: z.array(
 			z.strictObject({
 				name: z.string(),
@@ -514,7 +526,7 @@ const DrizzleDdlOutputSchema = z.strictObject({
 });
 
 const SpreadSchema = z
-	.object({ cold: z.number(), median: z.number(), min: z.number(), max: z.number() })
+	.object({ cold: z.number().describe("the first run"), median: z.number(), min: z.number(), max: z.number() })
 	.meta({ id: "Spread" });
 
 const InvestigatedStatementSchema = z.strictObject({
@@ -524,7 +536,7 @@ const InvestigatedStatementSchema = z.strictObject({
 	paramSource: z.string(),
 	scenarios: z.array(
 		z.strictObject({
-			name: z.enum(["hot", "cold", "given"]),
+			name: z.enum(["hot", "cold", "rare", "given"]),
 			params: z.array(z.unknown()),
 			values: z.array(
 				z.strictObject({
@@ -669,7 +681,7 @@ const AdviseIndexOutputSchema = z.strictObject({
 
 const VerifyScenarioSchema = z
 	.strictObject({
-		name: z.enum(["given", "hot", "cold", "largest_tenant"]),
+		name: z.enum(["given", "hot", "cold", "rare", "largest_tenant"]),
 		params: z.array(z.unknown()),
 		values: z.array(
 			z.strictObject({

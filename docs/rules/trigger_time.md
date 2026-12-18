@@ -26,7 +26,7 @@ Index the referencing column of the foreign key:
 
 ## Threshold
 
-Fires when the total trigger time is above 10 % of the execution time (`TRIGGER_MAX_SHARE`) and at least 1 ms (`TRIGGER_MIN_MS`).
+Fires when the total trigger time is above 10 % of the execution time (`TRIGGER_MAX_SHARE`) and at least 1 ms (`TRIGGER_MIN_MS`). The share is capped at 100 %: the trigger time comes from one run, the execution time is the median.
 
 ## Sources
 

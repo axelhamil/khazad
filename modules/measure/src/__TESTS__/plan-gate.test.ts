@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { JsonObject } from "@packages/kit/values";
 import { analyzePlan, FINDING_THRESHOLDS, type PlanSummary } from "../domain/plan-analysis.ts";
+import { VERDICT_THRESHOLDS } from "../domain/regression.ts";
 
 const SUMMARY: PlanSummary = {
 	executionMs: 100,
@@ -120,9 +121,9 @@ describe("hash_aggregate_spills", () => {
 describe("thresholds table", () => {
 	test("docs/thresholds.md lists every threshold with its value", () => {
 		const doc = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docs", "thresholds.md"), "utf8");
-		const missing = FINDING_THRESHOLDS.filter(([name, value]) => !doc.includes(`| \`${name}\` | ${value} |`)).map(
-			([name]) => name,
-		);
+		const missing = [...FINDING_THRESHOLDS, ...VERDICT_THRESHOLDS]
+			.filter(([name, value]) => !doc.includes(`| \`${name}\` | ${value} |`))
+			.map(([name]) => name);
 
 		expect(missing).toEqual([]);
 	});

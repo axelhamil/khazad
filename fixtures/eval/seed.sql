@@ -41,6 +41,21 @@ SELECT g,
        timestamptz '2025-01-01 00:00:00+00' + g * interval '1 minute'
 FROM generate_series(1, 200000) g;
 
+-- Account 1 has 15 % of the logins, 19 accounts about 4 % each, 20,000 accounts a single one: every common account is in
+-- most_common_vals, the single ones only in histogram_bounds. The region follows the account: 1 is 'us', the others 'eu',
+-- so the most common account and the most common region share no row.
+INSERT INTO logins (id, account_id, region, note, created_at)
+SELECT g,
+       account_id,
+       CASE WHEN account_id = 1 THEN 'us' ELSE 'eu' END,
+       repeat('x', 100),
+       timestamptz '2025-01-01 00:00:00+00' + g * interval '1 minute'
+FROM (
+  SELECT g,
+         CASE WHEN g % 10 = 0 THEN 1000 + g WHEN g % 20 IN (1, 2, 3) THEN 1 ELSE 2 + (g / 20) % 19 END AS account_id
+  FROM generate_series(1, 200000) g
+) accounts;
+
 -- bloat: 80 % of the sessions are deleted and never vacuumed.
 INSERT INTO sessions (id, token)
 SELECT g, md5(g::text) FROM generate_series(1, 50000) g;

@@ -2,6 +2,7 @@ import { UsageError } from "@packages/kit/errors";
 import type { Session, Tx } from "@packages/pg/connection";
 import type { MeasuredQuery } from "@packages/pg/guard";
 import {
+	hasBadGenericPlan,
 	type ScenarioComparison,
 	scenarioChecks,
 	type VerifyCheck,
@@ -44,6 +45,10 @@ export async function verifyProposal(
 		comparisons.push(await compareScenario(session, { ...settings, progress }, proposal, scenario));
 	}
 
+	const judged = hasBadGenericPlan(comparisons)
+		? await withBaselineGeneric(session, settings, proposal.query, scenarios, comparisons)
+		: comparisons;
+
 	settings.progress.step("write cost");
 
 	const writeCosts = await measureWriteCosts(
@@ -51,9 +56,31 @@ export async function verifyProposal(
 		[...settings.setups, ...proposal.candidate.setups],
 		proposal.candidate.indexes,
 	);
-	const checks = [...comparisons.flatMap(scenarioChecks), ...refused.map(refusedCheck), ...writeCostChecks(writeCosts)];
+	const checks = [...scenarioChecks(judged), ...refused.map(refusedCheck), ...writeCostChecks(writeCosts)];
 
-	return { scenarios, checks, verdict: verifyVerdict(checks, comparisons) };
+	return { scenarios, checks, verdict: verifyVerdict(checks, judged) };
+}
+
+async function withBaselineGeneric(
+	session: Session,
+	settings: MeasureSettings,
+	query: MeasuredQuery,
+	scenarios: VerifyScenario[],
+	comparisons: ScenarioComparison[],
+): Promise<ScenarioComparison[]> {
+	if (query.paramCount === 0) return comparisons;
+
+	const judged: ScenarioComparison[] = [];
+
+	for (const [index, comparison] of comparisons.entries()) {
+		const progress = settings.progress.within(`scenario ${comparison.scenario}, baseline generic plan`);
+		const params = scenarios[index]?.params ?? [];
+		const input: MeasureInput = { ...settings, progress, checkResults: false, query, params, mode: "generic" };
+
+		judged.push({ ...comparison, beforeGeneric: await measure(session, input) });
+	}
+
+	return judged;
 }
 
 function refusedCheck({ name, reason }: RefusedScenario): VerifyCheck {
@@ -101,5 +128,5 @@ async function compareScenario(
 			? await measure(session, { ...candidateInput, checkResults: false, mode: "generic" })
 			: undefined;
 
-	return { scenario: scenario.name, ...measured, afterGeneric };
+	return { scenario: scenario.name, ...measured, beforeGeneric: undefined, afterGeneric };
 }

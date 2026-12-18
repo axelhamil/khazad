@@ -68,6 +68,13 @@ describe("pickStatisticValues", () => {
 		});
 	});
 
+	test("next to most common values, the median histogram bound is a rare value: it is none of them", () => {
+		expect(pickStatisticValues(["a", "b"], ["m", "n", "z"])?.rare).toEqual({
+			text: "n",
+			rule: "histogram_bounds[2] (median bound, none of most_common_vals)",
+		});
+	});
+
 	test("without most common values, hot is the median histogram bound and cold the first one", () => {
 		expect(pickStatisticValues([], ["", "m", "z"])).toEqual({
 			hot: { text: "m", rule: "histogram_bounds[2] (median bound)" },

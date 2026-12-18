@@ -5,11 +5,11 @@ screening: all: hypopg not installed, candidates in generated order, top 3
 
 ## Tried
 index  verdict  buffers  rule
-CREATE INDEX "khazad_adv_events_tenant_id" ON "public"."events" ("tenant_id")  keep  D  shared hit + read drop >= D
-CREATE INDEX "khazad_adv_events_tenant_id_created_at_desc" ON "public"."events" ("tenant_id", "created_at" DESC)  keep  D  shared hit + read drop >= D
-CREATE INDEX "khazad_adv_events_created_at_desc" ON "public"."events" ("created_at" DESC)  keep  D  shared hit + read drop >= D
+CREATE INDEX "khazad_adv_events_tenant_id" ON "public"."events" ("tenant_id")  keep  D  shared hit + read drop >= D and 4 blocks
+CREATE INDEX "khazad_adv_events_tenant_id_created_at_desc" ON "public"."events" ("tenant_id", "created_at" DESC)  keep  D  shared hit + read drop >= D and 4 blocks
+CREATE INDEX "khazad_adv_events_created_at_desc" ON "public"."events" ("created_at" DESC)  keep  D  shared hit + read drop >= D and 4 blocks
 
 ## Winner
 CREATE INDEX "khazad_adv_events_tenant_id_created_at_desc" ON "public"."events" ("tenant_id", "created_at" DESC)
 KEEP: buffers D, time D
-rule: shared hit + read drop >= D
+rule: shared hit + read drop >= D and 4 blocks

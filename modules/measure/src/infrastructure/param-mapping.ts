@@ -11,31 +11,27 @@ import {
 	type PickedValue,
 	pickStatisticValues,
 	type RowClause,
+	type ScenarioPicks,
 	writtenLiteral,
 } from "../domain/param-matching.ts";
 import type { TableRef } from "../domain/sql-names.ts";
 import { queryTables, writtenParams } from "../domain/written-params.ts";
 import { castText, type ParamValue, type ResolvedColumn, resolveColumn, statisticsOf } from "./column-values.ts";
-import { writtenValues } from "./written-values.ts";
+import { deallocating } from "./measure.ts";
+import { type ColumnParam, valuesOfOneRow } from "./param-rows.ts";
+import { type ScenarioValues, writtenValues } from "./written-values.ts";
 
 export interface Scenario {
-	name: "hot" | "cold" | "given";
+	name: "hot" | "cold" | "rare" | "given";
 	params: unknown[];
 	values: ParamValue[];
 }
 
-type MappedParam = { hot: ParamValue; cold: ParamValue; largest: ParamValue | undefined } | { unmapped: string };
-
 export type VerifyScenario = Omit<Scenario, "name"> & { name: Scenario["name"] | "largest_tenant" };
 
-const TYPES_STATEMENT = "khazad_param_types";
+type MappedParam = ColumnParam | { param: number; fixed: ScenarioValues };
 
-interface MappedParams {
-	hot: ParamValue[];
-	cold: ParamValue[];
-	largest: ParamValue[];
-	tenant: boolean;
-}
+const TYPES_STATEMENT = "khazad_param_types";
 
 export function givenScenario(params: unknown[]): Scenario {
 	return { name: "given", params, values: [] };
@@ -46,7 +42,7 @@ export async function statisticalScenarios(tx: Tx, sql: string, paramCount: numb
 
 	const mapped = await mapParams(tx, sql, paramCount, []);
 
-	return [scenarioOf("hot", mapped.hot), scenarioOf("cold", mapped.cold)];
+	return pickedScenarios(tx, mapped, ["hot", "cold", "rare"]);
 }
 
 export async function verifyScenarios(
@@ -58,44 +54,73 @@ export async function verifyScenarios(
 	if (paramCount === 0) return [];
 
 	const mapped = await mapParams(tx, sql, paramCount, tenantColumns);
-	const scenarios: VerifyScenario[] = [scenarioOf("hot", mapped.hot), scenarioOf("cold", mapped.cold)];
 
-	if (mapped.tenant) scenarios.push({ ...scenarioOf("hot", mapped.largest), name: "largest_tenant" });
+	return pickedScenarios(tx, mapped, ["hot", "cold", "rare", "largest_tenant"]);
+}
+
+async function pickedScenarios<N extends keyof ScenarioPicks>(
+	tx: Tx,
+	mapped: MappedParam[],
+	names: N[],
+): Promise<(Omit<Scenario, "name"> & { name: N })[]> {
+	const columns = mapped.filter(isColumnParam);
+	const scenarios: (Omit<Scenario, "name"> & { name: N })[] = [];
+
+	for (const name of names) {
+		const exists = name === "hot" || name === "cold" || columns.some(({ picks }) => picks[name]);
+
+		if (!exists) continue;
+
+		const values = await scenarioValues(tx, name, mapped, columns);
+
+		scenarios.push({ name, params: values.map(({ value }) => value), values });
+	}
 
 	return scenarios;
 }
 
-function scenarioOf(name: Scenario["name"], values: ParamValue[]): Scenario {
-	return { name, params: values.map((item) => item.value), values };
+function isColumnParam(param: MappedParam): param is ColumnParam {
+	return "picks" in param;
 }
 
-async function mapParams(tx: Tx, sql: string, paramCount: number, tenantColumns: string[]): Promise<MappedParams> {
+async function scenarioValues(
+	tx: Tx,
+	name: keyof ScenarioPicks,
+	mapped: MappedParam[],
+	columns: ColumnParam[],
+): Promise<ParamValue[]> {
+	const picked = await valuesOfOneRow(tx, name, columns);
+	const values: ParamValue[] = [];
+
+	for (const param of mapped)
+		if (isColumnParam(param))
+			values.push(await paramValue(tx, param, picked.get(param.match.param) ?? param.picks.hot));
+		else values.push(name === "cold" ? param.fixed.cold : param.fixed.hot);
+
+	return values;
+}
+
+async function mapParams(tx: Tx, sql: string, paramCount: number, tenantColumns: string[]): Promise<MappedParam[]> {
 	const { matches, tables, clauses } = matchParams(sql);
 	const written = writtenParams(sql);
 	const around = queryTables(sql);
 	const known = await writtenValues(tx, sql);
 	const types = matches.length < paramCount ? await parameterTypes(tx, sql) : [];
 	const unmapped: string[] = [];
-	const mapped: MappedParams = { hot: [], cold: [], largest: [], tenant: false };
+	const mapped: MappedParam[] = [];
 
 	for (let param = 1; param <= paramCount; param += 1) {
 		const match = matches.find((candidate) => candidate.param === param);
 		const type = types[param - 1] ?? "unknown";
-		const values =
-			known.get(param) ??
-			(match
+		const fixed = known.get(param);
+		const value = fixed
+			? { param, fixed }
+			: match
 				? await mapColumnParam(tx, match, [tables, around.get(param) ?? new Map()], tenantColumns)
-				: await mapLiteralParam(tx, { param, clause: clauses.get(param), type, written: written.has(param) }));
+				: await mapLiteralParam(tx, { param, clause: clauses.get(param), type, written: written.has(param) });
 
-		if ("unmapped" in values) {
-			unmapped.push(values.unmapped);
-			continue;
-		}
-
-		mapped.hot.push(values.hot);
-		mapped.cold.push(values.cold);
-		mapped.largest.push(values.largest ?? values.hot);
-		mapped.tenant ||= values.largest !== undefined;
+		if ("unmapped" in value) unmapped.push(value.unmapped);
+		else mapped.push(value);
 	}
 
 	if (unmapped.length > 0)
@@ -109,15 +134,13 @@ async function mapParams(tx: Tx, sql: string, paramCount: number, tenantColumns:
 async function parameterTypes(tx: Tx, sql: string): Promise<string[]> {
 	await tx.command(`PREPARE ${TYPES_STATEMENT} AS ${sql}`);
 
-	try {
+	return deallocating(tx, TYPES_STATEMENT, async () => {
 		const [row] = await tx.rows(
 			`SELECT parameter_types::text[] AS types FROM pg_prepared_statements WHERE name = '${TYPES_STATEMENT}'`,
 		);
 
 		return row ? strList(row, "types") : [];
-	} finally {
-		await tx.rows(`DEALLOCATE ${TYPES_STATEMENT}`);
-	}
+	});
 }
 
 interface LiteralParam {
@@ -127,14 +150,19 @@ interface LiteralParam {
 	written: boolean;
 }
 
-async function mapLiteralParam(tx: Tx, { param, clause, type, written }: LiteralParam): Promise<MappedParam> {
+type Unmapped = { unmapped: string };
+
+async function mapLiteralParam(
+	tx: Tx,
+	{ param, clause, type, written }: LiteralParam,
+): Promise<MappedParam | Unmapped> {
 	const picked = literalValue(clause, type) ?? (written ? writtenLiteral(type) : undefined);
 
 	if (!picked) return { unmapped: `$${param} (${type}) is not compared with a column` };
 
 	const value = await literalParamValue(tx, param, clause ?? "literal", type, picked);
 
-	return { hot: value, cold: value, largest: undefined };
+	return { param, fixed: { hot: value, cold: value } };
 }
 
 async function mapColumnParam(
@@ -142,7 +170,7 @@ async function mapColumnParam(
 	match: ParamMatch,
 	[tables, around]: [Map<string, TableRef>, Map<string, TableRef>],
 	tenantColumns: string[],
-): Promise<MappedParam> {
+): Promise<MappedParam | Unmapped> {
 	const { param } = match;
 	const column = (await resolveColumn(tx, match.column, tables)) ?? (await resolveColumn(tx, match.column, around));
 
@@ -155,18 +183,14 @@ async function mapColumnParam(
 
 	if (!statistics) return { unmapped: `${target} has no pg_stats: ANALYZE ${table} or --analyze` };
 
-	const picked = pickStatisticValues(statistics.mcv, statistics.hist);
+	const picks = pickStatisticValues(statistics.mcv, statistics.hist);
 
-	if (!picked)
+	if (!picks)
 		return { unmapped: `${target} has pg_stats but neither most_common_vals nor histogram_bounds (all NULL?)` };
 
 	const largest = isTenantColumn(tenantColumns, column) ? await largestTenant(tx, column) : undefined;
 
-	return {
-		hot: await paramValue(tx, match, column, picked.hot),
-		cold: await paramValue(tx, match, column, picked.cold),
-		largest: largest && (await paramValue(tx, match, column, largest)),
-	};
+	return { match, column, picks: largest ? { ...picks, largest_tenant: largest } : picks };
 }
 
 async function largestTenant(tx: Tx, column: ResolvedColumn): Promise<PickedValue | undefined> {
@@ -180,7 +204,7 @@ async function largestTenant(tx: Tx, column: ResolvedColumn): Promise<PickedValu
 	return value === undefined ? undefined : { text: value, rule: `largest tenant (most rows of ${column.column})` };
 }
 
-async function paramValue(tx: Tx, match: ParamMatch, column: ResolvedColumn, picked: PickedValue): Promise<ParamValue> {
+async function paramValue(tx: Tx, { match, column }: ColumnParam, picked: PickedValue): Promise<ParamValue> {
 	const text = await castText(tx, picked.text, column.type);
 
 	return {

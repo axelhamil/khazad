@@ -24,18 +24,19 @@ export const explainCommand: Command<Session> = {
 	name: "explain",
 	usage:
 		'explain (--file q.sql | -e "SQL" | stdin) [--params JSON] [--runs N] [--setup f.sql]... [--write] [--generic] [--analyze t1,t2] [--full]',
-	summary: "measure one query: cold run, warm medians, findings, plan",
+	summary: "measure one query: first run, warm medians, findings, plan",
 	options: { ...QUERY_SOURCE_OPTIONS, ...MEASURE_OPTIONS },
 	help: [
 		"  --params '[1,\"a\"]'  JSON array bound to $1..$n (planned with the real values: custom plan)",
-		"  --runs N            EXPLAIN ANALYZE runs (default 5): run 1 = cold, median of runs 2..N",
+		"  --runs N            EXPLAIN ANALYZE runs (default 5): the first apart, median of runs 2..N",
 		"  --setup f.sql       repeatable, runs first in the same rolled-back transaction (seed, CREATE INDEX, SET LOCAL),",
 		"                      after SELECT setseed(0.42): seed with random() + generate_series for reproducible data,",
 		"                      never gen_random_uuid() for anything that drives the distribution",
 		"  --write             allow INSERT, UPDATE, DELETE, MERGE and row locks (FOR UPDATE...): run for real, each run rolled",
 		"                      back; adds the rows changed per table, WAL, HOT updates and the blocks read by foreign key",
 		"                      checks and triggers, which no plan node shows and the buffers count",
-		"  --generic           also measure the generic plan (prepared statements after 5 executions)",
+		"  --generic           also measure the generic plan of a prepared statement, and say whether PostgreSQL would pick",
+		"                      it after 5 executions on these parameters",
 		"  --analyze t1,t2     ANALYZE these tables inside the transaction first (reltuples, relpages and the analyze",
 		"                      counters stay refreshed after the rollback: they are updated in place)",
 		"  --full              keep the whole text plan (and raw JSON plan with --json)",
@@ -92,8 +93,11 @@ function explainOutput(
 
 function genericComparison(custom: Measurement, generic: Measurement, ui: Ui): string {
 	const differs = custom.planShape !== generic.planShape;
+	const choice = generic.switchesToGeneric
+		? "a prepared statement (Drizzle .prepare(), named statements) switches to it after 5 executions on these parameters"
+		: "PostgreSQL keeps custom plans after 5 executions on these parameters";
 	const verdict = differs
-		? "generic plan DIFFERS from the custom plan: a prepared statement (Drizzle .prepare(), named statements) switches to it after 5 executions"
+		? `generic plan DIFFERS from the custom plan: ${choice}`
 		: "generic plan has the same shape as the custom plan";
 	const rows = [
 		["execution", ms(custom.median.executionMs), ms(generic.median.executionMs)],
@@ -101,7 +105,7 @@ function genericComparison(custom: Measurement, generic: Measurement, ui: Ui): s
 		["shared hit+read", int(buffersOf(custom)), int(buffersOf(generic))],
 	];
 
-	const tone = differs ? "warn" : "muted";
+	const tone = differs && generic.switchesToGeneric ? "warn" : "muted";
 
 	return ui.section(
 		"Custom vs generic",

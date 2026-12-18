@@ -25,6 +25,7 @@ import {
 } from "../domain/plan-analysis.ts";
 import type { WriteEffects } from "../domain/write-effects.ts";
 import { unindexedChecks } from "./foreign-key-checks.ts";
+import { switchesToGeneric } from "./plan-choice.ts";
 import { withEffects } from "./write-counters.ts";
 
 export interface SetupScript {
@@ -83,6 +84,10 @@ export async function withPreparedCatalog<T>(
 async function measureInTransaction(tx: Tx, capabilities: Capabilities, input: MeasureInput): Promise<Measurement> {
 	const created = await prepareCatalog(tx, input);
 	const execute = await prepareQuery(tx, input.query, input.params);
+	const switches =
+		input.mode === "generic"
+			? await withContext("EXPLAIN (plan choice)", () => switchesToGeneric(tx, execute))
+			: undefined;
 	const options = explainOptions(capabilities, input.query.effect);
 	const runs = await explainRuns(tx, options, execute, input);
 	const { representative, findings, ...summary } = summarize(
@@ -113,6 +118,7 @@ async function measureInTransaction(tx: Tx, capabilities: Capabilities, input: M
 		unindexedChecks: checks,
 		resultHash: returnsRows ? await resultHash(tx, input.query, execute) : undefined,
 		genericShape: input.mode === "generic" ? await genericShape(tx, capabilities, input.query) : undefined,
+		switchesToGeneric: switches,
 		indexes: created.map((index) => createdIndex(index, used, indexOnly, scannedByTriggers)),
 		indexesUsed: used,
 	};
@@ -293,10 +299,14 @@ export async function withPrepared<T>(
 ): Promise<T> {
 	const execute = await prepareQuery(tx, query, params);
 
-	const deallocate = () => tx.rows(`DEALLOCATE ${STATEMENT}`);
+	return deallocating(tx, STATEMENT, () => work(execute));
+}
+
+export async function deallocating<T>(tx: Tx, statement: string, work: () => Promise<T>): Promise<T> {
+	const deallocate = () => tx.rows(`DEALLOCATE ${statement}`);
 
 	try {
-		const result = await work(execute);
+		const result = await work();
 
 		await deallocate();
 
@@ -376,7 +386,7 @@ async function explainRuns(tx: Tx, options: string[], execute: string, input: Me
 	const statement = `EXPLAIN (${options.join(", ")}, FORMAT JSON) ${execute}`;
 
 	for (let run = 0; run < runs; run += 1) {
-		progress.step(run === 0 ? "cold run" : `warm run ${run}/${runs - 1}`, { done: run, total: runs });
+		progress.step(run === 0 ? "first run" : `warm run ${run}/${runs - 1}`, { done: run, total: runs });
 
 		results.push(
 			input.query.effect === "write"

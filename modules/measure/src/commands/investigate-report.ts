@@ -172,7 +172,7 @@ function measurementsText(measurements: ScenarioMeasurement[], ui: Ui): string {
 		[
 			"scenario",
 			"plan",
-			"buffers cold",
+			"buffers first run",
 			"buffers median",
 			"buffers min..max",
 			"read median",
@@ -202,7 +202,7 @@ function measurementsText(measurements: ScenarioMeasurement[], ui: Ui): string {
 		.filter((item) => item.mode === "custom" || shapeDiffers(item, measurements))
 		.map((item) => `plan ${item.scenario} ${item.mode}:\n${ui.plan(item.textPlan)}`);
 
-	return [`warm runs exclude run 1 (cold); ${measurements[0]?.runs ?? 0} runs each`, summary, ...plans].join("\n");
+	return [`warm runs exclude the first one; ${measurements[0]?.runs ?? 0} runs each`, summary, ...plans].join("\n");
 }
 
 function shapeDiffers(generic: ScenarioMeasurement, measurements: ScenarioMeasurement[]): boolean {

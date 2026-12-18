@@ -604,7 +604,7 @@ const triggersHeavy: PlanRule = ({ triggers, executionMs }) => {
 
 	if (triggerMs <= executionMs * TRIGGER_MAX_SHARE || triggerMs < TRIGGER_MIN_MS) return undefined;
 
-	const share = round((triggerMs / Math.max(executionMs, 0.001)) * 100);
+	const share = Math.min(100, round((triggerMs / Math.max(executionMs, 0.001)) * 100));
 
 	return queryFinding(
 		"trigger_time",

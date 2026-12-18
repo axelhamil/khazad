@@ -39,7 +39,7 @@ interface Assignment {
 	written: WrittenParam;
 }
 
-type ScenarioValues = { hot: ParamValue; cold: ParamValue; largest: undefined };
+export type ScenarioValues = { hot: ParamValue; cold: ParamValue };
 
 const FRESH: [RegExp, (column: string, nth: number) => string][] = [
 	[/^(smallint|integer|bigint|numeric)/, (column, nth) => `coalesce(max(${column}), 0) + ${nth}`],
@@ -308,7 +308,7 @@ async function scenarioValues(
 		};
 	};
 
-	return { hot: await scenarioValue(picked.hot), cold: await scenarioValue(picked.cold), largest: undefined };
+	return { hot: await scenarioValue(picked.hot), cold: await scenarioValue(picked.cold) };
 }
 
 async function readTarget(tx: Tx, ref: TableRef): Promise<Target | undefined> {

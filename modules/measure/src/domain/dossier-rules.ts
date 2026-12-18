@@ -10,6 +10,8 @@ export interface ScenarioRun {
 }
 
 export function genericWorse(measured: ScenarioRun[]): DossierFinding[] {
+	if (!measured.some(({ measurement }) => measurement.switchesToGeneric)) return [];
+
 	return measured.flatMap((generic) => {
 		const custom = measured.find((item) => item.scenario === generic.scenario && item.mode === "custom");
 
@@ -30,7 +32,7 @@ export function genericWorse(measured: ScenarioRun[]): DossierFinding[] {
 				costMs: 0,
 				buffers: genericBuffers,
 				numbers: { custom_buffers: customBuffers, generic_buffers: genericBuffers },
-				hint: "the generic plan (prepared statements after 5 executions) reads far more: plan_cache_mode = force_custom_plan for this statement, or an index serving every value",
+				hint: "PostgreSQL switches a prepared statement to this generic plan after 5 executions, and it reads far more: plan_cache_mode = force_custom_plan for this statement, or an index serving every value",
 				scenario: `${generic.scenario} generic`,
 			},
 		];

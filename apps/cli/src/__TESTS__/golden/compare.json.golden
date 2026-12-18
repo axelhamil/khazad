@@ -222,7 +222,7 @@
   },
   "verdict": {
   "decision": "keep",
-  "rule": "shared hit + read drop >= D",
+  "rule": "shared hit + read drop >= D and 4 blocks",
   "reason": "buffers D, time D",
   "bufferChange": -0.9802158273381295,
   "timeChange": T

@@ -38,10 +38,12 @@
   "check": "no_regression",
   "scenario": "given",
   "status": "pass",
-  "reason": "shared hit + read do not grow by more than D",
+  "reason": "shared hit + read do not grow by more than D and 4 blocks, no D spill, not slower beyond the run spread",
   "numbers": {
   "buffers_before": 1112,
-  "buffers_after": 22
+  "buffers_after": 22,
+  "temp_before": 0,
+  "temp_after": 0
   }
   },
   {

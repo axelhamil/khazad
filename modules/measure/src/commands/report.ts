@@ -38,7 +38,7 @@ function metricsTable(measurement: Measurement, ui: Ui): string {
 	const warmRuns = measurement.runs.length > 1 ? `median runs 2..${measurement.runs.length}` : "run 1";
 
 	return ui.table(
-		["metric", "cold (run 1)", warmRuns],
+		["metric", "first run", warmRuns],
 		[...METRIC_ROWS, ...(measurement.changes ? WRITE_ROWS : [])].map((row) => [
 			row.label,
 			row.value(measurement.cold),
