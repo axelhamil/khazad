@@ -21,7 +21,11 @@
 	],
 	"packages": {
 		".": {
-			"extra-files": [{ "type": "generic", "path": "action.yml" }]
+			"extra-files": [
+				{ "type": "generic", "path": "action.yml" },
+				{ "type": "generic", "path": "bin/khazad" },
+				{ "type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version" }
+			]
 		}
 	}
 }

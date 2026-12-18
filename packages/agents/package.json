@@ -7,6 +7,8 @@
 		"./generate": "./src/generate.ts",
 		"./headless": "./src/headless.ts",
 		"./install": "./src/install.ts",
+		"./opencode-plugin": "./src/opencode-plugin.ts",
+		"./package-root": "./src/package-root.ts",
 		"./sync": "./src/sync.ts",
 		"./token-budget": "./src/token-budget.ts"
 	},

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseEnvelope } from "@packages/contract/envelope";
@@ -124,6 +124,21 @@ describe("khazad install", () => {
 		expect(old.command).toBe("agents");
 		expect(renamed.command).toBe("install");
 		expect(readdirSync(dir)).toContain("khazad-slow.md");
+	});
+
+	test("--uninstall removes what an install wrote and keeps the user's own files", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "khazad-cli-uninstall-"));
+		const args = ["install", "--harness", "opencode", "--dir", dir, "--copy"];
+
+		dirs.push(dir);
+		await runCommand(installCommand, args.slice(1), dir);
+		writeFileSync(join(dir, "mine.md"), "mine\n");
+
+		const text = await runCommand(installCommand, [...args.slice(1), "--uninstall"], dir);
+
+		expect(text).toContain(`removed ${join(dir, "sql-optimizer.md")}`);
+		expect(text).toContain(`removed ${join(dir, "khazad-slow.md")}`);
+		expect(readdirSync(dir)).toEqual(["mine.md"]);
 	});
 
 	test("a run without a harness is a usage error and writes nothing", async () => {

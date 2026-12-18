@@ -11,6 +11,8 @@ let root = "";
 beforeEach(async () => {
 	root = await mkdtemp(join(tmpdir(), "khazad-plugin-"));
 	await cp(join(REPO, ".claude-plugin"), join(root, ".claude-plugin"), { recursive: true });
+	await cp(join(REPO, "bin"), join(root, "bin"), { recursive: true });
+	await cp(join(REPO, "package.json"), join(root, "package.json"));
 	await cp(join(REPO, "tools", "agents", "generated"), join(root, "tools", "agents", "generated"), {
 		recursive: true,
 	});
@@ -51,6 +53,16 @@ describe("pluginProblems", () => {
 		const problems = pluginProblems(root);
 
 		expect(problems.some((problem) => problem.includes("khazad-pr.md") && problem.includes("not listed"))).toBe(true);
+	});
+
+	test("reports a plugin or a shim left behind by a release", async () => {
+		await writeFile(join(root, "package.json"), JSON.stringify({ version: "9.9.9" }));
+
+		const problems = pluginProblems(root);
+
+		expect(problems).toHaveLength(2);
+		expect(problems[0]).toContain("plugin.json: version");
+		expect(problems[1]).toContain("bin/khazad: version");
 	});
 
 	test("reports a marketplace entry that does not match the plugin name", async () => {

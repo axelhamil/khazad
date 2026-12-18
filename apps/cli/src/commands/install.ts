@@ -5,8 +5,9 @@ import {
 	defaultAgentsDir,
 	defaultCommandsDir,
 	type InstallMode,
-	type InstallReport,
 	installAdapters,
+	type UninstallOptions,
+	uninstallAdapters,
 } from "@packages/agents/install";
 import type { CommandResult } from "@packages/contract/outputs";
 import { type Command, type CommandContext, flagOption, stringOption } from "@packages/kit/command";
@@ -28,6 +29,7 @@ const SHARED: Pick<Command<unknown>, "summary" | "options" | "help"> = {
 		"commands-dir": { type: "string" },
 		copy: { type: "boolean" },
 		force: { type: "boolean" },
+		uninstall: { type: "boolean" },
 	},
 	help: [
 		"  --dir D           agents directory (default ~/.claude/agents, ~/.config/opencode/agents, ~/.codex/agents);",
@@ -37,6 +39,8 @@ const SHARED: Pick<Command<unknown>, "summary" | "options" | "help"> = {
 		"                    ($khazad-audit... on Codex)",
 		"  --copy            copy the files instead of linking them to tools/agents/generated (default outside a checkout)",
 		"  --force           replace a file khazad did not write; without it such a file is skipped and reported",
+		"  --uninstall       remove the files khazad installed there (links and generated copies, never yours), to switch",
+		"                    to the Claude Code or OpenCode plugin",
 		"  no database: nothing is measured or opened",
 	].join("\n"),
 };
@@ -48,7 +52,7 @@ const SHARED: Pick<Command<unknown>, "summary" | "options" | "help"> = {
  */
 export const installCommand: Command<unknown> = {
 	name: "install",
-	usage: `install --harness ${HARNESS_LIST} [--dir D] [--commands-dir C] [--copy] [--force]`,
+	usage: `install --harness ${HARNESS_LIST} [--dir D] [--commands-dir C] [--copy] [--force] [--uninstall]`,
 	...SHARED,
 	run: runInstall,
 };
@@ -56,7 +60,7 @@ export const installCommand: Command<unknown> = {
 /** `khazad agents install`: the former name of `khazad install`, kept as an alias with the same behavior. */
 export const agentsInstallCommand: Command<unknown> = {
 	name: "agents",
-	usage: `agents install --harness ${HARNESS_LIST} [--dir D] [--commands-dir C] [--copy] [--force]`,
+	usage: `agents install --harness ${HARNESS_LIST} [--dir D] [--commands-dir C] [--copy] [--force] [--uninstall]`,
 	...SHARED,
 	summary: "alias of install",
 	run: async (context) => {
@@ -73,11 +77,15 @@ async function runInstall({ values, ui }: CommandContext<unknown>) {
 		stringOption(values, "commands-dir") ?? stringOption(values, "dir") ?? defaultCommandsDir(harness);
 	const mode: InstallMode = flagOption(values, "copy") || !isCheckout() ? "copy" : "symlink";
 	const force = flagOption(values, "force");
-	const agents = installAdapters({ harness, dir, mode, force, sourceDir: GENERATED_DIR });
-	const commands = installAdapters({ harness, dir: commandsDir, mode, force, sourceDir: GENERATED_COMMANDS_DIR });
+	const apply = (target: UninstallOptions): FilesReport =>
+		flagOption(values, "uninstall")
+			? { written: [], ...uninstallAdapters(target) }
+			: { removed: [], ...installAdapters({ ...target, mode, force }) };
+	const agents = apply({ harness, dir, sourceDir: GENERATED_DIR });
+	const commands = apply({ harness, dir: commandsDir, sourceDir: GENERATED_COMMANDS_DIR });
 
 	return {
-		text: [...describe(agents, mode, ui), ...describe(commands, mode, ui)].join("\n"),
+		text: [...describe(agents, mode, ui), ...describe(commands, mode, ui)].join("\n") || "nothing to remove",
 		json: {
 			harness,
 			dir,
@@ -88,9 +96,16 @@ async function runInstall({ values, ui }: CommandContext<unknown>) {
 	};
 }
 
-function describe(report: InstallReport, mode: InstallMode, ui: Ui): string[] {
+interface FilesReport {
+	written: string[];
+	removed: string[];
+	skipped: { path: string; reason: string }[];
+}
+
+function describe(report: FilesReport, mode: InstallMode, ui: Ui): string[] {
 	return [
 		...report.written.map((path) => `${ui.tone(mode === "copy" ? "copied" : "linked", "good")} ${path}`),
+		...report.removed.map((path) => `${ui.tone("removed", "good")} ${path}`),
 		...report.skipped.map(({ path, reason }) => `${ui.tone("skipped", "warn")} ${path}: ${reason}`),
 	];
 }

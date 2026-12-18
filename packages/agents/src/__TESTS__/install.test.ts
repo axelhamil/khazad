@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { defaultCommandsDir, installAdapters } from "../install.ts";
+import { defaultCommandsDir, installAdapters, uninstallAdapters } from "../install.ts";
 
 let root: string;
 let sourceDir: string;
@@ -248,5 +248,58 @@ describe("command installation", () => {
 
 		expect(report.written).toEqual([]);
 		expect(readFileSync(target, "utf8")).toBe("mine\n");
+	});
+});
+
+describe("uninstallAdapters", () => {
+	test("removes a copy and a link khazad wrote, keeps a hand written file of the same name", () => {
+		const optimizer = join(dir, "sql-optimizer.md");
+		const verifier = join(dir, "sql-verifier.md");
+		const mine = join(dir, "sql-other.md");
+
+		writeFileSync(join(sourceDir, "claude/sql-verifier.md"), GENERATED);
+		writeFileSync(join(sourceDir, "claude/sql-other.md"), GENERATED);
+		installAdapters({ harness: "claude", dir, mode: "copy", force: false, sourceDir });
+		relink(verifier, join(sourceDir, "claude/sql-verifier.md"));
+		writeFileSync(mine, "hand written\n");
+
+		const report = uninstallAdapters({ harness: "claude", dir, sourceDir });
+
+		expect(report.removed).toEqual([optimizer, verifier]);
+		expect(report.skipped).toEqual([{ path: mine, reason: expect.stringContaining("not generated") }]);
+		expect(readdirSync(dir)).toEqual(["sql-other.md"]);
+		expect(readFileSync(join(sourceDir, "claude/sql-optimizer.md"), "utf8")).toBe(GENERATED);
+	});
+
+	test("a second run removes nothing and a missing directory is not an error", () => {
+		installAdapters({ harness: "claude", dir, mode: "copy", force: false, sourceDir });
+		uninstallAdapters({ harness: "claude", dir, sourceDir });
+
+		expect(uninstallAdapters({ harness: "claude", dir, sourceDir })).toEqual({ removed: [], skipped: [] });
+		expect(uninstallAdapters({ harness: "claude", dir: join(root, "home/none"), sourceDir })).toEqual({
+			removed: [],
+			skipped: [],
+		});
+	});
+
+	test("never deletes the generated files when pointed at their own directory", () => {
+		const report = uninstallAdapters({ harness: "claude", dir: join(sourceDir, "claude"), sourceDir });
+
+		expect(report.removed).toEqual([]);
+		expect(readFileSync(join(sourceDir, "claude/sql-optimizer.md"), "utf8")).toBe(GENERATED);
+	});
+
+	test("a skill folder emptied by the removal goes with it", () => {
+		const commandsSource = join(sourceDir, "commands");
+		const commandsDir = join(root, "home/.agents/skills");
+
+		mkdirSync(join(commandsSource, "codex/khazad-audit"), { recursive: true });
+		writeFileSync(join(commandsSource, "codex/khazad-audit/SKILL.md"), GENERATED);
+		installAdapters({ harness: "codex", dir: commandsDir, mode: "copy", force: false, sourceDir: commandsSource });
+
+		const report = uninstallAdapters({ harness: "codex", dir: commandsDir, sourceDir: commandsSource });
+
+		expect(report.removed).toEqual([join(commandsDir, "khazad-audit/SKILL.md")]);
+		expect(readdirSync(commandsDir)).toEqual([]);
 	});
 });

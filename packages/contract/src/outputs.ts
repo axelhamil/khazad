@@ -683,6 +683,7 @@ const VerifyOutputSchema = z.strictObject({
 
 const InstalledFilesSchema = z.strictObject({
 	written: z.array(z.string()),
+	removed: z.array(z.string()).describe("files `--uninstall` removed, empty on an install"),
 	skipped: z.array(z.strictObject({ path: z.string(), reason: z.string() })),
 });
 

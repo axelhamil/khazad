@@ -1,0 +1,14 @@
+#!/bin/sh
+# The khazad the harness plugins put on the agent's PATH, always the version of the plugin itself:
+# the bundle in the npm package, the source in a checkout, else (the copy of the repo Claude Code
+# installs, without dependencies) the npm release of that version.
+set -eu
+
+root=$(dirname "$(dirname "$(realpath "$0")")")
+release=0.1.1 # x-release-please-version
+
+if [ -f "$root/khazad.js" ]; then exec bun "$root/khazad.js" "$@"; fi
+
+if [ -d "$root/apps/cli/node_modules" ]; then exec bun "$root/apps/cli/src/main.ts" "$@"; fi
+
+exec bunx "khazad@$release" "$@"
