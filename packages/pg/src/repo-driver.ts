@@ -1,4 +1,4 @@
-import { type CommandContext, stringOption } from "@packages/kit/command";
+import { type CommandContext, defaultedOption, stringOption } from "@packages/kit/command";
 import { KhazadError } from "@packages/kit/errors";
 import { callMethod, importObject, resolveFrom } from "@packages/kit/repo-modules";
 import { statementText } from "@packages/kit/sql-text";
@@ -6,7 +6,6 @@ import { isObject } from "@packages/kit/values";
 import { SQL } from "bun";
 import {
 	bunSqlOptions,
-	DEFAULT_TIMEOUTS,
 	extendedOnly,
 	runStatements,
 	SESSION_CHECK_SQL,
@@ -111,8 +110,8 @@ export async function runRolledBack<T, TSession>(
 
 function timeoutsOf<TSession>(context: CommandContext<TSession>): TransactionTimeouts {
 	return {
-		statementTimeout: stringOption(context.values, "timeout") ?? DEFAULT_TIMEOUTS.statementTimeout,
-		lockTimeout: stringOption(context.values, "lock-timeout") ?? DEFAULT_TIMEOUTS.lockTimeout,
+		statementTimeout: defaultedOption(context.values, "timeout"),
+		lockTimeout: defaultedOption(context.values, "lock-timeout"),
 	};
 }
 

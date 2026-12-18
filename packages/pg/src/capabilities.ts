@@ -22,17 +22,17 @@ export const EXPLAIN_OPTIONS: readonly ExplainOptionSpec[] = [
 	{ name: "IO", since: 19, needsAnalyze: true },
 ];
 
-/** A planner behaviour introduced by a major version, and what it changes for reading a plan. */
+/**
+ * A planner or server behaviour introduced by a major version and what it changes: below `since`,
+ * rewrite the query instead of counting on it.
+ */
 export interface PlannerFeature {
 	since: number;
 	feature: string;
 	consequence: string;
 }
 
-/**
- * Planner and server behaviors that change what to propose: below `since`, rewrite the query instead.
- */
-export const PLANNER_FEATURES: readonly PlannerFeature[] = [
+const PLANNER_FEATURES: readonly PlannerFeature[] = [
 	{
 		since: 13,
 		feature: "incremental sort",

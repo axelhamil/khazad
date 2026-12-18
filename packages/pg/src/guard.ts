@@ -244,26 +244,9 @@ export interface MeasuredQuery {
  * Contract: returns the statement text without its trailing semicolon, its `$n` count and its starting line.
  */
 export function assertMeasurableQuery(sql: string, origin: string, allowWrite: boolean): MeasuredQuery {
-	const statements = assertSafeSql(sql, origin);
-	const statement = statements[0];
+	const statement = singleStatement(sql, origin);
 
-	if (!statement) throw new UsageError(`${origin}: the query is empty.`);
-
-	if (statements.length > 1)
-		throw new UsageError(
-			`${origin}: the measured query must be exactly one statement (found ${statements.length}). Move seeds, indexes and SET LOCAL to --setup.`,
-		);
-
-	const words = upperWords(statement);
-	const first = words[0] ?? "";
-	const startsWithParen = statement[0]?.text === "(";
-
-	if (first === "EXPLAIN") throw new UsageError(`${origin}: pass the query without EXPLAIN, khazad adds it.`);
-
-	if (!startsWithParen && !READ_STARTS.has(first) && !WRITE_STARTS.has(first))
-		throw new UsageError(
-			`${origin}: the measured query must be SELECT, WITH, VALUES, TABLE, INSERT, UPDATE, DELETE or MERGE (got ${first}). Put DDL in --setup.`,
-		);
+	assertMeasuredKind(statement, origin);
 
 	const effect = statementEffect(statement);
 
@@ -278,6 +261,31 @@ export function assertMeasurableQuery(sql: string, origin: string, allowWrite: b
 		effect,
 		line: lineAt(sql, statement[0]?.start ?? 0),
 	};
+}
+
+function singleStatement(sql: string, origin: string): Token[] {
+	const [statement, ...others] = assertSafeSql(sql, origin);
+
+	if (!statement) throw new UsageError(`${origin}: the query is empty.`);
+
+	if (others.length > 0)
+		throw new UsageError(
+			`${origin}: the measured query must be exactly one statement (found ${others.length + 1}). Move seeds, indexes and SET LOCAL to --setup.`,
+		);
+
+	return statement;
+}
+
+function assertMeasuredKind(statement: Token[], origin: string): void {
+	const first = upperWords(statement)[0] ?? "";
+	const startsWithParen = statement[0]?.text === "(";
+
+	if (first === "EXPLAIN") throw new UsageError(`${origin}: pass the query without EXPLAIN, khazad adds it.`);
+
+	if (!startsWithParen && !READ_STARTS.has(first) && !WRITE_STARTS.has(first))
+		throw new UsageError(
+			`${origin}: the measured query must be SELECT, WITH, VALUES, TABLE, INSERT, UPDATE, DELETE or MERGE (got ${first}). Put DDL in --setup.`,
+		);
 }
 
 function lineAt(text: string, offset: number): number {

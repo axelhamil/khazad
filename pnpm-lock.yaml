@@ -701,6 +701,9 @@ importers:
 
   packages/pg:
     dependencies:
+      '@packages/contract':
+        specifier: workspace:*
+        version: link:../contract
       '@packages/kit':
         specifier: workspace:*
         version: link:../kit
