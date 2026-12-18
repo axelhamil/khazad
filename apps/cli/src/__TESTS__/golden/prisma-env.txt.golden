@@ -1,0 +1,19 @@
+
+## Packages
+package             version
+@prisma/client      7.10.1 (REPO/fixtures/prisma-app/node_modules/@prisma/client)
+prisma              7.10.1 (REPO/fixtures/prisma-app/node_modules/prisma)
+@prisma/adapter-pg  7.10.1 (REPO/fixtures/prisma-app/node_modules/@prisma/adapter-pg)
+pg                  8.23.1 (REPO/fixtures/prisma-app/node_modules/pg)
+
+## Schema
+REPO/fixtures/prisma-app/prisma/schema.prisma: 1 file(s), 3 model(s), provider postgresql
+config: REPO/fixtures/prisma-app/prisma.config.ts
+generator: prisma-client, output REPO/fixtures/prisma-app/src/generated/prisma
+client: REPO/fixtures/prisma-app/src/generated/prisma/client.ts
+
+## Migrations
+REPO/fixtures/prisma-app/prisma/migrations: 0 migrations
+
+## prisma --run
+yes: the repo's @prisma/adapter-pg on one connection khazad holds, rolled back

@@ -1,0 +1,4 @@
+drizzle-kit 0.31.11 (REPO/fixtures/drizzle-app/node_modules/drizzle-kit), casing: snake_case
+
+## Migration SQL
+CREATE INDEX "users_lyon_score_idx" ON "users" USING btree ("score") WHERE "users"."city" = 'lyon';

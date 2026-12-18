@@ -1,0 +1,420 @@
+{
+  "schemaVersion": 1,
+  "command": "migrations",
+  "ok": true,
+  "result": {
+    "dir": "eval/drizzle-app/drizzle",
+    "pgVersion": 18,
+    "migrations": [
+      {
+        "file": "eval/drizzle-app/drizzle/0000_base.sql",
+        "changes": [
+          {
+            "line": 1,
+            "sql": "CREATE TABLE \"documents\" (\n\t\"id\" serial PRIMARY KEY NOT NULL,\n\t\"owner_id\" integer NOT NULL,\n\t\"body\" text NOT NULL\n)",
+            "table": "documents",
+            "kind": "create_table",
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 7,
+            "sql": "CREATE TABLE \"notes\" (\n\t\"id\" serial PRIMARY KEY NOT NULL,\n\t\"owner_id\" integer NOT NULL,\n\t\"body\" text NOT NULL\n)",
+            "table": "notes",
+            "kind": "create_table",
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 13,
+            "sql": "ALTER TABLE \"documents\" ENABLE ROW LEVEL SECURITY",
+            "table": "documents",
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": true,
+            "fix": []
+          },
+          {
+            "line": 14,
+            "sql": "ALTER TABLE \"notes\" ENABLE ROW LEVEL SECURITY",
+            "table": "notes",
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": true,
+            "fix": []
+          },
+          {
+            "line": 15,
+            "sql": "CREATE POLICY \"own_documents\" ON \"documents\" AS PERMISSIVE FOR SELECT TO public USING (\"documents\".\"owner_id\" = current_setting('app.user_id')::int)",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 16,
+            "sql": "CREATE POLICY \"own_notes\" ON \"notes\" AS PERMISSIVE FOR SELECT TO public USING (\"notes\".\"owner_id\" = current_setting('app.user_id')::int)",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          }
+        ]
+      },
+      {
+        "file": "eval/drizzle-app/drizzle/0001_security_controls.sql",
+        "changes": [
+          {
+            "line": 1,
+            "sql": "ALTER TABLE \"documents\" FORCE ROW LEVEL SECURITY",
+            "table": "documents",
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 2,
+            "sql": "DROP POLICY \"own_notes\" ON \"notes\" CASCADE",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 3,
+            "sql": "CREATE POLICY \"own_notes\" ON \"notes\" AS PERMISSIVE FOR ALL TO public USING (\"notes\".\"owner_id\" = current_setting('app.user_id')::int)",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 4,
+            "sql": "GRANT SELECT, INSERT ON TABLE \"documents\" TO \"app\"",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 5,
+            "sql": "GRANT USAGE ON SCHEMA \"public\" TO PUBLIC",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 6,
+            "sql": "ALTER DEFAULT PRIVILEGES IN SCHEMA \"public\" GRANT SELECT ON TABLES TO \"app\"",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 7,
+            "sql": "CREATE OR REPLACE FUNCTION \"document_count\"() RETURNS bigint\n\tLANGUAGE sql\n\tSECURITY DEFINER\n\tSET search_path = pg_catalog, pg_temp\nAS $$ SELECT count(*) FROM public.documents $$",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 12,
+            "sql": "CREATE EXTENSION IF NOT EXISTS \"pgcrypto\"",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 13,
+            "sql": "ALTER ROLE \"app\" NOBYPASSRLS",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 14,
+            "sql": "ALTER ROLE \"app\" WITH NOSUPERUSER",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          }
+        ]
+      },
+      {
+        "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+        "changes": [
+          {
+            "line": 1,
+            "sql": "ALTER TABLE \"notes\" DISABLE ROW LEVEL SECURITY",
+            "table": "notes",
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 2,
+            "sql": "DROP POLICY \"own_documents\" ON \"documents\" CASCADE",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 3,
+            "sql": "GRANT SELECT, INSERT ON TABLE \"notes\" TO PUBLIC",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 4,
+            "sql": "GRANT USAGE, CREATE ON SCHEMA \"public\" TO PUBLIC",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 5,
+            "sql": "ALTER DEFAULT PRIVILEGES IN SCHEMA \"public\" GRANT SELECT ON TABLES TO PUBLIC",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 6,
+            "sql": "CREATE OR REPLACE FUNCTION \"note_count\"() RETURNS bigint\n\tLANGUAGE sql\n\tSECURITY DEFINER\nAS $$ SELECT count(*) FROM notes $$",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 10,
+            "sql": "CREATE EXTENSION IF NOT EXISTS \"dblink\"",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 11,
+            "sql": "ALTER ROLE \"app\" BYPASSRLS",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          },
+          {
+            "line": 12,
+            "sql": "ALTER ROLE \"app\" WITH SUPERUSER",
+            "table": null,
+            "kind": null,
+            "lock": null,
+            "rewrite": null,
+            "scan": null,
+            "newTable": false,
+            "fix": []
+          }
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "rule": "rls_disabled",
+        "node": "notes",
+        "path": "",
+        "costMs": 0,
+        "buffers": 0,
+        "numbers": {},
+        "hint": "notes: its policies stop applying, every role that can read it sees every row: keep RLS enabled",
+        "location": {
+          "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+          "line": 1
+        }
+      },
+      {
+        "rule": "policy_dropped",
+        "node": "own_documents on documents",
+        "path": "",
+        "costMs": 0,
+        "buffers": 0,
+        "numbers": {},
+        "hint": "own_documents on documents: the rows it guarded follow the remaining policies, or none at all: create the replacement",
+        "location": {
+          "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+          "line": 2
+        }
+      },
+      {
+        "rule": "public_table_grant",
+        "node": "TABLE \"notes\"",
+        "path": "",
+        "costMs": 0,
+        "buffers": 0,
+        "numbers": {},
+        "hint": "TABLE \"notes\": every role, present and future, gets these privileges: grant them to the app role instead",
+        "location": {
+          "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+          "line": 3
+        }
+      },
+      {
+        "rule": "schema_create_to_public",
+        "node": "SCHEMA \"public\"",
+        "path": "",
+        "costMs": 0,
+        "buffers": 0,
+        "numbers": {},
+        "hint": "SCHEMA \"public\": any role can create objects that shadow yours: grant CREATE to the owner role only",
+        "location": {
+          "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+          "line": 4
+        }
+      },
+      {
+        "rule": "public_default_privileges",
+        "node": "default privileges IN SCHEMA \"public\"",
+        "path": "",
+        "costMs": 0,
+        "buffers": 0,
+        "numbers": {},
+        "hint": "default privileges IN SCHEMA \"public\": every table created later is granted to every role: name the app role instead",
+        "location": {
+          "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+          "line": 5
+        }
+      },
+      {
+        "rule": "security_definer_search_path",
+        "node": "note_count",
+        "path": "",
+        "costMs": 0,
+        "buffers": 0,
+        "numbers": {},
+        "hint": "note_count: it runs with its owner's rights and resolves names with the caller's path: add SET search_path = pg_catalog, pg_temp",
+        "location": {
+          "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+          "line": 6
+        }
+      },
+      {
+        "rule": "external_access_extension",
+        "node": "dblink",
+        "path": "",
+        "costMs": 0,
+        "buffers": 0,
+        "numbers": {},
+        "hint": "dblink: the database can reach the network or the server's files: drop it unless the app needs it",
+        "location": {
+          "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+          "line": 10
+        }
+      },
+      {
+        "rule": "app_role_bypass_rls",
+        "node": "app",
+        "path": "",
+        "costMs": 0,
+        "buffers": 0,
+        "numbers": {},
+        "hint": "app: BYPASSRLS makes every policy moot for the role: keep roles NOBYPASSRLS",
+        "location": {
+          "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+          "line": 11
+        }
+      },
+      {
+        "rule": "app_role_superuser",
+        "node": "app",
+        "path": "",
+        "costMs": 0,
+        "buffers": 0,
+        "numbers": {},
+        "hint": "app: superuser skips every privilege and RLS policy: keep roles NOSUPERUSER",
+        "location": {
+          "file": "eval/drizzle-app/drizzle/0002_security_defects.sql",
+          "line": 12
+        }
+      }
+    ]
+  }
+}
