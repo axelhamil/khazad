@@ -1,0 +1,105 @@
+name: Action
+
+# Runs the khazad action from this checkout against a service PostgreSQL on the Drizzle fixture.
+# The CLI is not run from npm here: cli-command points at the sources, the published path is covered
+# by the install failure step and by the unit tests of scripts/action.
+on:
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+concurrency:
+  group: action-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: write
+
+jobs:
+  action:
+    name: Action on the Drizzle fixture
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install the Drizzle fixture app
+        working-directory: fixtures/drizzle-app
+        run: bun install --frozen-lockfile
+
+      - name: A version that is not on npm fails with the way out
+        id: unpublished
+        continue-on-error: true
+        uses: ./
+        with:
+          version: 0.0.0-not-published
+          snippets: snippets/run-seq-scan.ts
+
+      - name: The failure is the install one
+        env:
+          OUTCOME: ${{ steps.unpublished.outcome }}
+        run: test "$OUTCOME" = failure
+
+      - name: The planted seq scan fails the check with --fail-on new
+        id: gate
+        continue-on-error: true
+        uses: ./
+        with:
+          cli-command: bun ${{ github.workspace }}/apps/cli/src/main.ts
+          working-directory: fixtures
+          repo: drizzle-app
+          setup-command: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f seed-users.sql
+          snippets: snippets/run-seq-scan.ts
+
+      - name: The gate failed with exit code 1 and wrote a located SARIF
+        env:
+          OUTCOME: ${{ steps.gate.outcome }}
+          EXIT_CODE: ${{ steps.gate.outputs.exit-code }}
+          OUT: ${{ runner.temp }}/khazad-out
+        run: |
+          test "$OUTCOME" = failure
+          test "$EXIT_CODE" = 1
+          grep -q '"uri": "fixtures/snippets/run-seq-scan.ts"' "$OUT/sarif/run-1.sarif"
+          grep -q '"uriBaseId": "%SRCROOT%"' "$OUT/sarif/run-1.sarif"
+          grep -q 'khazad-report' "$OUT/comment.md"
+
+      - name: The same run passes with --fail-on none
+        id: report
+        uses: ./
+        with:
+          cli-command: bun ${{ github.workspace }}/apps/cli/src/main.ts
+          working-directory: fixtures
+          repo: drizzle-app
+          snippets: snippets/run-seq-scan.ts
+          fail-on: none
+
+      - name: Clean exit code
+        env:
+          EXIT_CODE: ${{ steps.report.outputs.exit-code }}
+        run: test "$EXIT_CODE" = 0

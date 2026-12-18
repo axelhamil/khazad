@@ -1,0 +1,121 @@
+name: khazad
+description: Measure the PostgreSQL queries of a pull request on a service database, upload SARIF to code scanning and comment the findings.
+author: axelhamil
+branding:
+  icon: database
+  color: blue
+
+inputs:
+  version:
+    description: Published khazad version installed with npm. Pinned by each release of this action; override to test another one.
+    default: "0.1.0" # x-release-please-version
+  cli-command:
+    description: Command that runs khazad instead of the npm install, for a checkout or a version that is not published (for example "bun apps/cli/src/main.ts").
+    default: ""
+  bun-version:
+    description: Bun version set up for khazad (it uses Bun.SQL).
+    default: "1.4.4"
+  database-url:
+    description: Local database the check runs against, the service container of the job. khazad refuses any non local host.
+    default: postgres://postgres:postgres@localhost:5432/postgres
+  working-directory:
+    description: Directory khazad runs in; the repository root unless a monorepo package needs it.
+    default: "."
+  setup-command:
+    description: Shell command that applies the repository schema to the database before the check (drizzle-kit migrate, psql -f schema.sql...).
+    default: ""
+  snippets:
+    description: Drizzle snippet files to investigate (see khazad drizzle --help), one per line or separated by spaces, relative to working-directory.
+    default: ""
+  repo:
+    description: Package directory that depends on drizzle-orm, relative to working-directory.
+    default: "."
+  config:
+    description: khazad config file, relative to working-directory; empty means khazad.config.ts when present.
+    default: ""
+  fail-on:
+    description: "Value of --fail-on: new (only findings absent from .khazad/baseline.json or worsened), any, none, or rule ids."
+    default: new
+  audit:
+    description: Also run khazad audit. Off by default, a freshly created service database has no index usage, so unused_index fires on every index.
+    default: "false"
+  sarif:
+    description: Upload SARIF to code scanning (needs security-events write; skipped with a warning when the token cannot).
+    default: "true"
+  comment:
+    description: Post or update the pull request comment (needs pull-requests write; skipped with a warning when the token cannot).
+    default: "true"
+  github-token:
+    description: Token used to comment.
+    default: ${{ github.token }}
+
+outputs:
+  exit-code:
+    description: Worst khazad exit code of the run (0 clean, 1 findings match fail-on, 2 usage, 3 unsafe target, 4 database or runtime error).
+    value: ${{ steps.run.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: ${{ inputs.bun-version }}
+
+    - id: install
+      shell: sh
+      env:
+        VERSION: ${{ inputs.version }}
+        CLI_COMMAND: ${{ inputs.cli-command }}
+        INSTALL_DIR: ${{ runner.temp }}/khazad-cli
+      run: sh "$GITHUB_ACTION_PATH/scripts/action/install.sh"
+
+    - id: setup
+      if: inputs.setup-command != ''
+      shell: sh
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        DATABASE_URL: ${{ inputs.database-url }}
+        SETUP_COMMAND: ${{ inputs.setup-command }}
+      run: sh -c "$SETUP_COMMAND"
+
+    - id: run
+      shell: sh
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        DATABASE_URL: ${{ inputs.database-url }}
+        KHAZAD: ${{ steps.install.outputs.cli }}
+        SNIPPETS: ${{ inputs.snippets }}
+        REPO: ${{ inputs.repo }}
+        CONFIG: ${{ inputs.config }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        AUDIT: ${{ inputs.audit }}
+        SARIF: ${{ inputs.sarif }}
+        OUT_DIR: ${{ runner.temp }}/khazad-out
+      run: sh "$GITHUB_ACTION_PATH/scripts/action/run.sh"
+
+    - name: Upload SARIF
+      if: always() && steps.run.outputs.sarif-dir != ''
+      continue-on-error: true
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: ${{ steps.run.outputs.sarif-dir }}
+        category: khazad
+
+    - name: Comment on the pull request
+      if: always() && inputs.comment == 'true' && github.event_name == 'pull_request' && steps.run.outputs.comment-file != ''
+      shell: sh
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        COMMENT_FILE: ${{ steps.run.outputs.comment-file }}
+        REPO_SLUG: ${{ github.repository }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: sh "$GITHUB_ACTION_PATH/scripts/action/comment.sh"
+
+    - name: Fail on khazad's verdict
+      if: always() && steps.run.outputs.exit-code != '' && steps.run.outputs.exit-code != '0'
+      shell: sh
+      env:
+        EXIT_CODE: ${{ steps.run.outputs.exit-code }}
+      run: |
+        echo "khazad exited with $EXIT_CODE (1 findings match fail-on, 2 usage, 3 unsafe target, 4 database or runtime error)."
+        exit "$EXIT_CODE"
