@@ -6,7 +6,7 @@ function table(name: string, overrides: Partial<SnapshotTable> = {}): SnapshotTa
 		schema: "public",
 		name,
 		rows: 1000,
-		columns: [{ name: "id", type: "integer", nullFrac: 0, nDistinct: -1, correlation: 1, mcv: null }],
+		columns: [{ name: "id", type: "integer", notNull: false, nullFrac: 0, nDistinct: -1, correlation: 1, mcv: null }],
 		foreignKeys: [],
 		...overrides,
 	};
@@ -14,8 +14,8 @@ function table(name: string, overrides: Partial<SnapshotTable> = {}): SnapshotTa
 
 const CHILD = table("child", {
 	columns: [
-		{ name: "id", type: "integer", nullFrac: 0, nDistinct: -1, correlation: 1, mcv: null },
-		{ name: "parent_id", type: "integer", nullFrac: 0, nDistinct: 50, correlation: 0, mcv: null },
+		{ name: "id", type: "integer", notNull: false, nullFrac: 0, nDistinct: -1, correlation: 1, mcv: null },
+		{ name: "parent_id", type: "integer", notNull: false, nullFrac: 0, nDistinct: 50, correlation: 0, mcv: null },
 	],
 	foreignKeys: [{ columns: ["parent_id"], refSchema: "public", refTable: "parent", refColumns: ["id"] }],
 });
@@ -51,7 +51,7 @@ describe("buildSeedScript", () => {
 	test("a column of an unsupported type is left to its default with a warning", () => {
 		const columns = [
 			...table("t").columns,
-			{ name: "payload", type: "jsonb", nullFrac: 0, nDistinct: -1, correlation: 0, mcv: null },
+			{ name: "payload", type: "jsonb", notNull: false, nullFrac: 0, nDistinct: -1, correlation: 0, mcv: null },
 		];
 		const result = buildSeedScript({ tables: [table("t", { columns })], seed: "a", scale: 1 });
 
@@ -63,6 +63,7 @@ describe("buildSeedScript", () => {
 		const flag = {
 			name: "flag",
 			type: "boolean",
+			notNull: false,
 			nullFrac: 0,
 			nDistinct: 2,
 			correlation: 0,
@@ -78,6 +79,7 @@ describe("buildSeedScript", () => {
 		const status = {
 			name: "status",
 			type: "text",
+			notNull: false,
 			nullFrac: 0,
 			nDistinct: 3,
 			correlation: 0,

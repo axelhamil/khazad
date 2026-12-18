@@ -1,17 +1,11 @@
-import { type ColumnPlan, type ColumnStats, planColumn } from "../domain/column-plan.ts";
+import type { StatsSnapshot } from "@packages/contract/stats-snapshot";
+import { type ColumnPlan, planColumn } from "../domain/column-plan.ts";
 import { insertSql, type TableInsert } from "../domain/table-insert.ts";
 import { orderByForeignKeys } from "../domain/table-order.ts";
 
-/** Version of the generator: the same snapshot, seed and scale give the same script only within one. */
 export const SEED_GENERATOR_VERSION = 1;
 
-export interface SnapshotTable {
-	schema: string;
-	name: string;
-	rows: number;
-	columns: ColumnStats[];
-	foreignKeys: { columns: string[]; refSchema: string; refTable: string; refColumns: string[] }[];
-}
+export type SnapshotTable = StatsSnapshot["tables"][number];
 
 export interface SeedInput {
 	tables: SnapshotTable[];
@@ -33,13 +27,6 @@ function scaledRows(table: SnapshotTable, scale: number): number {
 	return Math.max(1, Math.round(table.rows * scale));
 }
 
-/**
- * Builds the SQL script that fills the tables of a snapshot: one `INSERT ... SELECT` over `generate_series`
- * per table, parents before children, row counts scaled by `scale`. Pure arithmetic from `seed`, so the same
- * input gives the same text and the same rows. Nothing is executed here: the script commits nothing itself.
- * Contract: a table never analyzed (`rows` at or under 0) is skipped with a warning, a column of a type the
- * generator cannot produce is left to its default with a warning.
- */
 export function buildSeedScript(input: SeedInput): SeedScript {
 	const warnings: string[] = [];
 	const usable = input.tables.filter((table) => usableTable(table, warnings));
@@ -106,23 +93,22 @@ function referencedRows(
 	rowsByTable: Map<string, number>,
 	warnings: string[],
 ): Map<string, number> {
+	const child = tableKey(table.schema, table.name);
 	const found = new Map<string, number>();
 
 	for (const fk of table.foreignKeys) {
 		const parent = tableKey(fk.refSchema, fk.refTable);
 		const parentRows = rowsByTable.get(parent);
 
-		if (parentRows === undefined)
-			warnings.push(
-				`${tableKey(table.schema, table.name)} references ${parent}, which is not seeded: its rows may fail the constraint.`,
-			);
+		if (parentRows === undefined) {
+			warnings.push(`${child} references ${parent}, which is not seeded: its rows may fail the constraint.`);
+			continue;
+		}
 
-		if (parentRows !== undefined && fk.columns.length > 1)
-			warnings.push(
-				`${tableKey(table.schema, table.name)} has a composite foreign key to ${parent}: value pairs may not exist there.`,
-			);
+		if (fk.columns.length > 1)
+			warnings.push(`${child} has a composite foreign key to ${parent}: value pairs may not exist there.`);
 
-		for (const column of fk.columns) if (parentRows !== undefined) found.set(column, parentRows);
+		for (const column of fk.columns) found.set(column, parentRows);
 	}
 
 	return found;

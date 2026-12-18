@@ -20,12 +20,16 @@ export function orderByForeignKeys(nodes: TableNode[]): TableOrder {
 
 		if (ready.length === 0) break;
 
-		for (const key of ready) pending.delete(key);
-
-		for (const waiting of pending.values()) for (const key of ready) waiting.delete(key);
+		for (const key of ready) release(pending, key);
 
 		ordered.push(...ready);
 	}
 
 	return { ordered, cyclic: [...pending.keys()] };
+}
+
+function release(pending: Map<string, Set<string>>, key: string): void {
+	pending.delete(key);
+
+	for (const waiting of pending.values()) waiting.delete(key);
 }
