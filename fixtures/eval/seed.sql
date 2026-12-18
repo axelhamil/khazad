@@ -32,4 +32,15 @@ SELECT g,
        timestamptz '2025-01-01 00:00:00+00' + g * interval '1 minute'
 FROM generate_series(1, 200000) g;
 
+-- bloat: 80 % of the sessions are deleted and never vacuumed.
+INSERT INTO sessions (id, token)
+SELECT g, md5(g::text) FROM generate_series(1, 50000) g;
+DELETE FROM sessions WHERE id % 5 <> 0;
+
+-- One indexed read of users: the used-index control of the audit (idx_scan of users_email_idx > 0).
+BEGIN;
+SET LOCAL enable_seqscan = off;
+SELECT count(*) FROM users WHERE email = 'User1@Example.com';
+COMMIT;
+
 -- No ANALYZE here: the runner analyzes from a new connection once this load committed, like a dev database.

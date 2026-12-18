@@ -37,6 +37,12 @@ export const SARIF_LEVEL: Record<RuleId, SarifLevel> = {
 	generic_plan_worse: "warning",
 	n_plus_one: "error",
 	deep_offset: "warning",
+	unused_index: "warning",
+	duplicate_index: "warning",
+	redundant_index: "warning",
+	invalid_index: "warning",
+	fk_without_index: "warning",
+	bloat: "warning",
 };
 
 interface SarifRule {

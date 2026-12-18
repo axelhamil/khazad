@@ -34,6 +34,12 @@ function adviceOutput(columns: string[] | undefined, decision = "keep"): string 
 	return JSON.stringify(successEnvelope("advise-index", result, undefined));
 }
 
+const PLANTED = (defect: Defect): boolean =>
+	(defect.expect.rules?.length ?? 0) > 0 ||
+	(defect.expect.failedChecks?.length ?? 0) > 0 ||
+	defect.expect.auditSection !== undefined ||
+	defect.expect.winnerColumns !== undefined;
+
 const REDUNDANT_ROW = {
 	index_name: "invoices_user_id_idx",
 	covered_by: "invoices_user_id_created_at_idx",
@@ -66,7 +72,9 @@ describe("runner without a database", () => {
 		expect(exitCode).toBe(1);
 		expect(lines).toContain("PASS fk-no-index");
 		expect(lines).toContain("FAIL deep-offset: missing rule deep_offset");
-		expect(lines.at(-1)).toBe("score: detected 1/9, falseAlarms 0, falseKeeps 0");
+		expect(lines.at(-1)).toBe(
+			`score: detected 1/${DEFECTS.filter((defect) => PLANTED(defect)).length}, falseAlarms 0, falseKeeps 0`,
+		);
 	});
 
 	test("a defect passes on its audit section only when the section is filled and the run succeeded", () => {
@@ -75,6 +83,61 @@ describe("runner without a database", () => {
 		expect(judge(AUDIT_DEFECT, 0, auditOutput([REDUNDANT_ROW])).pass).toBe(true);
 		expect(judge(AUDIT_DEFECT, 0, auditOutput([])).reasons).toEqual(["audit section redundant is empty"]);
 		expect(judge(AUDIT_DEFECT, 4, failure).reasons).toEqual(["exit code 4", "khazad failed: connection refused"]);
+	});
+});
+
+const CONTROL: Defect = {
+	id: "controls",
+	command: "audit",
+	args: [],
+	expect: { absentNodes: ["accounts_handle_key"], nodes: ["accounts_handle_idx"] },
+};
+
+function auditFindingsOutput(nodes: string[], fix?: string): string {
+	const empty = Object.fromEntries(
+		[
+			"unused",
+			"duplicates",
+			"redundant",
+			"invalid",
+			"unindexedForeignKeys",
+			"deadOrUnanalyzed",
+			"lowCacheHit",
+			"sequences",
+			"lowHot",
+		].map((section) => [section, []]),
+	);
+	const findings = nodes.map((node) => ({
+		rule: "duplicate_index",
+		node,
+		path: "",
+		costMs: 0,
+		buffers: 0,
+		numbers: {},
+		hint: "",
+		...(fix ? { fix } : {}),
+	}));
+
+	return JSON.stringify(
+		successEnvelope("audit", { countersSince: { age: 0, since_start: true }, ...empty, findings }, undefined),
+	);
+}
+
+describe("audit finding nodes", () => {
+	test("a control fails on a finding naming a forbidden node, counted as a false alarm, and a defect on a missing node", () => {
+		const judged = judge(CONTROL, 0, auditFindingsOutput(["accounts_handle_idx", "accounts_handle_key"]));
+
+		expect(judge(CONTROL, 0, auditFindingsOutput(["accounts_handle_idx"])).pass).toBe(true);
+		expect(judged.reasons).toEqual(["unexpected finding on accounts_handle_key"]);
+		expect(score([judged], [CONTROL]).falseAlarms).toBe(1);
+		expect(judge(CONTROL, 0, auditFindingsOutput([])).reasons).toEqual(["no finding on accounts_handle_idx"]);
+	});
+
+	test("the Drizzle fix of a finding must be the expected line", () => {
+		const defect: Defect = { ...CONTROL, expect: { fix: { node: "fk", line: "index(a)" } } };
+
+		expect(judge(defect, 0, auditFindingsOutput(["fk"], "index(a)")).pass).toBe(true);
+		expect(judge(defect, 0, auditFindingsOutput(["fk"])).reasons).toEqual(["fk fix is missing, not index(a)"]);
 	});
 });
 

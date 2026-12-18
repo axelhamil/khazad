@@ -13,7 +13,16 @@ const QUIET: PlanSummary = {
 	triggers: [],
 };
 
-const DOSSIER_ONLY: RuleId[] = ["generic_plan_worse", "n_plus_one"];
+const DOSSIER_ONLY: RuleId[] = [
+	"generic_plan_worse",
+	"n_plus_one",
+	"unused_index",
+	"duplicate_index",
+	"redundant_index",
+	"invalid_index",
+	"fk_without_index",
+	"bloat",
+];
 
 function node(fields: JsonObject): JsonObject {
 	return { "Actual Total Time": 10, "Actual Loops": 1, "Plan Rows": 1, "Actual Rows": 1, ...fields };

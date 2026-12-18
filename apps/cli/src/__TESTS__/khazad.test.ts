@@ -232,6 +232,33 @@ describe("audit", () => {
 	);
 
 	test(
+		"an index backing a unique constraint is never reported unused, duplicate or redundant, its non-unique copy is",
+		async () => {
+			await commitSql(
+				url18,
+				`DROP SCHEMA IF EXISTS audit_unique CASCADE;
+				 CREATE SCHEMA audit_unique;
+				 CREATE TABLE audit_unique.accounts (id int PRIMARY KEY, handle text NOT NULL, region text,
+				   CONSTRAINT accounts_handle_key UNIQUE (handle), CONSTRAINT accounts_handle_region_key UNIQUE (handle, region));
+				 CREATE INDEX accounts_handle_idx ON audit_unique.accounts (handle);
+				 CREATE INDEX accounts_region_idx ON audit_unique.accounts (region);`,
+			);
+
+			try {
+				const output = await runJson(auditCommand, ["--url", url18]);
+				const flagged = listAt(output, "findings").map((finding) => `${at(finding, "rule")}:${at(finding, "node")}`);
+
+				expect(flagged).toContain("duplicate_index:accounts_handle_idx");
+				expect(flagged).toContain("unused_index:accounts_region_idx");
+				expect(flagged.filter((entry) => /accounts_handle_(region_)?key|accounts_pkey/.test(entry))).toEqual([]);
+			} finally {
+				await commitSql(url18, "DROP SCHEMA audit_unique CASCADE");
+			}
+		},
+		TIMEOUT,
+	);
+
+	test(
 		"the index proposed for a foreign key of a mixed-case table runs as given",
 		async () => {
 			await commitSql(

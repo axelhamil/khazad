@@ -24,6 +24,12 @@ export const RULE_IDS = [
 	"generic_plan_worse",
 	"n_plus_one",
 	"deep_offset",
+	"unused_index",
+	"duplicate_index",
+	"redundant_index",
+	"invalid_index",
+	"fk_without_index",
+	"bloat",
 ] as const;
 
 /** One finding rule id from `RULE_IDS`. */

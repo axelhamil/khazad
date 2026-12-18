@@ -131,7 +131,7 @@ A flag wins over the config, the config over the default. The URL guard still ru
 | `khazad advise-index` | Btree candidates from the plan, screened by HypoPG, measured for real, one winner |
 | `khazad investigate` | One deterministic dossier: environment, tables, indexes, statistics, scenarios, findings |
 | `khazad verify` | Checks a proposed fix on hot, cold and largest tenant values: same rows, no regression, generic plan, index write cost; keep or reject |
-| `khazad audit` | Index and table health: unused, duplicate, redundant, invalid, unindexed foreign keys, bloat |
+| `khazad audit [--repo DIR]` | Index and table health: unused, duplicate, redundant, invalid, unindexed foreign keys, bloat; each as a finding with a rule id and, with `--repo`, a Drizzle fix |
 | `khazad statements` | Top of `pg_stat_statements` with the age of its counters |
 | `khazad drizzle` | The SQL a Drizzle snippet emits, then explain or compare it |
 | `khazad drizzle-env` | Drizzle facts of a package: versions, driver, config, capabilities |

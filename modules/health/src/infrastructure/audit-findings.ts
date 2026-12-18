@@ -28,7 +28,7 @@ export async function readAuditFindings(tx: Tx): Promise<AuditFindings> {
 		countersSince: await readCounterAge(tx),
 		unused: await tx.rows(UNUSED_SQL),
 		duplicates: await tx.rows(DUPLICATES_SQL),
-		redundant: await tx.rows(REDUNDANT_SQL),
+		redundant: await tx.rows(REDUNDANT_UNCONSTRAINED_SQL),
 		invalid: await tx.rows(INVALID_SQL),
 		unindexedForeignKeys: await tx.rows(UNINDEXED_FK_SQL),
 		deadOrUnanalyzed: await tx.rows(DEAD_SQL),
@@ -65,8 +65,19 @@ const DUPLICATES_SQL = `
 	 AND a.all_classes = b.all_classes AND a.collations = b.collations AND a.key_options = b.key_options
 	 AND a.predicate = b.predicate AND a.expressions = b.expressions
 	 AND b.indisvalid
+	 AND NOT a.indisunique AND NOT a.indisprimary
+	 AND NOT EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conindid = a.indexrelid)
 	 AND (a.indisvalid, a.indisunique, a.indisprimary, a.index_name) < (b.indisvalid, b.indisunique, b.indisprimary, b.index_name)
 	ORDER BY a.table_name, a.index_name`;
+
+const REDUNDANT_UNCONSTRAINED_SQL = `
+	SELECT r.* FROM (${REDUNDANT_SQL}) r
+	WHERE NOT EXISTS (
+	  SELECT 1 FROM pg_constraint k
+	  JOIN pg_class ic ON ic.oid = k.conindid
+	  JOIN pg_namespace icn ON icn.oid = ic.relnamespace
+	  WHERE ic.relname = r.index_name AND icn.nspname = r.schema_name)
+	ORDER BY r.table_name, r.index_name, r.covered_by`;
 
 const INVALID_SQL = `
 	SELECT index_name, table_name, definition
