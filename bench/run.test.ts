@@ -197,6 +197,14 @@ describe("advisor judgement", () => {
 		]);
 	});
 
+	test("a defect without hypopg fails when the run was screened by it: the fallback order was not exercised", () => {
+		const plain: Defect = { ...ADVISOR_DEFECT, withoutHypopg: true };
+
+		expect(judge(plain, 0, adviceOutput(["tenant_id"])).reasons).toEqual([
+			"screened by hypopg where a run without it was expected",
+		]);
+	});
+
 	test("a no-winner defect fails on any winner and keeps it for the false keep count", () => {
 		const judged = judge(NO_WINNER_DEFECT, 0, adviceOutput(["tenant_id"]));
 

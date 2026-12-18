@@ -12,13 +12,13 @@ Node `Seq Scan on <table>` with `Filter:` and a large `Rows Removed by Filter` a
 
 ## Fix with Drizzle
 
-Index the filter columns in the schema, equality columns first, then range or sort columns:
+Index the filter columns in the schema, equality columns first. With an `ORDER BY ... LIMIT`, put the sort columns before the range column so the first rows come out in order; keep the range first when it keeps few rows:
 
 ```ts
 (table) => [index("orders_tenant_status_idx").on(table.tenantId, table.status)]
 ```
 
-Generate the migration with drizzle-kit. Check with `khazad advise-index` which key order wins.
+Generate the migration with drizzle-kit. `khazad advise-index` measures both orders.
 
 ## PostgreSQL versions
 
@@ -31,5 +31,7 @@ Fires on a node of at least 1000 pages (shared hit + read) where more than 90 % 
 ## Sources
 
 - https://www.postgresql.org/docs/current/using-explain.html
+- https://www.postgresql.org/docs/current/indexes-ordering.html
+- https://dev.to/yugabyte/esr-equality-sort-range-rule-for-yugabytedb-indexes-fi4
 - https://www.postgresql.org/docs/current/release-18.html
 - https://orm.drizzle.team/docs/indexes-constraints

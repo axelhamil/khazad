@@ -59,6 +59,7 @@ export function objectKey({ rule, object }: FlaggedObject): string {
  * `winnerColumns` and whose verdict is `keep`, no advisor winner (`noWinner`), a finding of `location.rule` at
  * `location.file` (absolute) and `location.line`, findings on each of `nodes` (an index, constraint or table name)
  * and none on `absentNodes`, or an audit finding on `fix.node` whose Drizzle fix is `fix.line`.
+ * `withoutHypopg` runs it on the copy of the eval database that lacks the extension.
  */
 export interface Defect {
 	id: string;
@@ -73,6 +74,7 @@ export interface Defect {
 		| "migrations"
 		| "security";
 	args: string[];
+	withoutHypopg?: true;
 	expect: {
 		rules?: RuleId[];
 		absentRules?: RuleId[];
@@ -425,6 +427,32 @@ export const DEFECTS: readonly Defect[] = [
 		command: "advise-index",
 		args: ["--file", defectFile("advisor-tenant-order.sql"), "--params", "[42]", ...EVAL_DRIZZLE_SCHEMA],
 		expect: { winnerColumns: ["tenant_id", "created_at"] },
+	},
+	{
+		id: "advisor-sorted-range",
+		command: "advise-index",
+		args: ["--file", defectFile("advisor-sorted-range.sql"), "--params", "[3, 9500]"],
+		expect: { winnerColumns: ["tenant_id", "created_at", "amount"] },
+	},
+	{
+		id: "advisor-selective-range",
+		command: "advise-index",
+		args: ["--file", defectFile("advisor-selective-range.sql"), "--params", '[3, 9980, "2025-03-10"]'],
+		expect: { winnerColumns: ["tenant_id", "amount", "created_at"] },
+	},
+	{
+		id: "advisor-sorted-range-without-hypopg",
+		command: "advise-index",
+		args: ["--file", defectFile("advisor-sorted-range.sql"), "--params", "[3, 9500]"],
+		withoutHypopg: true,
+		expect: { winnerColumns: ["tenant_id", "created_at", "amount"] },
+	},
+	{
+		id: "advisor-selective-range-without-hypopg",
+		command: "advise-index",
+		args: ["--file", defectFile("advisor-selective-range.sql"), "--params", '[3, 9980, "2025-03-10"]'],
+		withoutHypopg: true,
+		expect: { winnerColumns: ["tenant_id", "amount", "created_at"] },
 	},
 	{
 		id: "advisor-already-indexed",

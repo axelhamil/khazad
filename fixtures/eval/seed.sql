@@ -32,6 +32,15 @@ SELECT g,
        timestamptz '2025-01-01 00:00:00+00' + g * interval '1 minute'
 FROM generate_series(1, 200000) g;
 
+-- 20 tenants of 10,000 payments each, amounts uniform on 0..10000 whatever the date: amount > 9500 keeps 5 % of a tenant.
+INSERT INTO payments (id, tenant_id, amount, memo, created_at)
+SELECT g,
+       1 + g % 20,
+       (random() * 10000)::int,
+       repeat('x', 100),
+       timestamptz '2025-01-01 00:00:00+00' + g * interval '1 minute'
+FROM generate_series(1, 200000) g;
+
 -- bloat: 80 % of the sessions are deleted and never vacuumed.
 INSERT INTO sessions (id, token)
 SELECT g, md5(g::text) FROM generate_series(1, 50000) g;

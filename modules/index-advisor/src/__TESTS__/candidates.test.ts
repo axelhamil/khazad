@@ -6,6 +6,7 @@ import {
 	columnUses,
 	type ExistingIndex,
 	generateCandidates,
+	orderWithoutScreening,
 } from "../domain/candidates.ts";
 
 const MAX_KEY_COLUMNS = 3;
@@ -24,6 +25,10 @@ function seqScan(alias: string, table: string, filter?: string): JsonObject {
 
 function sorted(sortKey: string[], child: JsonObject): JsonObject {
 	return { "Node Type": "Sort", "Parent Relationship": "Outer", "Sort Key": sortKey, Plans: [child] };
+}
+
+function unlimited(root: JsonObject): JsonObject {
+	return { Plan: root };
 }
 
 function explain(root: JsonObject): JsonObject {
@@ -63,6 +68,12 @@ function names(candidates: Candidate[]): string[] {
 	);
 }
 
+function withoutScreening(plan: JsonObject): string[] {
+	const uses = columnUses(plan);
+
+	return names(orderWithoutScreening(generateCandidates(uses, [], MAX_KEY_COLUMNS), uses, MAX_KEY_COLUMNS));
+}
+
 function use(column: string, role: ColumnUse["role"]): ColumnUse {
 	return { table: "app.t", column, role, tenant: column === "tenant_id", order: "asc" };
 }
@@ -94,12 +105,83 @@ describe("index candidates", () => {
 		]);
 	});
 
-	test("equality columns come before a range column, range before sort", () => {
+	test("a range and a sort: both orders are candidates after the equality columns, range first and sort first", () => {
 		const widest = generateCandidates(columnUses(STATUS_TOTAL_SORT), [], MAX_KEY_COLUMNS).filter(
 			(candidate) => candidate.columns.length === 3,
 		);
 
-		expect(names(widest)).toEqual(["app.orders(status, total, created_at desc)"]);
+		expect(names(widest)).toEqual([
+			"app.orders(status, total, created_at desc)",
+			"app.orders(status, created_at desc, total)",
+		]);
+	});
+
+	test("the sort first candidate keeps the ORDER BY columns in their order and directions, the range last", () => {
+		const plan = explain(
+			sorted(
+				["o.priority DESC", "o.created_at"],
+				seqScan("o", "orders", "((o.tenant_id = 3) AND (o.total > '100'::numeric))"),
+			),
+		);
+
+		expect(names(generateCandidates(columnUses(plan), [], 4))).toContain(
+			"app.orders(tenant_id, priority desc, created_at, total)",
+		);
+	});
+
+	test("a sort column that also has a range goes before the other range column in the sort first candidate", () => {
+		const filter = "((o.tenant_id = 3) AND (o.amount > 100) AND (o.created_at >= '2025-01-01'::date))";
+		const plan = explain(sorted(["o.created_at DESC"], seqScan("o", "orders", filter)));
+		const widest = generateCandidates(columnUses(plan), [], MAX_KEY_COLUMNS).filter(
+			(candidate) => candidate.columns.length === 3,
+		);
+
+		expect(names(widest)).toEqual([
+			"app.orders(tenant_id, amount, created_at desc)",
+			"app.orders(tenant_id, created_at desc, amount)",
+		]);
+	});
+
+	test("not screened, an equality, a range and an ORDER BY ... LIMIT: both widest orders first, then pairs, then single columns", () => {
+		const generated = names(generateCandidates(columnUses(STATUS_TOTAL_SORT), [], MAX_KEY_COLUMNS));
+		const ordered = withoutScreening(STATUS_TOTAL_SORT);
+
+		expect(ordered.slice(0, 3)).toEqual([
+			"app.orders(status, total, created_at desc)",
+			"app.orders(status, created_at desc, total)",
+			"app.orders(status, total)",
+		]);
+		expect(ordered.slice(-3)).toEqual(["app.orders(status)", "app.orders(total)", "app.orders(created_at desc)"]);
+		expect([...ordered].sort()).toEqual([...generated].sort());
+	});
+
+	test("not screened, the two orders come before the candidates of a joined table", () => {
+		const join = {
+			"Node Type": "Nested Loop",
+			Plans: [
+				seqScan("c", "customers", "(c.region = 'eu'::text)"),
+				seqScan("o", "orders", "(((o.status)::text = 'paid'::text) AND (o.total > '100'::numeric))"),
+			],
+		};
+
+		expect(withoutScreening(explain(sorted(["o.created_at DESC"], join))).slice(0, 2)).toEqual([
+			"app.orders(status, total, created_at desc)",
+			"app.orders(status, created_at desc, total)",
+		]);
+	});
+
+	test("not screened, any other query keeps the generated order", () => {
+		const filtered = (filter: string) => sorted(["o.created_at DESC"], seqScan("o", "orders", filter));
+		const others = [
+			TENANT_EVENTS,
+			explain(filtered("(o.total > '100'::numeric)")),
+			explain(filtered("((o.tenant_id = 3) AND (o.created_at > '2025-01-01'::date))")),
+			unlimited(filtered("((o.tenant_id = 3) AND (o.total > '100'::numeric))")),
+			explain(seqScan("o", "orders", "((o.tenant_id = 3) AND (o.total > '100'::numeric))")),
+		];
+
+		for (const plan of others)
+			expect(withoutScreening(plan)).toEqual(names(generateCandidates(columnUses(plan), [], MAX_KEY_COLUMNS)));
 	});
 
 	test("never more than 3 key columns, even with 5 used columns", () => {
@@ -113,7 +195,10 @@ describe("index candidates", () => {
 		const candidates = generateCandidates(uses, [], MAX_KEY_COLUMNS);
 
 		expect(Math.max(...candidates.map((candidate) => candidate.columns.length))).toBe(3);
-		expect(names(candidates.filter((candidate) => candidate.columns.length === 3))).toEqual(["app.t(tenant_id, c, b)"]);
+		expect(names(candidates.filter((candidate) => candidate.columns.length === 3))).toEqual([
+			"app.t(tenant_id, c, b)",
+			"app.t(tenant_id, c, a)",
+		]);
 		expect(Math.max(...generateCandidates(uses, [], 2).map((c) => c.columns.length))).toBe(2);
 	});
 

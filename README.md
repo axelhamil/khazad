@@ -216,6 +216,17 @@ CREATE INDEX "khazad_adv_orders_customer_id_status"
 KEEP: buffers -94.8 %, time -98.2 %
 ```
 
+With a range and an `ORDER BY ... LIMIT`, the best column order depends on the data, so both are measured, with or without HypoPG: [sort before range](https://dev.to/yugabyte/esr-equality-sort-range-rule-for-yugabytedb-indexes-fi4) reads the [first rows in order](https://www.postgresql.org/docs/18/indexes-ordering.html), range first wins when the range keeps few rows. Here `amount > 9500` keeps 5 % of the tenant: 23 buffers, against 467 with the range first.
+
+```text
+$ khazad advise-index --file fixtures/eval/defects/advisor-sorted-range.sql --params '[3, 9500]'
+query: SELECT id, amount, created_at FROM payments
+  WHERE tenant_id = $1 AND amount > $2 ORDER BY created_at DESC LIMIT 20
+CREATE INDEX "khazad_adv_payments_tenant_id_created_at_desc_amount"
+  ON "public"."payments" ("tenant_id", "created_at" DESC, "amount")
+KEEP: buffers -99.4 %, time -99.7 %
+```
+
 On a skewed column, `--also-params` measures each candidate on the rare values too, and keeps it only when no other params grow by more than 10 %:
 
 ```text
@@ -487,7 +498,7 @@ The one false alarm left is `tenant_predicate_missing` on the sign up invitation
 | [plugins](docs/plugins.md) | OpenCode and Claude Code plugins: updates, checkout form, switching from `khazad install` |
 | [GitHub Action](docs/github-action.md) | inputs, SARIF, the PR comment, fork limits |
 | [real app eval](docs/eval/real-app.md) | misses, false alarms and agent precision on a real open source Drizzle app |
-| [roadmap](docs/roadmap/ROADMAP.md) | every ticket is done, the last one KZD-37 (OpenCode and Claude Code plugins); the gaps the real app eval found are in the known limitations or closed by KZD-34 |
+| [roadmap](docs/roadmap/ROADMAP.md) | every ticket is done, the last one KZD-39 (`advise-index` also tries the sort column before the range); the gaps the real app eval found are in the known limitations or closed by KZD-34 |
 | [research](docs/research/report.md) | why khazad exists and how it compares with other tools |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | setup, the checks, adding a rule or a planted defect |
 
