@@ -1,10 +1,11 @@
-import { UsageError } from "@packages/kit/errors";
+import { describeError, UsageError } from "@packages/kit/errors";
 import { isObject } from "@packages/kit/values";
 import { commitSql } from "@packages/test/helpers";
 import { SQL } from "bun";
 import { EVAL_SCHEMA, EVAL_SECURITY, EVAL_SEED } from "./defects.ts";
 
 const EVAL_DATABASE = "khazad_eval";
+const EVAL_ROLE = "khazad_eval_app";
 const EVAL_MARK = "created by khazad bench:run";
 
 /**
@@ -24,6 +25,29 @@ export async function loadEvalDatabase(serverUrl: string): Promise<string> {
 	await commitSql(evalUrl, "ANALYZE");
 
 	return evalUrl;
+}
+
+/**
+ * Drops database `khazad_eval` and the cluster level role `khazad_eval_app` the security defects create,
+ * so a `--url` server keeps nothing of the bench. Contract: the database is dropped only when it carries
+ * the bench's comment (else nothing is dropped, role included); never throws on a role that is still in use
+ * elsewhere, it only warns on stderr.
+ */
+export async function dropEvalDatabase(serverUrl: string): Promise<void> {
+	const [existing] = await queryRows(
+		serverUrl,
+		`SELECT shobj_description(oid, 'pg_database') AS mark FROM pg_database WHERE datname = '${EVAL_DATABASE}'`,
+	);
+
+	if (isObject(existing) && existing.mark !== EVAL_MARK) return;
+
+	await commitSql(serverUrl, `DROP DATABASE IF EXISTS ${EVAL_DATABASE} WITH (FORCE)`);
+
+	try {
+		await commitSql(serverUrl, `DROP ROLE IF EXISTS ${EVAL_ROLE}`);
+	} catch (error) {
+		process.stderr.write(`bench: role ${EVAL_ROLE} kept: ${describeError(error)}\n`);
+	}
 }
 
 /**

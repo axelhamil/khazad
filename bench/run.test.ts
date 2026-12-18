@@ -2,8 +2,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { failureEnvelope, successEnvelope } from "@packages/contract/envelope";
 import { commitSql } from "@packages/test/helpers";
 import { type HypopgServer, startHypopgContainer } from "@packages/test/hypopg-server";
+import { SQL } from "bun";
 import { DEFECTS, type Defect, NOISY_RULES } from "./defects.ts";
-import { loadEvalDatabase } from "./eval-database.ts";
+import { dropEvalDatabase, loadEvalDatabase } from "./eval-database.ts";
 import { judge, runDefect, summarize } from "./run.ts";
 import { type DefectResult, score } from "./score.ts";
 
@@ -292,6 +293,29 @@ describe("runner on the pg18 eval container", () => {
 
 		expect(differing).toEqual([]);
 		expect(fingerprinted).toBeGreaterThan(0);
+	}, 120_000);
+
+	test("dropping the eval database also drops the role the security defects created", async () => {
+		const admin = server?.url ?? "";
+		const roles = async () => {
+			const client = new SQL({ url: admin, max: 1 });
+
+			try {
+				return await client.unsafe("SELECT 1 FROM pg_roles WHERE rolname = 'khazad_eval_app'");
+			} finally {
+				await client.close();
+			}
+		};
+
+		await loadEvalDatabase(admin);
+
+		expect(await roles()).toHaveLength(1);
+
+		await dropEvalDatabase(admin);
+
+		expect(await roles()).toHaveLength(0);
+
+		await loadEvalDatabase(admin);
 	}, 120_000);
 
 	test("the eval database is recreated when the bench made it, refused when it did not", async () => {

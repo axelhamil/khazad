@@ -10,7 +10,7 @@ import { isObject } from "@packages/kit/values";
 import { assertLocalDatabase } from "@packages/pg/guard";
 import { startHypopgContainer } from "@packages/test/hypopg-server";
 import { DEFECTS, type Defect, NOISY_RULES, objectKey } from "./defects.ts";
-import { loadEvalDatabase } from "./eval-database.ts";
+import { dropEvalDatabase, loadEvalDatabase } from "./eval-database.ts";
 import { type Finding, findingsIn } from "./findings.ts";
 import { spawnKhazad } from "./khazad-process.ts";
 import { type AdvisorWinner, type DefectResult, score } from "./score.ts";
@@ -259,6 +259,8 @@ async function main(argv: string[]): Promise<ExitCode> {
 
 		return exitCode;
 	} finally {
+		if (url) await dropEvalDatabase(server.url);
+
 		server.stop();
 	}
 }
