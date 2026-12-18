@@ -8,6 +8,8 @@ import {
 	generateCandidates,
 } from "../domain/candidates.ts";
 
+const MAX_KEY_COLUMNS = 3;
+
 function seqScan(alias: string, table: string, filter?: string): JsonObject {
 	return {
 		"Node Type": "Seq Scan",
@@ -82,7 +84,7 @@ function index(columns: string[], options: { partial?: string; method?: string }
 
 describe("index candidates", () => {
 	test("equality on tenant_id and sort on created_at gives (tenant_id, created_at) before (created_at, tenant_id)", () => {
-		const candidates = names(generateCandidates(columnUses(TENANT_EVENTS), []));
+		const candidates = names(generateCandidates(columnUses(TENANT_EVENTS), [], MAX_KEY_COLUMNS));
 
 		expect(candidates).toEqual([
 			"app.orders(tenant_id)",
@@ -93,7 +95,7 @@ describe("index candidates", () => {
 	});
 
 	test("equality columns come before a range column, range before sort", () => {
-		const widest = generateCandidates(columnUses(STATUS_TOTAL_SORT), []).filter(
+		const widest = generateCandidates(columnUses(STATUS_TOTAL_SORT), [], MAX_KEY_COLUMNS).filter(
 			(candidate) => candidate.columns.length === 3,
 		);
 
@@ -108,24 +110,30 @@ describe("index candidates", () => {
 			use("d", "group"),
 			use("tenant_id", "equality"),
 		];
-		const candidates = generateCandidates(uses, []);
+		const candidates = generateCandidates(uses, [], MAX_KEY_COLUMNS);
 
 		expect(Math.max(...candidates.map((candidate) => candidate.columns.length))).toBe(3);
 		expect(names(candidates.filter((candidate) => candidate.columns.length === 3))).toEqual(["app.t(tenant_id, c, b)"]);
-		expect(Math.max(...generateCandidates(uses, [], { maxKeyColumns: 2 }).map((c) => c.columns.length))).toBe(2);
+		expect(Math.max(...generateCandidates(uses, [], 2).map((c) => c.columns.length))).toBe(2);
 	});
 
 	test("a candidate equal to an existing index is dropped", () => {
-		const candidates = names(generateCandidates(columnUses(TENANT_EVENTS), [index(["tenant_id", "created_at desc"])]));
+		const candidates = names(
+			generateCandidates(columnUses(TENANT_EVENTS), [index(["tenant_id", "created_at desc"])], MAX_KEY_COLUMNS),
+		);
 
 		expect(candidates).not.toContain("app.orders(tenant_id, created_at desc)");
 		expect(candidates).toContain("app.orders(created_at desc, tenant_id)");
 	});
 
 	test("directions cover forward or all reversed: an ASC index scanned backward serves a single DESC column, not a mixed order", () => {
-		const backward = names(generateCandidates(columnUses(TENANT_EVENTS), [index(["created_at"])]));
-		const reversed = names(generateCandidates(columnUses(TENANT_EVENTS), [index(["created_at", "tenant_id desc"])]));
-		const mixed = names(generateCandidates(columnUses(TENANT_EVENTS), [index(["tenant_id", "created_at"])]));
+		const backward = names(generateCandidates(columnUses(TENANT_EVENTS), [index(["created_at"])], MAX_KEY_COLUMNS));
+		const reversed = names(
+			generateCandidates(columnUses(TENANT_EVENTS), [index(["created_at", "tenant_id desc"])], MAX_KEY_COLUMNS),
+		);
+		const mixed = names(
+			generateCandidates(columnUses(TENANT_EVENTS), [index(["tenant_id", "created_at"])], MAX_KEY_COLUMNS),
+		);
 
 		expect(backward).not.toContain("app.orders(created_at desc)");
 		expect(reversed).not.toContain("app.orders(created_at desc, tenant_id)");
@@ -135,14 +143,18 @@ describe("index candidates", () => {
 
 	test("only a btree index covers a btree candidate: hash, GIN and BRIN drop nothing", () => {
 		for (const method of ["hash", "gin", "brin"])
-			expect(names(generateCandidates(columnUses(TENANT_EVENTS), [index(["tenant_id"], { method })]))).toContain(
-				"app.orders(tenant_id)",
-			);
+			expect(
+				names(generateCandidates(columnUses(TENANT_EVENTS), [index(["tenant_id"], { method })], MAX_KEY_COLUMNS)),
+			).toContain("app.orders(tenant_id)");
 	});
 
 	test("an expression key never covers a plain column, and it stops the prefix", () => {
-		const candidates = names(generateCandidates(columnUses(TENANT_EVENTS), [index(["(expr)", "tenant_id"])]));
-		const after = names(generateCandidates(columnUses(TENANT_EVENTS), [index(["tenant_id", "(expr)"])]));
+		const candidates = names(
+			generateCandidates(columnUses(TENANT_EVENTS), [index(["(expr)", "tenant_id"])], MAX_KEY_COLUMNS),
+		);
+		const after = names(
+			generateCandidates(columnUses(TENANT_EVENTS), [index(["tenant_id", "(expr)"])], MAX_KEY_COLUMNS),
+		);
 
 		expect(candidates).toContain("app.orders(tenant_id)");
 		expect(after).not.toContain("app.orders(tenant_id)");
@@ -151,7 +163,7 @@ describe("index candidates", () => {
 
 	test("a candidate that is a strict prefix of an existing index is dropped", () => {
 		const existing = [index(["status", "total", "created_at desc"])];
-		const candidates = names(generateCandidates(columnUses(STATUS_TOTAL_SORT), existing));
+		const candidates = names(generateCandidates(columnUses(STATUS_TOTAL_SORT), existing, MAX_KEY_COLUMNS));
 
 		expect(candidates).not.toContain("app.orders(status)");
 		expect(candidates).not.toContain("app.orders(status, total)");
@@ -162,23 +174,27 @@ describe("index candidates", () => {
 
 	test("a partial index covers only its predicate, so it drops no candidate", () => {
 		const candidates = names(
-			generateCandidates(columnUses(TENANT_EVENTS), [index(["tenant_id"], { partial: "(deleted_at IS NULL)" })]),
+			generateCandidates(
+				columnUses(TENANT_EVENTS),
+				[index(["tenant_id"], { partial: "(deleted_at IS NULL)" })],
+				MAX_KEY_COLUMNS,
+			),
 		);
 
 		expect(candidates).toContain("app.orders(tenant_id)");
 	});
 
 	test("the same plan gives the same candidate list in the same order", () => {
-		const first = generateCandidates(columnUses(STATUS_TOTAL_SORT), []);
-		const shuffled = generateCandidates([...columnUses(STATUS_TOTAL_SORT)].reverse(), []);
+		const first = generateCandidates(columnUses(STATUS_TOTAL_SORT), [], MAX_KEY_COLUMNS);
+		const shuffled = generateCandidates([...columnUses(STATUS_TOTAL_SORT)].reverse(), [], MAX_KEY_COLUMNS);
 
-		expect(generateCandidates(columnUses(STATUS_TOTAL_SORT), [])).toEqual(first);
+		expect(generateCandidates(columnUses(STATUS_TOTAL_SORT), [], MAX_KEY_COLUMNS)).toEqual(first);
 		expect(shuffled).toEqual(first);
 	});
 
 	test("no used column gives an empty list", () => {
 		expect(columnUses(explain(seqScan("o", "orders")))).toEqual([]);
-		expect(generateCandidates([], [])).toEqual([]);
+		expect(generateCandidates([], [], MAX_KEY_COLUMNS)).toEqual([]);
 	});
 
 	test("join, group and range roles are read from a verbose plan, a column inside a function is not a use", () => {

@@ -7,11 +7,6 @@ const HASH_LENGTH = 8;
 const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
 
-/**
- * Name of the index a candidate creates: `khazad_adv_<table>_<col>[_desc]...`, the table without its
- * schema. Longer than PostgreSQL's 63 bytes, it is cut and ends with `_` and 8 hex digits of a hash of the
- * full name, so two long candidates never share a name and the same candidate always gets the same one.
- */
 export function indexName(candidate: Candidate): string {
 	const relation = candidate.table.slice(candidate.table.indexOf(".") + 1);
 	const columns = candidate.columns.map((column) => (column.order === "desc" ? `${column.name}_desc` : column.name));
@@ -22,7 +17,6 @@ export function indexName(candidate: Candidate): string {
 	return `${cutToBytes(full, MAX_IDENTIFIER_BYTES - HASH_LENGTH - 1)}_${fnv1a(full)}`;
 }
 
-/** `CREATE INDEX "name" ON "schema"."table" ("col" [DESC], ...)`, every identifier quoted. */
 export function indexDdl(candidate: Candidate): string {
 	const [schema = "", relation = ""] = candidate.table.split(/\.(.*)/s);
 	const keys = candidate.columns.map(

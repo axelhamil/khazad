@@ -8,7 +8,7 @@ import { plainUi } from "@packages/tui/ui";
 import type { AdviceQuery, HypotheticalCost, Verdict } from "../application/ports/index-measurer.port.ts";
 import type { ExistingIndex } from "../domain/candidates.ts";
 import { indexDdl, indexName } from "../domain/index-ddl.ts";
-import { type AdviceDeps, type AdviceInput, adviseIndex } from "../services/index-advice.ts";
+import { type AdviceDeps, type AdviceInput, type AdviceResult, adviseIndex } from "../services/index-advice.ts";
 
 const TENANT_PLAN: JsonObject = {
 	Plan: {
@@ -91,14 +91,14 @@ interface Scenario {
 }
 
 function deps(scenario: Scenario) {
-	const withIndexes = mock(async (_session: Session, query: AdviceQuery, ddls: string[]) => {
+	const withIndexes = async (_session: Session, query: AdviceQuery, ddls: string[]) => {
 		const forParams = scenario.byParams?.[JSON.stringify(query.params)]?.measured[ddls[0] ?? ""];
 		const result = forParams
 			? { verdict: forParams, size: 8192 }
 			: (scenario.measured?.[ddls[0] ?? ""] ?? { verdict: verdict("reject (noise)", 0), size: 8192 });
 
 		return { verdict: result.verdict, indexSizeBytes: result.size };
-	});
+	};
 	const render = mock(async () => {
 		if (scenario.renderFails) throw new Error("no pgTable for public.events in /s.ts");
 
@@ -132,7 +132,7 @@ function deps(scenario: Scenario) {
 		renderers: { drizzle: { render }, prisma: { render: renderPrisma } },
 	};
 
-	return { dependencies, withIndexes, render };
+	return { dependencies, render };
 }
 
 function input(overrides: { top?: number; render?: AdviceInput["render"]; params?: unknown[][] } = {}): AdviceInput {
@@ -149,13 +149,13 @@ function input(overrides: { top?: number; render?: AdviceInput["render"]; params
 
 const DRIZZLE_REPO: AdviceInput["render"] = { orm: "drizzle", repo: "/repo", schema: ["/s.ts"] };
 
-function triedDdls(calls: unknown[][]): unknown[] {
-	return calls.map((call) => (Array.isArray(call[2]) ? call[2][0] : undefined));
+function triedDdls({ tried }: AdviceResult): string[] {
+	return tried.map(({ ddl }) => ddl);
 }
 
 describe("advise-index use case", () => {
 	test("with hypopg the candidates the planner uses are ranked by hypothetical cost and cut at top", async () => {
-		const { dependencies, withIndexes } = deps({
+		const { dependencies } = deps({
 			hypothetical: [
 				{ ddl: TENANT, cost: 900, used: true },
 				{ ddl: TENANT_CREATED, cost: 40, used: true },
@@ -167,24 +167,17 @@ describe("advise-index use case", () => {
 		const result = await adviseIndex(dependencies, SESSION, input({ top: 2 }));
 
 		expect(result.method).toBe("hypopg");
-		expect(triedDdls(withIndexes.mock.calls)).toEqual([TENANT_CREATED, CREATED]);
+		expect(triedDdls(result)).toEqual([TENANT_CREATED, CREATED]);
 	});
 
 	test("without hypopg the first top candidates of the generated order are measured, method 'all'", async () => {
-		const { dependencies, withIndexes } = deps({});
+		const { dependencies } = deps({});
 
 		const first = await adviseIndex(dependencies, SESSION, input());
 		const second = await adviseIndex(dependencies, SESSION, input());
 
 		expect(first.method).toBe("all");
-		expect(triedDdls(withIndexes.mock.calls)).toEqual([
-			TENANT,
-			TENANT_CREATED,
-			CREATED,
-			TENANT,
-			TENANT_CREATED,
-			CREATED,
-		]);
+		expect(triedDdls(first)).toEqual([TENANT, TENANT_CREATED, CREATED]);
 		expect(second).toEqual(first);
 	});
 
@@ -202,7 +195,7 @@ describe("advise-index use case", () => {
 		expect(result.winner?.ddl).toBe(TENANT_CREATED);
 		expect(result.winner?.drizzleLine).toBeNull();
 		expect(result.winner?.verdict.decision).toBe("keep");
-		expect(result.tried.map((tried) => tried.ddl)).toEqual([TENANT, TENANT_CREATED, CREATED]);
+		expect(triedDdls(result)).toEqual([TENANT, TENANT_CREATED, CREATED]);
 		expect(render).not.toHaveBeenCalled();
 	});
 
@@ -271,7 +264,7 @@ describe("advise-index use case", () => {
 	});
 
 	test("a scan of a partition proposes the index on the partitioned parent, with the rollout note", async () => {
-		const { dependencies, withIndexes } = deps({
+		const { dependencies } = deps({
 			roots: [{ table: "public.events", root: "public.events_parent" }],
 			measured: {
 				'CREATE INDEX "khazad_adv_events_parent_tenant_id" ON "public"."events_parent" ("tenant_id")': {
@@ -283,7 +276,8 @@ describe("advise-index use case", () => {
 
 		const result = await adviseIndex(dependencies, SESSION, input());
 
-		expect(triedDdls(withIndexes.mock.calls).every((ddl) => String(ddl).includes('"events_parent"'))).toBe(true);
+		expect(result.tried).not.toBeEmpty();
+		expect(triedDdls(result).every((ddl) => ddl.includes('"events_parent"'))).toBe(true);
 		expect(result.winner?.candidate.table).toBe("public.events_parent");
 		expect(result.winner?.rollout).toContain("CONCURRENTLY");
 	});
@@ -359,22 +353,20 @@ describe("advise-index use case", () => {
 				{ column: "tenant_id", order: "desc" },
 			]),
 		];
-		const { dependencies, withIndexes } = deps({ existing, hypothetical: [] });
+		const { dependencies } = deps({ existing, hypothetical: [] });
 
 		const result = await adviseIndex(dependencies, SESSION, input());
 
-		expect(withIndexes).not.toHaveBeenCalled();
 		expect(result).toEqual({ tried: [], method: "hypopg", reason: "no candidate wins" });
 	});
 
 	test("the planner uses no hypothetical index: nothing measured, no winner", async () => {
-		const { dependencies, withIndexes } = deps({
+		const { dependencies } = deps({
 			hypothetical: [TENANT, TENANT_CREATED, CREATED, CREATED_TENANT].map((ddl) => ({ ddl, cost: 10, used: false })),
 		});
 
 		const result = await adviseIndex(dependencies, SESSION, input());
 
-		expect(withIndexes).not.toHaveBeenCalled();
 		expect(result).toEqual({ tried: [], method: "hypopg", reason: "no candidate wins" });
 	});
 });

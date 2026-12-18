@@ -11,20 +11,14 @@ import type {
 import { type Candidate, columnUses, generateCandidates } from "../domain/candidates.ts";
 import { indexDdl, indexName } from "../domain/index-ddl.ts";
 
-/** The ports the advisor runs on, bound by the app. */
 export interface AdviceDeps {
 	measurer: IndexMeasurer;
 	catalog: IndexCatalog;
 	renderers: Record<RenderOrm, DdlRenderer>;
 }
 
-/** The ORM a winner is rendered for: its migration SQL and its index line in the repo's schema. */
 export type RenderOrm = "drizzle" | "prisma";
 
-/**
- * What to advise on: the query with its params, other params to measure each candidate on too (the cold
- * values of a skewed column), the widest candidate, how many to measure, and the ORM repo when given.
- */
 export interface AdviceInput {
 	query: AdviceQuery;
 	alsoParams: unknown[][];
@@ -33,17 +27,11 @@ export interface AdviceInput {
 	render: { orm: RenderOrm; repo: string; schema: string[] } | undefined;
 }
 
-/** The verdict of a candidate on one set of params. */
 interface ParamsVerdict {
 	params: unknown[];
 	verdict: Verdict;
 }
 
-/**
- * The advice: the winning index (its DDL, Drizzle or Prisma line, verdict, and with several param sets the
- * params it wins on) when one wins, every candidate measured with its verdict (per param set when there
- * are several), the screening method, and why there is no winner.
- */
 export interface AdviceResult {
 	winner?: {
 		candidate: Candidate;
@@ -74,16 +62,6 @@ const MAX_GROWTH_ELSEWHERE = 0.1;
 const PARTITIONED_ROLLOUT =
 	"partitioned table: CREATE INDEX on the parent cannot run CONCURRENTLY. To avoid the lock in production, CREATE INDEX ON ONLY the parent, CREATE INDEX CONCURRENTLY on each partition, then ALTER INDEX <parent index> ATTACH PARTITION <each partition index>.";
 
-/**
- * Generates btree candidates from the column uses of the query's VERBOSE plan minus what existing indexes cover,
- * screens them (with hypopg: the ones the planner uses on any param set, by their best hypothetical rank; else
- * the generated order), measures the first `top` as real indexes in rolled-back transactions on every param
- * set, and picks the `keep` with the largest buffer drop (ties: fewer key columns, then the smaller index).
- * With several param sets a candidate counts as `keep` on the set it drops most, unless another set's buffers
- * grow by more than MAX_GROWTH_ELSEWHERE (verify's no_regression), then that set's verdict. No `keep`: no winner.
- * A scanned partition counts as its partitioned parent: the index is proposed on the parent, with the
- * rollout note. A renderer failure keeps the measured winner, raw DDL, `renderError` set.
- */
 export async function adviseIndex(deps: AdviceDeps, session: Session, input: AdviceInput): Promise<AdviceResult> {
 	const { candidates, partitioned } = await candidatesOf(deps, session, input);
 	const screening = await screen(deps.measurer, session, input, candidates);
@@ -111,7 +89,7 @@ async function candidatesOf(
 	const uses = planUses.map((use) => ({ ...use, table: roots.get(use.table) ?? use.table }));
 	const tables = [...new Set(uses.map((use) => use.table))];
 	const existing = tables.length > 0 ? await deps.catalog.list(session, tables) : [];
-	const candidates = generateCandidates(uses, existing, { maxKeyColumns: input.maxKeyColumns });
+	const candidates = generateCandidates(uses, existing, input.maxKeyColumns);
 
 	return { candidates, partitioned: new Set(roots.values()) };
 }
