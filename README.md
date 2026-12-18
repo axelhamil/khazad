@@ -60,12 +60,7 @@ khazad is a CLI for developers and their AI agents who want proof before they to
 - **Gate CI.** A GitHub Action, SARIF for code scanning, a PR comment, a baseline so only new findings fail: `diff`, `baseline`, `report`, `--fail-on`.
 - **Work with AI agents.** An optimizer agent, an adversarial verifier, slash commands, a resumable pipeline and an MCP server: `install`, `autopilot`.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo.png">
-    <img src="docs/assets/demo.gif" alt="A 60 second terminal tour of khazad in three scenes, each a problem then what khazad shows. One: a Drizzle loop that looks fine; khazad drizzle --run at two data scales finds an N+1 whose query count grows 10x to 100x, at api/src/orders.repository.ts line 12. Two: code that passed review; khazad security reports by severity a superuser app role, sql.raw of request input at api/src/orders.sort.ts line 9, RLS disabled in a migration and a drizzle-orm version with a known CVE. Three: which index fixes the query; khazad advise-index builds three candidates for real under a live progress line and keeps the winner, (customer_id, status), with a green KEEP badge: buffers -94.4 %, time -97.7 %." width="100%">
-  </picture>
-</p>
+<video src="https://github.com/user-attachments/assets/3e598ae0-a80a-4b8e-af53-8a7fd356ffc6" poster="docs/assets/demo.png" controls muted playsinline width="100%" aria-label="A 60 second terminal tour of khazad in three scenes, each a problem then what khazad shows. One: a Drizzle loop that looks fine; khazad drizzle --run at two data scales finds an N+1 whose query count grows 10x to 100x, at api/src/orders.repository.ts line 12. Two: code that passed review; khazad security reports by severity a superuser app role, sql.raw of request input at api/src/orders.sort.ts line 9, RLS disabled in a migration and a drizzle-orm version with a known CVE. Three: which index fixes the query; khazad advise-index builds three candidates for real under a live progress line and keeps the winner, (customer_id, status), with a green KEEP badge: buffers -94.4 %, time -97.7 %."></video>
 
 > [!TIP]
 > Already using Claude Code, Codex or OpenCode? Run `khazad install --harness claude` (or `codex`, `opencode`), then ask the `sql-optimizer` agent about a slow query or type `/khazad-slow`. On Claude Code the plugin works too: `claude plugin marketplace add axelhamil/khazad`, then `claude plugin install khazad@khazad`.
@@ -333,6 +328,8 @@ claude mcp add khazad -- bun /path/to/khazad/apps/mcp/src/main.ts    # or: codex
 6. **verdict**: the read-only `sql-verifier` writes `verdict.json`, then khazad writes `report.md`
 
 Every step lands under `.khazad/autopilot/<run>/`, so `khazad autopilot --resume` continues after each hook, skips what is done and retries what failed. khazad never applies a fix.
+
+<video src="https://github.com/user-attachments/assets/80c13fc8-14fc-4b14-b06b-c767f5281197" poster="docs/assets/autopilot-cli.png" controls muted playsinline width="100%" aria-label="khazad autopilot in a terminal, recorded on a seeded users table with a workload in pg_stat_statements. One: khazad autopilot --top 1 runs statements, investigate and advise-index, then stops at awaiting analysis. Two: a one line analysis.json proposes CREATE INDEX ON users (score), and --resume runs verify, then stops at awaiting verdict. Three: verdict.json confirms it and --resume writes the report. Four: the report shows SELECT count(*) FROM users WHERE score = $1 as verified: confirmed, and verify measured buffers 1694 to 6 on the hot and the cold parameter."></video>
 
 **In your agent.** `khazad install --harness claude`, then `/khazad-autopilot 5`: the session hands each dossier to `sql-optimizer`, writes its proposal, resumes, hands each `verify.json` to `sql-verifier`, writes its verdict unchanged and resumes to the report. The agent eval runs exactly that on saas-starter (`pnpm eval:agent --model claude-sonnet-5-5 --top 5`); last run, Claude Code with Sonnet:
 
