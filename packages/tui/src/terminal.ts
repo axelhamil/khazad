@@ -23,7 +23,7 @@ export interface Terminal {
 }
 
 const MIN_WIDTH = 40;
-const MAX_WIDTH = 100;
+const MAX_WIDTH = 120;
 const DEFAULT_WIDTH = 80;
 
 /** No color, no animation: what a pipe, a file, CI and the tests get. */
@@ -41,7 +41,7 @@ export const PLAIN_TERMINAL: Terminal = {
  * and `FORCE_COLOR=0` forces them off. Animation (live progress) on stderr under the same rules, never
  * forced: a forced color run in a log keeps no spinner frames. Unicode glyphs when the locale (`LC_ALL`,
  * `LC_CTYPE`, `LANG`) names UTF-8, or in Windows Terminal; else ASCII. Width from stdout's columns
- * (else `COLUMNS`, else 80), kept between 40 and 100 so a layout stays readable.
+ * (else `COLUMNS`, else 80), kept between 40 and 120 so a layout stays readable.
  */
 export function detectTerminal(env: Environment, stdout: OutputStream, stderr: OutputStream): Terminal {
 	const blocked = present(env.NO_COLOR) || env.TERM === "dumb" || isSet(env.CI);

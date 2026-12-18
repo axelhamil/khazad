@@ -127,12 +127,12 @@ export function richUi(terminal: Terminal): Ui {
 				ellipsis: glyphs.ellipsis,
 			}),
 		box: (body) => box(body, terminal.width, glyphs, tone),
-		plan: (text) => planText(text, tone),
+		plan: (text) => planText(text, terminal.width, tone),
 		decision: (decision) => ink(decision, { fg: DECISION_COLOR[decision], bold: true }),
 		badge: (decision) => badge(decision, ink),
 		verdict: (decision, reason) => `${padVisible(badge(decision, ink), FIELD_LABEL, "left")}  ${reason}`,
 		change: (text) => changeTone(text, tone),
-		findings: (items) => findingGroups(items, glyphs, ink, tone),
+		findings: (items) => findingGroups(items, terminal.width, { glyphs, ink, tone }),
 		deltaBars: (bars) => deltaBars(bars, glyphs, ink, tone),
 		recap: (line) => `\n\n${tone(glyphs.marker, "accent")} ${line}`,
 		connection: (line) =>
@@ -171,17 +171,29 @@ function field(label: string, value: string, width: number, tone: (text: string,
 
 const PLAN_NODE = /^(\s*(?:->\s+)?)([A-Z][\w ]*?(?: on \S+| using \S+(?: on \S+)?)?)(\s{2}\(cost=.*)$/;
 
-function planText(text: string, tone: (text: string, name: Tone) => string): string {
+function planText(text: string, width: number, tone: (text: string, name: Tone) => string): string {
 	return text
 		.split("\n")
-		.map((line) => {
-			const node = PLAN_NODE.exec(line);
-
-			if (!node) return tone(line, "muted");
-
-			return `${tone(node[1] ?? "", "faint")}${tone(node[2] ?? "", "strong")}${tone(node[3] ?? "", "muted")}`;
-		})
+		.flatMap((line) => hang(planLine(line, tone), width, leadingSpaces(line) + 4))
 		.join("\n");
+}
+
+function planLine(line: string, tone: (text: string, name: Tone) => string): string {
+	const node = PLAN_NODE.exec(line);
+
+	if (!node) return tone(line, "muted");
+
+	return `${tone(node[1] ?? "", "faint")}${tone(node[2] ?? "", "strong")}${tone(node[3] ?? "", "muted")}`;
+}
+
+function hang(line: string, width: number, indent: number): string[] {
+	const [first = "", ...rest] = wrapVisible(line, width);
+
+	if (rest.length === 0) return [first];
+
+	const tail = wrapVisible(rest.join(" "), Math.max(20, width - indent));
+
+	return [first, ...tail.map((part) => `${" ".repeat(indent)}${part}`)];
 }
 
 function badge(decision: Decision, ink: (text: string, style: Paint) => string): string {
@@ -196,21 +208,26 @@ function changeTone(text: string, tone: (text: string, name: Tone) => string): s
 	return tone(text, "muted");
 }
 
-function findingGroups(
-	items: FindingItem[],
-	glyphs: Glyphs,
-	ink: (text: string, style: Paint) => string,
-	tone: (text: string, name: Tone) => string,
-): string {
+interface Pens {
+	glyphs: Glyphs;
+	ink: (text: string, style: Paint) => string;
+	tone: (text: string, name: Tone) => string;
+}
+
+function findingGroups(items: FindingItem[], width: number, { glyphs, ink, tone }: Pens): string {
 	return SEVERITIES.flatMap(({ severity, title, color }) => {
 		const group = items.filter((item) => item.severity === severity);
 
 		if (group.length === 0) return [];
 
-		const entries = group.map(
-			(item) =>
-				`${ink(glyphs.bullet, { fg: color })} ${tone(item.label, "strong")}  ${tone(item.detail, "muted")}\n  ${item.hint}`,
-		);
+		const entries = group.flatMap((item) => [
+			...hang(
+				`${ink(glyphs.bullet, { fg: color })} ${tone(item.label, "strong")}  ${tone(item.detail, "muted")}`,
+				width,
+				2,
+			),
+			...hang(`  ${item.hint}`, width, 2),
+		]);
 
 		return [ink(`${title} (${group.length})`, { fg: color, bold: true }), ...entries];
 	}).join("\n");
@@ -272,13 +289,8 @@ function hanging(line: string, width: number): string[] {
 
 	const flag = HELP_FLAG.exec(line);
 	const indent = flag ? (flag[1] ?? "").length + (flag[2] ?? "").length + (flag[3] ?? "").length : leadingSpaces(line);
-	const [first = "", ...rest] = wrapVisible(line, width);
-	const continued = rest
-		.join(" ")
-		.split("\n")
-		.flatMap((tail) => wrapVisible(tail, Math.max(20, width - indent)));
 
-	return [first, ...continued.map((tail) => `${" ".repeat(indent)}${tail}`)];
+	return hang(line, width, indent);
 }
 
 function leadingSpaces(line: string): number {

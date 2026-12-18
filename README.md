@@ -66,7 +66,7 @@ KEEP: buffers -94.8 %, time -96.4 %
 Every candidate was created for real, measured, then rolled back. Nothing was left behind.
 
 <p align="center">
-  <img src="docs/assets/demo.gif" alt="khazad in a terminal: explain finds a seq scan, compare measures an index and prints a green KEEP badge, advise-index measures three candidates under a live progress line and boxes the winner" width="100%">
+  <img src="docs/assets/demo.gif" alt="khazad in a terminal: explain finds a seq scan, compare measures an index and prints a green KEEP badge, advise-index screens candidates with hypopg, measures three under a live progress line and boxes the winner" width="100%">
 </p>
 
 > [!TIP]

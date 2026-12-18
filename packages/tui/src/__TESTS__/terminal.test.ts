@@ -33,9 +33,9 @@ describe("detectTerminal", () => {
 		expect(detectTerminal({ WT_SESSION: "x" }, TTY, TTY).unicode).toBe(true);
 	});
 
-	test("width comes from the terminal, kept between 40 and 100 columns", () => {
+	test("width comes from the terminal, kept between 40 and 120 columns", () => {
 		expect(detectTerminal(UTF8, { ...TTY, columns: 80 }, TTY).width).toBe(80);
-		expect(detectTerminal(UTF8, { ...TTY, columns: 300 }, TTY).width).toBe(100);
+		expect(detectTerminal(UTF8, { ...TTY, columns: 300 }, TTY).width).toBe(120);
 		expect(detectTerminal(UTF8, { ...TTY, columns: 20 }, TTY).width).toBe(40);
 		expect(detectTerminal({ ...UTF8, COLUMNS: "90" }, PIPE, PIPE).width).toBe(90);
 	});
