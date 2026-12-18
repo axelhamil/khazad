@@ -15,7 +15,7 @@ docker compose build pg18
 
 ## Checks
 
-The `pre-push` hook runs the same chain as the `checks` job of CI (`.github/workflows/ci.yml`); a change to one list changes the other.
+The `pre-push` hook runs lint and types only; the `checks` job of CI (`.github/workflows/ci.yml`) runs the full chain below, so run it locally before opening a pull request.
 
 | Command | What it checks |
 | --- | --- |

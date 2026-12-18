@@ -1,6 +1,6 @@
 # khazad roadmap
 
-Phases P0 (done) then waves 1 to 5. 30 tickets in `tickets/`, each gets its own implementation plan at execution time. Source analysis: [research report](../research/report.md) and the gap with a comparable packaged AI tool (entry commands, knowledge on demand, project state and diff, config, adversarial verifier, distribution, MCP, coverage, real-app eval, governance).
+Phases P0 (done) then waves 1 to 5. 31 tickets in `tickets/`, each gets its own implementation plan at execution time. Source analysis: [research report](../research/report.md) and the gap with a comparable packaged AI tool (entry commands, knowledge on demand, project state and diff, config, adversarial verifier, distribution, MCP, coverage, real-app eval, governance).
 
 ## Decisions on the ticket set
 
@@ -14,6 +14,7 @@ Phases P0 (done) then waves 1 to 5. 30 tickets in `tickets/`, each gets its own 
 - KZD-12 depends on 23 so the first published artifact is leak-checked.
 - KZD-21 depends on 18 for the shared Drizzle AST scan.
 - Security (owner request after the first draft): 27 audits roles, grants, functions and extensions from the catalog, 28 catches Drizzle footguns (lost filters, unbounded writes, mass assignment), 29 lints migrations for security regressions, 30 runs them all as `khazad security` and `/khazad-security`; 22 depends on 30 so the real-app eval measures security too.
+- Prisma (owner request after open sourcing): KZD-31 adds a Prisma module next to Drizzle, measurement and `@@index` rendering; security rules stay Drizzle only.
 - Every ticket that adds a rule depends on 04 (the fiche check), so 04 sits in wave 1; 17 follows it in wave 2.
 
 ## Phases
@@ -58,6 +59,7 @@ Phases P0 (done) then waves 1 to 5. 30 tickets in `tickets/`, each gets its own 
 | KZD-28 | [Drizzle security footguns: lost filters, unbounded writes, mass assignment](tickets/KZD-28-drizzle-footguns.md) | E8 | M | KZD-04, KZD-18 | 3 | todo |
 | KZD-29 | [Migration security lint](tickets/KZD-29-migration-security-lint.md) | E8 | S | KZD-04, KZD-15, KZD-27 | 3 | todo |
 | KZD-30 | [khazad security: one entry point, /khazad-security and the agent's security pass](tickets/KZD-30-security-entry-point.md) | E3 | M | KZD-05, KZD-06, KZD-09, KZD-18, KZD-21, KZD-27, KZD-28, KZD-29 | 4 | todo |
+| KZD-31 | [Prisma: emitted SQL, schema DDL and @@index fixes](tickets/KZD-31-prisma.md) | E8 | L | none | 2 | todo |
 
 Epics: E1 Project config and state, E2 Knowledge, E3 Workflows, E4 Verification, E5 Reporting and CI, E6 Distribution, E7 MCP, E8 Coverage, E9 Eval, E10 Governance.
 
@@ -95,6 +97,7 @@ graph TD
   KZD28["KZD-28 Drizzle security footguns"]
   KZD29["KZD-29 Migration security lint"]
   KZD30["KZD-30 khazad security entry point"]
+  KZD31["KZD-31 Prisma"]
   KZD01 --> KZD02
   KZD02 --> KZD03
   KZD06 --> KZD03
@@ -156,7 +159,7 @@ Tickets in one wave are independent and can run in parallel.
 
 ```text
 Wave 1: KZD-01, KZD-04, KZD-06, KZD-09, KZD-19, KZD-23, KZD-24
-Wave 2: KZD-02, KZD-05, KZD-08, KZD-11, KZD-12, KZD-13, KZD-14, KZD-15, KZD-16, KZD-17, KZD-18, KZD-20, KZD-27
+Wave 2: KZD-02, KZD-05, KZD-08, KZD-11, KZD-12, KZD-13, KZD-14, KZD-15, KZD-16, KZD-17, KZD-18, KZD-20, KZD-27, KZD-31
 Wave 3: KZD-03, KZD-21, KZD-25, KZD-26, KZD-28, KZD-29
 Wave 4: KZD-07, KZD-10, KZD-30
 Wave 5: KZD-22

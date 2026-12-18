@@ -19,7 +19,7 @@ Boundaries are enforced by `.dependency-cruiser.cjs` (`check:boundaries`), each 
 
 `pnpm test` (turbo, `bun test --isolate` per workspace), `pnpm type-check`, `pnpm check` (biome), `pnpm fix`, `pnpm check:boundaries`, `check:duplication` (jscpd), `check:unused` (knip), `check:kit-jsdoc` (JSDoc on every export reachable from a `packages/*` or `modules/*` `exports`), `check:agents` (generated adapters match `tools/agents` sources; `--write` regenerates), `check:docs-count` (counts quoted in docs match the code), `check:leaks` (no personal path, hashed private name, secret or `.env` in tracked files), `bench:run` (planted defects eval, see `bench/AGENTS.md`). Tests need Docker.
 
-Hooks (husky): `pre-commit` lint-staged (Biome), `commit-msg` commitlint, `pre-push` the full chain. CI (`.github/workflows/ci.yml`) runs the same chain on pull requests and pushes to `main`; keep both lists in sync; its `eval` job adds `pnpm bench:run`. `release.yml` runs release-please with the GitHub App token (`vars.BOT_CLIENT_ID`, `secrets.BOT_PRIVATE_KEY`). `CHANGELOG.md` is release-please's only (`RELEASING.md`); `CONTRIBUTING.md` holds setup and how to add a rule or a planted defect.
+Hooks (husky): `pre-commit` lint-staged (Biome), `commit-msg` commitlint, `pre-push` lint and types only (`ci:check`, `type-check`). CI (`.github/workflows/ci.yml`) runs the full chain on pull requests and pushes to `main` and `dev`, its `eval` job adds `pnpm bench:run`: run the chain yourself before asking for a merge. `release.yml` runs release-please with the GitHub App token (`vars.BOT_CLIENT_ID`, `secrets.BOT_PRIVATE_KEY`). `CHANGELOG.md` is release-please's only (`RELEASING.md`); `CONTRIBUTING.md` holds setup and how to add a rule or a planted defect.
 
 ## Safety invariants
 
