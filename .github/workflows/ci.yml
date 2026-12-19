@@ -1,6 +1,7 @@
 name: CI
 
-# CI runs the pre-push chain itself.
+# CI runs the pre-push chain itself. A pull request that only changes docs skips the test suites and the bench;
+# the required checks of dev count a skipped job as passed, so Scope is required too: if it fails, nothing merges.
 on:
   pull_request:
     branches: [main, dev]
@@ -16,18 +17,45 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    name: Scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - id: diff
+        name: Does the pull request change more than docs
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          code=true
+          if [ "$EVENT" = pull_request ]; then
+            files=$(git diff --name-only HEAD^1 HEAD)
+            others=$(grep -vE '^([^/]+\.md|docs/[^/]+\.md|docs/(assets|research|roadmap)/.+|\.github/(ISSUE_TEMPLATE/.+|[^/]+\.md))$' <<<"$files" || true)
+            if [ -n "$files" ] && [ -z "$others" ] && ! grep -qx 'docs/thresholds.md' <<<"$files"; then code=false; fi
+            printf '%s\n' "$files"
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   checks:
     name: Checks
+    needs: scope
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
 
@@ -50,11 +78,17 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build the PostgreSQL 18 image with HypoPG
+        if: needs.scope.outputs.code == 'true'
         run: docker compose build pg18
 
       - run: pnpm ci:check
       - run: pnpm check:boundaries
-      - run: pnpm turbo run type-check test --output-logs=errors-only
+      - name: Types and tests
+        if: needs.scope.outputs.code == 'true'
+        run: pnpm turbo run type-check test --output-logs=errors-only
+      - name: Tests that read the docs
+        if: needs.scope.outputs.code != 'true'
+        run: pnpm --filter @infra/checks test
       - run: pnpm check:duplication
       - run: pnpm check:unused
       - run: pnpm check:kit-jsdoc
@@ -68,17 +102,18 @@ jobs:
 
   install-smoke:
     name: Package and install smoke
-    needs: checks
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
 
@@ -97,17 +132,18 @@ jobs:
 
   eval:
     name: Eval (planted defects, PostgreSQL 18)
-    needs: checks
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
 

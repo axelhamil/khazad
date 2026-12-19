@@ -83,3 +83,7 @@ A change to a CLI command or option covers every surface in the same pull reques
 ## Pull requests
 
 Branch from `dev` and open the pull request against `dev`, the integration branch; `main` only receives releases from `dev`.
+
+`dev` takes squash merges only, once these checks are green: `Scope`, `Checks`, `Package and install smoke`, `Eval (planted defects, PostgreSQL 18)`, `Action on the Drizzle fixture`. `gh pr merge --auto --squash` merges as soon as they are. A pull request that only changes docs skips the test suites and the bench (`scope` job of `ci.yml`).
+
+Dependabot opens grouped updates every Monday; minor and patch ones merge themselves on green checks, a major waits for a person. Actions are pinned to a commit, with the version in a comment: GitHub refuses a tag.

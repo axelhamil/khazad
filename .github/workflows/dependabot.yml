@@ -1,0 +1,33 @@
+name: Dependabot merge
+
+# Minor and patch updates merge themselves once the required checks of dev are green; a major waits for a person.
+# Security updates are opened against main, which only receives releases: they are moved to dev first.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  merge:
+    name: Auto-merge
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.html_url }}
+    steps:
+      - id: update
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Move a security update from main to dev
+        if: github.base_ref == 'main'
+        run: gh pr edit "$PR" --base dev
+
+      - name: Merge when the checks are green
+        if: steps.update.outputs.update-type == 'version-update:semver-minor' || steps.update.outputs.update-type == 'version-update:semver-patch'
+        run: gh pr merge "$PR" --auto --squash
