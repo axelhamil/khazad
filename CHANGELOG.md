@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/axelhamil/khazad/compare/v0.2.0...v0.2.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **security:** check the code of a repo that uses typescript 7 ([#77](https://github.com/axelhamil/khazad/issues/77)) ([0d4521d](https://github.com/axelhamil/khazad/commit/0d4521d36e481e358cc96bdb071c189564ee128e))
+
 ## [0.2.0](https://github.com/axelhamil/khazad/compare/v0.1.1...v0.2.0) (2026-12-19)
 
 
