@@ -30,7 +30,7 @@ jobs:
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7
-      - uses: axelhamil/khazad@v0.2.0
+      - uses: axelhamil/khazad@v0.2.1
         with:
           setup-command: psql "$DATABASE_URL" -f db/schema.sql
           snippets: |

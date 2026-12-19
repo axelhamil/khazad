@@ -5,7 +5,7 @@
 set -eu
 
 root=$(dirname "$(dirname "$(realpath "$0")")")
-release=0.2.0 # x-release-please-version
+release=0.2.1 # x-release-please-version
 
 if [ -f "$root/khazad.js" ]; then exec bun "$root/khazad.js" "$@"; fi
 
