@@ -83,3 +83,8 @@ CREATE TABLE sessions (
 	id int PRIMARY KEY,
 	token text NOT NULL
 ) WITH (autovacuum_enabled = false);
+
+-- write-bulk-*: every row updated at once, one table a pair, since the dead rows of one pair change the next.
+CREATE TABLE ledger_same (id int PRIMARY KEY, b int NOT NULL, pad text NOT NULL) WITH (autovacuum_enabled = false);
+CREATE TABLE ledger_gain (id int PRIMARY KEY, b int NOT NULL, pad text NOT NULL) WITH (autovacuum_enabled = false);
+CREATE TABLE ledger_loss (id int PRIMARY KEY, b int NOT NULL, pad text NOT NULL) WITH (autovacuum_enabled = false);
