@@ -27,6 +27,12 @@ To preview the next release without touching GitHub:
 npx release-please release-pr --dry-run --token "$(gh auth token)" --repo-url axelhamil/khazad --target-branch dev
 ```
 
+## Repository rules
+
+- `main` and the `v*` tags: only the release App creates or moves them, so `main` is always an ancestor of `dev` and equal to it right after a release.
+- Releases are immutable: a published tag never moves, a mistake is fixed by the next version.
+- GitHub reads `.github/dependabot.yml` on `main`: a change there waits for the next release.
+
 ## Publishing to npm
 
 The `publish` job of `.github/workflows/release.yml` runs when release-please creates a release (`release_created`): it checks out the tag, runs `pnpm check:package`, stages the package with `pnpm build:package` (`infra/checks/build-package.ts`: `apps/cli` bundled in one `khazad.js`, the OpenCode plugin in `opencode-plugin.js`, `bin/khazad`, `tools/agents/generated`, `docs/rules`, a manifest with the root version) and runs `npm publish` from `dist/package`. It has `id-token: write` and no npm token: npm exchanges the GitHub OIDC identity for a short lived publish credential and attaches provenance. `check:package` fails if `release.yml` loses `id-token: write` or mentions an npm token.
