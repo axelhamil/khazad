@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { scanSecurity } from "../services/security-scan.ts";
 
-const REAL_TYPESCRIPT = Bun.resolveSync("typescript", import.meta.dir);
+const REAL_TYPESCRIPT = Bun.resolveSync("@typescript/typescript6", import.meta.dir);
 const WITH_API = `module.exports = require(${JSON.stringify(REAL_TYPESCRIPT)});`;
 const VERSION_ONLY = 'module.exports = { version: "7.0.2", versionMajorMinor: "7.0" };';
 const repos: string[] = [];

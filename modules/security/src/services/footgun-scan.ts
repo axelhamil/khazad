@@ -1,4 +1,4 @@
-import type * as TS from "typescript";
+import type * as TS from "@typescript/typescript6";
 import { isRequestSource } from "./request-source.ts";
 import {
 	chainAbove,

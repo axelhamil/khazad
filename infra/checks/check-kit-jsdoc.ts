@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import ts from "typescript";
+import ts from "@typescript/typescript6";
 import { failOnProblems } from "./fail-on-problems.ts";
 
 /** One undocumented public export: where it is declared and under which name it is exported. */

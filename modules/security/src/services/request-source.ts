@@ -1,4 +1,4 @@
-import type * as TS from "typescript";
+import type * as TS from "@typescript/typescript6";
 import { declaredValue, type FileScope, unwrap, visibleDeclaration } from "./source-scope.ts";
 
 const REQUEST_OBJECTS = new Set(["req", "request"]);

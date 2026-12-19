@@ -1,4 +1,4 @@
-import type * as TS from "typescript";
+import type * as TS from "@typescript/typescript6";
 import { type CodeHit, looksLikeSql } from "../domain/code-findings.ts";
 import { checkFootguns } from "./footgun-scan.ts";
 import {

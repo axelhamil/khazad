@@ -18,7 +18,7 @@
   },
   "typescript": {
   "version": V,
-  "path": "REPO/node_modules/.pnpm/typescript@5.9.3/node_modules/typescript"
+  "path": "REPO/fixtures/eval/drizzle-app/node_modules/typescript"
   },
   "files": 27,
   "findings": [
