@@ -1,5 +1,5 @@
 import { isTenantColumn } from "@packages/kit/tenant-columns";
-import type * as TS from "typescript";
+import type * as TS from "@typescript/typescript6";
 import { excerptOf } from "../domain/code-findings.ts";
 import {
 	CONNECTIVES,

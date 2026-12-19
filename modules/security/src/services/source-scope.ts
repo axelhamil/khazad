@@ -1,4 +1,4 @@
-import type * as TS from "typescript";
+import type * as TS from "@typescript/typescript6";
 import { type CodeHit, excerptOf } from "../domain/code-findings.ts";
 
 export type TypeScriptApi = typeof TS;
