@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.2.0](https://github.com/axelhamil/khazad/compare/v0.1.1...v0.2.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* `verify --full` and `investigate --generic`, which had no effect, are now usage errors (exit 2). Remove them from your scripts.
+
+### Features
+
+* **autopilot:** drive claude or opencode headless to the report ([#47](https://github.com/axelhamil/khazad/issues/47)) ([8787ea1](https://github.com/axelhamil/khazad/commit/8787ea1e5650070a2fd45090b7a4e50e03afd84b))
+* **index-advisor:** try the sort column before the range column ([#56](https://github.com/axelhamil/khazad/issues/56)) ([05b3b14](https://github.com/axelhamil/khazad/commit/05b3b141afcbb83d7edad220b8928e3b44dd2716))
+* **mcp:** run khazad as an mcp server from the npm package ([#57](https://github.com/axelhamil/khazad/issues/57)) ([aa57072](https://github.com/axelhamil/khazad/commit/aa57072428fdf5bdb8fdf22cae2f97227cae8a98))
+* measure, optimize and verify writes like reads ([#58](https://github.com/axelhamil/khazad/issues/58)) ([45b9320](https://github.com/axelhamil/khazad/commit/45b9320f395f1ce904ff721936b3d4c52b8b8f85))
+* **measure:** verdicts see spills, slowdowns and the real generic plan ([#60](https://github.com/axelhamil/khazad/issues/60)) ([855ddc5](https://github.com/axelhamil/khazad/commit/855ddc55c8207b5ef9db572c8b23a1b1ec1782f4))
+* **plugins:** install khazad as an opencode or claude code plugin ([#52](https://github.com/axelhamil/khazad/issues/52)) ([0730191](https://github.com/axelhamil/khazad/commit/0730191b5baec0f88fd204349ddb960cec49d531))
+
+
+### Bug Fixes
+
+* accept security findings in the baseline, resume autopilot safely and refuse options without effect ([b865caa](https://github.com/axelhamil/khazad/commit/b865caa01903bd7e7da81c76e89d8c797e71ef1d))
+* hold reads, spawned agents and the mcp plugin to what they may do ([#66](https://github.com/axelhamil/khazad/issues/66)) ([5ec5dd0](https://github.com/axelhamil/khazad/commit/5ec5dd0cb91c067448ef927fce08181b5cdbddda))
+* **measure:** keep a rewrite only when its rows and order are proved ([#68](https://github.com/axelhamil/khazad/issues/68)) ([cd16024](https://github.com/axelhamil/khazad/commit/cd160246472e5550007d1b4cd02522bc5f280836))
+
+
+### Refactor
+
+* cut and simplify the cli, the bench and the infra checks ([#62](https://github.com/axelhamil/khazad/issues/62)) ([4318fed](https://github.com/axelhamil/khazad/commit/4318fedc56ca81e6a064b0c982c428c3df6ac45a))
+* join the helpers duplicated across modules ([#63](https://github.com/axelhamil/khazad/issues/63)) ([86dac23](https://github.com/axelhamil/khazad/commit/86dac232715565a7b68839e61a2a3a65030c07fb))
+* **measure:** split long functions and share one catalog prelude ([#55](https://github.com/axelhamil/khazad/issues/55)) ([f4f814e](https://github.com/axelhamil/khazad/commit/f4f814e78eef992ab8da3513a0652ba721bcb644))
+* **modules:** simplify the orm, seed, state, report and autopilot modules ([#59](https://github.com/axelhamil/khazad/issues/59)) ([5f316d8](https://github.com/axelhamil/khazad/commit/5f316d819b740162f1d78d0b2505e25fe5914875))
+* **packages:** cut and simplify the shared packages ([#61](https://github.com/axelhamil/khazad/issues/61)) ([ef74c6a](https://github.com/axelhamil/khazad/commit/ef74c6a4971ae09dbb47962d719285f55aefb653))
+* **security:** cut and simplify health, security and migration-lint ([#54](https://github.com/axelhamil/khazad/issues/54)) ([df6daff](https://github.com/axelhamil/khazad/commit/df6daff97375f019347577f8669c773d5614a2b4))
+
+
+### Documentation
+
+* **agents:** root guide keeps only what the code does not say ([#64](https://github.com/axelhamil/khazad/issues/64)) ([618168e](https://github.com/axelhamil/khazad/commit/618168ee3248ac0f6e53c4771bed586c77d98a80))
+* intro video centered on the agent loop ([#51](https://github.com/axelhamil/khazad/issues/51)) ([9d17dea](https://github.com/axelhamil/khazad/commit/9d17dead997133e56361afc355e4b5371e2d8046))
+* intro video in the README ([#46](https://github.com/axelhamil/khazad/issues/46)) ([2f82f39](https://github.com/axelhamil/khazad/commit/2f82f39b93527b275a2849d5c8c08c24f7cfa788))
+* keynote intro film, english and french ([#53](https://github.com/axelhamil/khazad/issues/53)) ([e6d64ba](https://github.com/axelhamil/khazad/commit/e6d64ba44c96aa3767899a600c3005e84f4284ed))
+* new intro film, shorter, with music and sound effects ([#70](https://github.com/axelhamil/khazad/issues/70)) ([5f61ede](https://github.com/axelhamil/khazad/commit/5f61edecd5f81611293522fa8a714d4215765493))
+* **site:** a landing home, readable docs and a readme led by the proof ([#48](https://github.com/axelhamil/khazad/issues/48)) ([3c147c7](https://github.com/axelhamil/khazad/commit/3c147c7a7e1c12115adff94819a62db80ab18544))
+
 ## [0.1.1](https://github.com/axelhamil/khazad/compare/v0.1.0...v0.1.1) (2026-12-18)
 
 
