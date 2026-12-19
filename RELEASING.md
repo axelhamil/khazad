@@ -19,7 +19,7 @@ Versions, tags and `CHANGELOG.md` are written by [release-please](https://github
 
 1. Work lands on `dev` through squashed pull requests (see `CONTRIBUTING.md`).
 2. release-please keeps one pull request `chore: release x.y.z` open against `dev`, updated on every push.
-3. Merging it tags the pre-release, fast-forwards `main` to the release commit and publishes to npm: `main` only ever holds releases.
+3. When it holds only dependency updates (`**deps:**` entries, no breaking change), the workflow turns auto-merge on and it publishes itself on green checks; otherwise the owner merges it. Merging it tags the pre-release, fast-forwards `main` to the release commit and publishes to npm: `main` only ever holds releases.
 
 To preview the next release without touching GitHub:
 
@@ -36,7 +36,7 @@ npx release-please release-pr --dry-run --token "$(gh auth token)" --repo-url ax
 
 ## Publishing to npm
 
-The `publish` job of `.github/workflows/release.yml` runs when release-please creates a release (`release_created`): it checks out the tag, runs `pnpm check:package`, stages the package with `pnpm build:package` (`infra/checks/build-package.ts`: `apps/cli` bundled in one `khazad.js`, the OpenCode plugin in `opencode-plugin.js`, `bin/khazad`, `tools/agents/generated`, `docs/rules`, a manifest with the root version) and runs `npm publish` from `dist/package`. It has `id-token: write` and no npm token: npm exchanges the GitHub OIDC identity for a short lived publish credential and attaches provenance. `check:package` fails if `release.yml` loses `id-token: write` or mentions an npm token.
+The `publish` job of `.github/workflows/release.yml` runs when release-please creates a release, or when npm does not have the last one (an earlier run failed: the next run, daily at the latest, moves `main` and publishes). It checks out the tag, runs `pnpm check:package`, stages the package with `pnpm build:package` (`infra/checks/build-package.ts`: `apps/cli` bundled in one `khazad.js`, the OpenCode plugin in `opencode-plugin.js`, `bin/khazad`, `tools/agents/generated`, `docs/rules`, a manifest with the root version) and runs `npm publish` from `dist/package`. It has `id-token: write` and no npm token: npm exchanges the GitHub OIDC identity for a short lived publish credential and attaches provenance. `check:package` fails if `release.yml` loses `id-token: write` or mentions an npm token.
 
 One time setup by the owner on npmjs.com (the first publish cannot work without it):
 

@@ -1,6 +1,7 @@
 name: Release
 
 # The daily run picks up what Dependabot merged: GitHub starts no push workflow for a merge made with its own token.
+# It also finishes a release whose publish failed.
 on:
   push:
     branches: [dev]
@@ -21,8 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
+      tag: ${{ steps.publish.outputs.tag }}
     steps:
       - id: bot
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
@@ -36,22 +36,59 @@ jobs:
           token: ${{ steps.bot.outputs.token }}
           target-branch: dev
 
-      - if: steps.release.outputs.release_created
+      - id: publish
+        name: Tag to publish, the new one or the last one npm does not have
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          CREATED: ${{ steps.release.outputs.tag_name }}
+        run: |
+          tag=$CREATED
+          if [ -z "$tag" ]; then
+            last=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')
+            status=$(curl -s -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/khazad/${last#v}" || true)
+            if [ "$status" = 404 ]; then tag=$last; fi
+          fi
+          echo "tag=$tag" | tee -a "$GITHUB_OUTPUT"
+
+      - if: steps.publish.outputs.tag != ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.release.outputs.tag_name }}
+          ref: ${{ steps.publish.outputs.tag }}
           token: ${{ steps.bot.outputs.token }}
           fetch-depth: 0
           persist-credentials: true
 
       - name: Fast-forward main to the release
-        if: steps.release.outputs.release_created
+        if: steps.publish.outputs.tag != ''
         run: git push origin HEAD:refs/heads/main
+
+      # Dependency updates alone publish themselves once the checks are green; anything else waits for a person.
+      - name: Merge a release of dependency updates only
+        if: steps.publish.outputs.tag == ''
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          pr=$(gh pr list --base dev --state open --label "autorelease: pending" --json number --jq '.[0].number // empty')
+          if [ -z "$pr" ]; then echo "no release pull request"; exit 0; fi
+
+          body=$(gh pr view "$pr" --json body --jq .body)
+          entries=$(grep '^\* ' <<<"$body" || true)
+          others=$(grep -v '^\* \*\*deps:\*\* ' <<<"$entries" || true)
+
+          if [ -n "$entries" ] && [ -z "$others" ] && ! grep -q 'BREAKING CHANGES' <<<"$body"; then
+            gh pr merge "$pr" --auto --squash
+          elif [ "$(gh pr view "$pr" --json autoMergeRequest --jq '.autoMergeRequest.enabledBy.is_bot // false')" = true ]; then
+            gh pr merge "$pr" --disable-auto
+          else
+            echo "#$pr waits for a person"
+          fi
 
   publish:
     name: Publish to npm
     needs: release
-    if: needs.release.outputs.release_created == 'true'
+    if: needs.release.outputs.tag != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -60,7 +97,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.release.outputs.tag_name }}
+          ref: ${{ needs.release.outputs.tag }}
           persist-credentials: false
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
