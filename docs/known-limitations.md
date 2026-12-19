@@ -56,7 +56,7 @@ The rule thresholds (`deep_offset` reads at least 1000 rows it skips, `stale_sta
 
 ## Security code rules
 
-- The code rules parse with the repo's own `typescript` (khazad ships no parser: no runtime dependency): a repo that does not resolve one gets them under Not checked.
+- The code rules parse with the repo's own `typescript` (khazad ships no parser: no runtime dependency): a repo that does not resolve one gets them under Not checked. TypeScript 7 ships no parser API khazad can use: install `@typescript/typescript6` next to it, khazad picks it up.
 - Syntax only, no types and no data flow: a value is static when the same file fixes it (literal, `const`, ternary of literals, lookup in a `const` table). A constant imported from another file, or a lookup keyed by a typed union, still fires; a variable that only ever holds a constant at run time cannot be told apart.
 - `sql` is followed through a named import from `drizzle-orm` (aliases included), not through `import * as orm` or a re-export from a local module. `execute` and string concatenation are read on any client.
 - The footgun rules stay inside one file and follow names only through `const`, `let` initializers and destructuring in scope: a filter or a request body passed through a helper in another file, or reassigned, is not seen. A request is recognized by its shape (`req`/`request` with `.body`, `.query`, `.params`, `c.req.json()`, `request.json()`, `searchParams.get`), so a body renamed into a function parameter is not one; a guard on a lost filter counts only as an `if` that throws or returns before the query in the same or an enclosing block.

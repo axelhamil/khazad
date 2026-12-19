@@ -1218,7 +1218,7 @@
 									"type": "null"
 								}
 							],
-							"description": "the repo's typescript that parsed the code, null when absent"
+							"description": "the repo's typescript: the one that parsed the code, or the installed one when it has no parser API; null when absent"
 						},
 						"files": {
 							"type": "integer",

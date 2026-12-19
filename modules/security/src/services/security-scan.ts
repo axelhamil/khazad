@@ -8,7 +8,8 @@ import { type Advisory, DRIZZLE_ORM_ADVISORIES } from "../domain/drizzle-orm-adv
 import { TENANT_RULE, type TenantTable, tenantHint } from "../domain/tenant-findings.ts";
 import { dependencyLine, readSource, sourceFiles } from "../infrastructure/source-files.ts";
 import { matchingAdvisories } from "./advisories.ts";
-import { isTypeScriptApi, scanSource } from "./code-scan.ts";
+import { scanSource } from "./code-scan.ts";
+import { missingParserReason, type RepoTypeScript, repoTypeScript } from "./repo-typescript.ts";
 import type { TypeScriptApi } from "./source-scope.ts";
 import { scanTenantPredicates, tenantTablesOf } from "./tenant-scan.ts";
 
@@ -25,8 +26,8 @@ export interface SecurityScanInput {
 
 export async function scanSecurity(input: SecurityScanInput): Promise<SecurityReport> {
 	const drizzleOrm = installedPackage("drizzle-orm", input.repo);
-	const typescript = installedPackage("typescript", input.repo);
-	const ts = typescript ? await loadTypeScript(typescript) : undefined;
+	const typescript = await repoTypeScript(input.repo);
+	const { installed, api: ts } = typescript;
 	const files = ts ? sourceFiles(input.paths) : [];
 	const tenantTables = ts ? repoTenantTables(ts, input) : [];
 	const codeFindings = ts ? files.flatMap((file) => codeFindingsOf(ts, file, input.cwd, tenantTables)) : [];
@@ -34,20 +35,11 @@ export async function scanSecurity(input: SecurityScanInput): Promise<SecurityRe
 	return {
 		repo: input.repo,
 		drizzleOrm: drizzleOrm ? { version: drizzleOrm.version, path: drizzleOrm.dir } : null,
-		typescript: typescript ? { version: typescript.version, path: typescript.dir } : null,
+		typescript: installed ? { version: installed.version, path: installed.dir } : null,
 		files: files.length,
 		findings: [...codeFindings, ...versionFindings(drizzleOrm, input)],
-		notChecked: [...notChecked(input.repo, ts, drizzleOrm), ...tenantNotChecked(ts, input, tenantTables)],
+		notChecked: [...notChecked(input.repo, typescript, drizzleOrm), ...tenantNotChecked(ts, input, tenantTables)],
 	};
-}
-
-async function loadTypeScript(typescript: InstalledPackage): Promise<TypeScriptApi | undefined> {
-	const loaded: unknown = await import(typescript.entry);
-	const api = typeof loaded === "object" && loaded !== null ? Reflect.get(loaded, "default") : undefined;
-
-	if (isTypeScriptApi(api)) return api;
-
-	return isTypeScriptApi(loaded) ? loaded : undefined;
 }
 
 function repoTenantTables(ts: TypeScriptApi, input: SecurityScanInput): TenantTable[] {
@@ -103,15 +95,15 @@ function finding(
 
 function notChecked(
 	repo: string,
-	ts: TypeScriptApi | undefined,
+	typescript: RepoTypeScript,
 	drizzleOrm: InstalledPackage | undefined,
 ): SecurityReport["notChecked"] {
 	const entries: SecurityReport["notChecked"] = [];
 
-	if (!ts)
+	if (!typescript.api)
 		entries.push({
 			rules: [...CODE_RULES, TENANT_RULE, ...DRIZZLE_FOOTGUN_RULE_IDS],
-			reason: `no typescript resolves from ${repo}: the code rules parse with the repo's own typescript, install it`,
+			reason: missingParserReason(repo, typescript.installed),
 		});
 
 	if (!drizzleOrm)
