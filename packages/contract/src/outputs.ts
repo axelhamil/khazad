@@ -443,7 +443,7 @@ const SecurityOutputSchema = z.strictObject({
 	repo: z.string(),
 	drizzleOrm: InstalledPackageSchema.nullable().describe("the drizzle-orm the repo resolves, null when not installed"),
 	typescript: InstalledPackageSchema.nullable().describe(
-		"the repo's typescript that parsed the code, null when absent",
+		"the repo's typescript: the one that parsed the code, or the installed one when it has no parser API; null when absent",
 	),
 	files: z.number().int().describe("source files scanned"),
 	findings: z
