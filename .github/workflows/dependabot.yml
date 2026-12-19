@@ -28,6 +28,13 @@ jobs:
         if: github.base_ref == 'main'
         run: gh pr edit "$PR" --base dev
 
+      # GitHub titles it chore, which makes no release: the fix of a shipped dependency has to reach the users.
+      - name: Make a security update of a shipped dependency a release
+        if: github.base_ref == 'main' && steps.update.outputs.dependency-type != 'direct:development'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: gh pr edit "$PR" --title "fix(deps): ${TITLE#*: }"
+
       - name: Merge when the checks are green
         if: steps.update.outputs.update-type == 'version-update:semver-minor' || steps.update.outputs.update-type == 'version-update:semver-patch'
         run: gh pr merge "$PR" --auto --squash
