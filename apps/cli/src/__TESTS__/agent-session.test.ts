@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { OptionSpec } from "@packages/kit/command";
+import { AGENT_COMMANDS } from "../agent-session.ts";
 import { COMMANDS } from "../cli.container.ts";
 import { GLOBAL_OPTIONS, main } from "../main.ts";
 
@@ -14,10 +15,10 @@ const LOOP: Record<string, string[]> = {
 	stats: ["columns"],
 	rules: [],
 	explain: ["sql", "params", "runs", "full", "generic", "write"],
-	investigate: ["sql", "params", "runs", "full", "generic", "write"],
+	investigate: ["sql", "params", "runs", "full", "write"],
 	"advise-index": ["sql", "params", "runs", "full", "write", "also-params", "max-columns", "top"],
 	compare: ["sql", "params", "runs", "full", "generic", "write", "after-file", "index", "check-results"],
-	verify: ["sql", "params", "runs", "full", "write", "after-file", "index", "tenant-column"],
+	verify: ["sql", "params", "runs", "write", "after-file", "index", "tenant-column"],
 };
 const OUTPUT = ["json", "timeout", "lock-timeout"];
 const VALUES: Record<string, string> = {
@@ -88,6 +89,14 @@ const NEEDED = EVERY.filter(({ name, option }) => [...(LOOP[name] ?? []), ...OUT
 const OTHER = EVERY.filter((one) => LOOP[one.name] && !NEEDED.includes(one));
 
 describe("khazad inside an agent of the autopilot", () => {
+	test.each([...AGENT_COMMANDS])("the allow list of %s names only options the command has", (name, allowed) => {
+		const command = COMMANDS.find((one) => one.name === name);
+		const unknown = allowed.filter((option) => !(option in { ...GLOBAL_OPTIONS, ...command?.options }));
+
+		expect(command).toBeDefined();
+		expect(unknown).toEqual([]);
+	});
+
 	test.each(COMMANDS.map(({ name }) => name).filter((name) => !LOOP[name]))(
 		"%s is refused, whatever it is given, and the agent is told what it may run",
 		async (name) => {

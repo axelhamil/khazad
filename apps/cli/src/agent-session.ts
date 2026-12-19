@@ -11,18 +11,18 @@ export interface AgentSession {
 }
 
 const OUTPUT = ["json", "timeout", "lock-timeout"];
-const MEASURE = [...OUTPUT, "sql", "params", "runs", "full", "write"];
+const MEASURE = [...OUTPUT, "sql", "params", "runs", "write"];
 const CANDIDATE = ["after-file", "index"];
 
 /** What the loop needs, and nothing else: a command or an option missing here is refused to the agent. */
-const ALLOWED = new Map<string, readonly string[]>([
+export const AGENT_COMMANDS: ReadonlyMap<string, readonly string[]> = new Map([
 	["probe", OUTPUT],
 	["stats", [...OUTPUT, "columns"]],
 	["rules", OUTPUT],
-	["explain", [...MEASURE, "generic"]],
-	["investigate", [...MEASURE, "generic"]],
-	["advise-index", [...MEASURE, "also-params", "max-columns", "top"]],
-	["compare", [...MEASURE, ...CANDIDATE, "generic", "check-results"]],
+	["explain", [...MEASURE, "full", "generic"]],
+	["investigate", [...MEASURE, "full"]],
+	["advise-index", [...MEASURE, "full", "also-params", "max-columns", "top"]],
+	["compare", [...MEASURE, ...CANDIDATE, "full", "generic", "check-results"]],
 	["verify", [...MEASURE, ...CANDIDATE, "tenant-column"]],
 ]);
 
@@ -56,11 +56,11 @@ export function agentSession(env: Environment): AgentSession | undefined {
 
 /** Contract: throws a `UsageError` that tells the agent what to do, unless the allow list holds every option given. */
 export function assertAgentMay(session: AgentSession, command: string, flags: OptionValues): void {
-	const allowed = ALLOWED.get(command);
+	const allowed = AGENT_COMMANDS.get(command);
 
 	if (!allowed)
 		throw new UsageError(
-			`an agent of khazad autopilot runs only ${[...ALLOWED.keys()].join(", ")}: answer from what they measure, or no_fix with what is missing.`,
+			`an agent of khazad autopilot runs only ${[...AGENT_COMMANDS.keys()].join(", ")}: answer from what they measure, or no_fix with what is missing.`,
 		);
 
 	const refused = Object.keys(flags).find(
