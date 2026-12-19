@@ -11,7 +11,7 @@ import {
 } from "./regression.ts";
 import { type RowProof, unprovedReason } from "./row-changes.ts";
 import { type RowOrder, unprovedOrder } from "./row-order.ts";
-import type { Verdict } from "./verdict.ts";
+import { OTHER_PLAN, type Verdict } from "./verdict.ts";
 
 const REGRESSION_REASONS: Record<RegressionKind, string> = {
 	buffers: "shared hit + read grow by more than 10 % and 4 blocks on this scenario",
@@ -105,8 +105,9 @@ function inOrder(rows: string, order: RowOrder | undefined): Outcome {
 	return { status: "pass", reason: `${rows}; ${order.reason}` };
 }
 
-function noRegression({ scenario, before, after, second, verdict }: ScenarioComparison): VerifyCheck {
-	const buffers = bufferChange({ before, after, second });
+function noRegression(comparison: ScenarioComparison): VerifyCheck {
+	const { scenario, before, after, verdict } = comparison;
+	const buffers = bufferChange(comparison);
 
 	return {
 		check: "no_regression",
@@ -123,6 +124,8 @@ function noRegression({ scenario, before, after, second, verdict }: ScenarioComp
 
 function regressionStatus(regression: RegressionKind | undefined, shift: BufferChange["shift"]): Outcome {
 	if (regression) return { status: "fail", reason: REGRESSION_REASONS[regression] };
+
+	if (shift === "other plan") return { status: "inconclusive", reason: OTHER_PLAN };
 
 	if (shift === "maybe a growth")
 		return {

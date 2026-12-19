@@ -51,6 +51,7 @@ export interface Measurement {
 	findings: Finding[];
 	plan: JsonObject;
 	planShape: string;
+	runShapes?: string[];
 	textPlan: string;
 	hiddenPlanLines: number;
 	rowCount: number;

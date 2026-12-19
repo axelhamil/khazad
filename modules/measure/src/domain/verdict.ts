@@ -16,6 +16,9 @@ import { changesText } from "./write-effects.ts";
 
 const VISIBLE_MIN_SHARE = 0.5;
 
+export const OTHER_PLAN =
+	"the dead rows left by khazad's own runs make PostgreSQL pick another plan than on your table. VACUUM the table, run khazad explain --write on one side, VACUUM again, then on the other, and compare their first runs";
+
 export interface Verdict {
 	decision: "keep" | "keep (time only)" | "reject" | "reject (noise)";
 	rule: string;
@@ -42,8 +45,9 @@ interface Gains {
 	spread: string;
 }
 
-function gainsOf({ before, after, second }: ComparedRuns): Gains {
-	const change = bufferChange({ before, after, second });
+function gainsOf(compared: ComparedRuns): Gains {
+	const { before, after } = compared;
+	const change = bufferChange(compared);
 	const buffers = gain(change.before, change.after);
 	const time = gain(before.median.executionMs, after.median.executionMs);
 	const times = { before: warmTimes(before), after: warmTimes(after) };
@@ -168,6 +172,13 @@ function better(compared: ComparedRuns, gains: Gains): Ruling | undefined {
 }
 
 function unsettled({ change, summary }: Gains): Ruling | undefined {
+	if (change.shift === "other plan")
+		return {
+			decision: "reject",
+			rule: "same plan on every run of a write",
+			reason: `${summary}, not conclusive: ${OTHER_PLAN}`,
+		};
+
 	if (change.shift !== "maybe a drop" && change.shift !== "maybe a growth") return undefined;
 
 	return {

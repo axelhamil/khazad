@@ -129,34 +129,38 @@ describe("compare verdict", () => {
 	});
 
 	describe("a write whose runs leave dead rows behind", () => {
-		const write = (...buffers: number[]): Measurement => {
+		const write = (...buffers: number[]): Measurement => planned(["hash"], ...buffers);
+		const planned = (runShapes: string[], ...buffers: number[]): Measurement => {
 			const runs = buffers.map((blocks) => run(10, blocks));
 			const warm = buffers.slice(1).sort((a, b) => a - b);
 
 			return {
 				...measurement(steady(10), warm[Math.floor(warm.length / 2)] ?? buffers[0] ?? 0),
 				runs,
+				runShapes,
 				changes: [{ table: "public.f", inserted: 0, updated: 20_000, deleted: 0, hotUpdated: 0 }],
 			};
 		};
-		const judged = (before: Measurement, after: Measurement, second?: MeasuredPair) => ({
-			again: needsSecondRound({ before, after, sameInput: false }),
-			...rewrite(before, after, second),
+		const judged = (before: Measurement, after: Measurement, second?: MeasuredPair, untouchedShape?: string) => ({
+			again: needsSecondRound({ before, after, untouchedShape, sameInput: false }),
+			...decide({ before, after, second, untouchedShape, sameInput: false }, { withIndex: false }),
 		});
 
 		test("the same work is noise, though the first round charges the candidate 12 % more", () => {
 			const second = { before: write(1676, 1687, 1702), after: write(1708, 1726, 1734) };
-			const verdict = judged(write(1227, 1468, 1571), write(1639, 1652, 1660), second);
+			const verdict = judged(write(1227, 1468, 1571), write(1639, 1652, 1660), second, "hash");
 
 			expect(verdict).toMatchObject({ again: true, decision: "reject (noise)", regression: undefined });
 			expect(verdict.reason).toContain("two rounds");
 		});
 
 		test("a real gain the first round hides is kept, a real loss is rejected", () => {
-			const gain = judged(write(1500, 1768, 1800), write(1639, 1652, 1660), {
-				before: write(1990, 1999, 2010),
-				after: write(1708, 1726, 1734),
-			});
+			const gain = judged(
+				write(1500, 1768, 1800),
+				write(1639, 1652, 1660),
+				{ before: write(1990, 1999, 2010), after: write(1708, 1726, 1734) },
+				"hash",
+			);
 			const loss = judged(write(1227, 1468, 1571), write(1900, 1950, 1980), {
 				before: write(1676, 1687, 1702),
 				after: write(1990, 2026, 2040),
@@ -186,6 +190,34 @@ describe("compare verdict", () => {
 			expect(gainOrNot).toMatchObject({ decision: "reject", regression: undefined });
 			expect(gainOrNot.reason).toContain("not conclusive");
 			expect(lossOrNot.reason).toContain("not conclusive");
+		});
+
+		test("a plan those dead rows changed proves neither a gain nor a loss, on either side", () => {
+			const second = { before: planned(["merge"], 2424, 2424, 2424), after: write(1430, 1431, 1432) };
+			const baseline = judged(write(1280, 1313, 1320), write(1370, 1374, 1380), second, "hash");
+			const merged = planned(["merge"], 2420, 2424, 2426);
+			const candidate = judged(write(1280, 1310, 1320), merged, undefined, "hash");
+			const midway = judged(planned(["nested", "hash"], 2424, 2424, 1310), write(1370, 1374, 1380), undefined, "hash");
+
+			for (const verdict of [baseline, candidate, midway]) {
+				expect(verdict).toMatchObject({ decision: "reject", regression: undefined });
+				expect(verdict.reason).toContain("another plan");
+			}
+
+			expect([candidate.again, midway.again]).toEqual([false, false]);
+		});
+
+		test("a candidate khazad could not plan on the untouched table needs all three comparisons to agree", () => {
+			const second = { before: write(1990, 1999, 2010), after: write(1708, 1726, 1734) };
+			const gain = judged(write(1500, 1768, 1800), write(1639, 1652, 1660), second);
+			const loss = judged(write(1227, 1468, 1571), write(1900, 1950, 1980), {
+				before: write(1676, 1687, 1702),
+				after: write(1990, 2026, 2040),
+			});
+
+			expect(gain).toMatchObject({ decision: "reject", regression: undefined });
+			expect(gain.reason).toContain("not conclusive");
+			expect(loss).toMatchObject({ decision: "reject", regression: "buffers" });
 		});
 
 		test("a small write that reads the same blocks on each run needs no second round", () => {

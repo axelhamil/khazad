@@ -54,6 +54,16 @@ export async function measure(session: Session, input: MeasureInput): Promise<Me
 	);
 }
 
+export async function plannedShape(session: Session, input: MeasureInput): Promise<string> {
+	return inMeasuredCatalog(session, input, async (tx) => {
+		const plan = await plannedJson(tx, input.query, input.params, (execute) =>
+			withContext("EXPLAIN", () => tx.rows(`EXPLAIN (FORMAT JSON) ${execute}`)),
+		);
+
+		return planShape(planOf(plan));
+	});
+}
+
 export async function inMeasuredCatalog<T>(
 	session: Session,
 	input: MeasureInput,
@@ -126,6 +136,7 @@ async function measureInTransaction(
 		findings: [...findings, ...unindexedCheckFindings(checks)],
 		plan: representative,
 		planShape: planShape(plan),
+		runShapes: runs.map(({ result }) => planShape(planOf(result))),
 		textPlan: shownPlan.text,
 		hiddenPlanLines: shownPlan.hidden,
 		rowCount: summary.median.rows,

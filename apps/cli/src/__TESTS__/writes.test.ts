@@ -289,6 +289,30 @@ describe("a bulk write does not pay for the dead rows of the runs before it", ()
 	);
 });
 
+describe("a bulk write whose plan changes on the dead rows of khazad's own runs", () => {
+	test(
+		"a self join that costs the same as the plain update on your table is neither kept nor a regression",
+		async () => {
+			const plain = "UPDATE copies SET b = 1";
+			const joined = "UPDATE copies SET b = 1 FROM copies x WHERE x.id = copies.id";
+
+			for (const [before, after] of [
+				[joined, plain],
+				[plain, joined],
+			] as const) {
+				await commitSql(url, "VACUUM FULL ANALYZE copies");
+
+				const { checks, decision } = await rewritten(before, after);
+				const regression = checks.find(({ check }) => check === "no_regression");
+
+				expect([regression?.status, decision]).toEqual(["inconclusive", "reject"]);
+				expect(regression?.reason).toContain("another plan");
+			}
+		},
+		TIMEOUT,
+	);
+});
+
 describe("a write is captured whoever runs it", () => {
 	test(
 		"a cascade and a SECURITY DEFINER trigger of another role are captured",

@@ -8,7 +8,7 @@ import { captureRefusal, notCompared, type RowChanges, type RowProof, unseenReas
 import { orderGap, orderingOf, type RowOrder } from "../domain/row-order.ts";
 import { decide, type Verdict } from "../domain/verdict.ts";
 import { hypotheticalPlans } from "../infrastructure/hypothetical.ts";
-import { type MeasureInput, measure } from "../infrastructure/measure.ts";
+import { type MeasureInput, measure, plannedShape } from "../infrastructure/measure.ts";
 import { type CandidateInput, compareRowChanges } from "../infrastructure/row-changes.ts";
 import { compareRowOrder } from "../infrastructure/row-order.ts";
 
@@ -54,7 +54,8 @@ export async function measureCandidate(
 	baseline: MeasureInput,
 	candidate: CandidateInput,
 ): Promise<MeasuredCandidate> {
-	const first = await measuredPair(session, baseline, candidate);
+	const untouchedShape = await shapeOnUntouchedTable(session, candidate);
+	const first = { ...(await measuredPair(session, baseline, candidate)), untouchedShape };
 	const compared = { ...first, sameInput: isSameInput(baseline, candidate) };
 	const second = needsSecondRound(compared)
 		? await measuredPair(session, secondRound(baseline), secondRound(candidate))
@@ -64,6 +65,12 @@ export async function measureCandidate(
 	const verdict = decide({ ...compared, second }, { withIndex: candidate.indexes.length > 0, proof, order });
 
 	return { ...first, second, proof, order, verdict };
+}
+
+async function shapeOnUntouchedTable(session: Session, candidate: CandidateInput): Promise<string | undefined> {
+	const changesCounters = candidate.indexes.length > 0 || candidate.addedSetups.length > 0;
+
+	return candidate.write && !changesCounters ? plannedShape(session, candidate) : undefined;
 }
 
 async function measuredPair(session: Session, baseline: MeasureInput, candidate: MeasureInput): Promise<MeasuredPair> {

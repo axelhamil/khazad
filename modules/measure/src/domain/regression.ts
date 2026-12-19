@@ -25,6 +25,7 @@ export interface MeasuredPair {
 
 export interface MeasuredRounds extends MeasuredPair {
 	second?: MeasuredPair;
+	untouchedShape?: string;
 }
 
 export interface ComparedRuns extends MeasuredRounds {
@@ -38,7 +39,7 @@ type SettledShift = "drop" | "grow" | "same";
 export interface BufferChange {
 	before: number;
 	after: number;
-	shift: SettledShift | "maybe a drop" | "maybe a growth";
+	shift: SettledShift | "maybe a drop" | "maybe a growth" | "other plan";
 	overTwoRounds: boolean;
 }
 
@@ -50,27 +51,38 @@ export function buffersOf({ median }: Measurement): number {
 	return runBuffers(median);
 }
 
-export function bufferChange({ before, after, second }: MeasuredRounds): BufferChange {
-	const first = { before: buffersOf(before), after: buffersOf(after) };
+export function bufferChange(rounds: MeasuredRounds): BufferChange {
+	const { before, after, second } = rounds;
+	const first = { before: buffersOf(before), after: buffersOf(after), overTwoRounds: false };
 	const shift = shiftOf(first.before, first.after);
 
-	if (!second || !driftsBetweenRuns({ before, after }) || shift === "drop")
-		return { ...first, shift, overTwoRounds: false };
+	if (changesPlan(rounds)) return { ...first, shift: "other plan" };
 
-	return betweenCandidates(first.after, buffersOf(second.before), buffersOf(second.after));
+	if (!second || !driftsBetweenRuns(rounds) || shift === "drop") return { ...first, shift };
+
+	return betweenCandidates(
+		first.after,
+		{ before: buffersOf(second.before), after: buffersOf(second.after) },
+		rounds.untouchedShape === undefined ? [shift] : [],
+	);
 }
 
 export function returnsSameRows({ before, after }: MeasuredPair): boolean {
 	return before.rowCount === after.rowCount && before.resultHash === after.resultHash;
 }
 
-function betweenCandidates(earlier: number, before: number, later: number): BufferChange {
-	const [shift, other] = [shiftOf(before, earlier), shiftOf(before, later)];
+function betweenCandidates(
+	earlier: number,
+	{ before, after: later }: { before: number; after: number },
+	firstShifts: SettledShift[],
+): BufferChange {
+	const shifts = new Set([shiftOf(before, earlier), shiftOf(before, later), ...firstShifts]);
+	const [shift = "same"] = shifts;
 	const settled = { before, after: (earlier + later) / 2, overTwoRounds: true };
 
-	if (shift === other) return { ...settled, shift };
+	if (shifts.size === 1) return { ...settled, shift };
 
-	return { ...settled, shift: [shift, other].includes("grow") ? "maybe a growth" : "maybe a drop" };
+	return { ...settled, shift: shifts.has("grow") ? "maybe a growth" : "maybe a drop" };
 }
 
 function shiftOf(before: number, after: number): SettledShift {
@@ -87,6 +99,16 @@ function driftsBetweenRuns({ before, after }: MeasuredPair): boolean {
 	});
 }
 
+function changesPlan({ before, after, second, untouchedShape }: MeasuredRounds): boolean {
+	if (!driftsBetweenRuns({ before, after })) return false;
+
+	const baseline = [before, second?.before].flatMap((measurement) => measurement?.runShapes ?? []);
+	const candidate = [after, second?.after].flatMap((measurement) => measurement?.runShapes ?? []);
+	const planned = untouchedShape === undefined ? candidate : [untouchedShape, ...candidate];
+
+	return [baseline, planned].some((shapes) => new Set(shapes).size > 1);
+}
+
 export function buffersDrop(before: number, after: number): boolean {
 	return before - after >= MIN_BLOCKS && before - after >= before * MIN_CHANGE;
 }
@@ -95,12 +117,18 @@ export function buffersGrow(before: number, after: number): boolean {
 	return after - before >= MIN_BLOCKS && after > before * (1 + MIN_CHANGE);
 }
 
-export function timeShift({ second, ...compared }: ComparedRuns): TimeShift | undefined {
-	return second && !isSameWork(compared) ? separation([timesOf(compared), timesOf(second)]) : undefined;
+export function timeShift(compared: ComparedRuns): TimeShift | undefined {
+	const { second } = compared;
+
+	if (!second || isSameWork(compared) || changesPlan(compared)) return undefined;
+
+	return separation([timesOf(compared), timesOf(second)]);
 }
 
 export function needsSecondRound(compared: ComparedRuns): boolean {
 	const { before, after, shift } = bufferChange(compared);
+
+	if (shift === "other plan") return false;
 
 	if (driftsBetweenRuns(compared) && shift !== "drop") return true;
 
@@ -117,8 +145,13 @@ export function warmTimes({ runs }: Measurement): number[] {
 	return warmRuns(runs).map(({ executionMs }) => executionMs);
 }
 
-function blocksRegression({ before, after, second }: ComparedRuns): RegressionKind | undefined {
-	if (bufferChange({ before, after, second }).shift === "grow") return "buffers";
+function blocksRegression(compared: ComparedRuns): RegressionKind | undefined {
+	const { before, after } = compared;
+	const { shift } = bufferChange(compared);
+
+	if (shift === "other plan") return undefined;
+
+	if (shift === "grow") return "buffers";
 
 	return tempBlocks(after) > tempBlocks(before) * (1 + SPILL_GROWTH) ? "temp" : undefined;
 }
