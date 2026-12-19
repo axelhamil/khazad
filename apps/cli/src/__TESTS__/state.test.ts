@@ -92,7 +92,10 @@ describe("security findings and the baseline", () => {
 
 	beforeEach(() => {
 		mkdirSync(join(dir, "node_modules"));
-		symlinkSync(join(FIXTURES, "..", "node_modules", "typescript"), join(dir, "node_modules", "typescript"));
+		symlinkSync(
+			join(FIXTURES, "eval", "drizzle-app", "node_modules", "typescript"),
+			join(dir, "node_modules", "typescript"),
+		);
 	});
 
 	test("an accepted one passes --fail-on new after an edit above it, a second copy fails", async () => {
