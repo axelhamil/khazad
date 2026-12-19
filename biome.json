@@ -33,6 +33,14 @@
 			"quoteStyle": "double"
 		}
 	},
+	"overrides": [
+		{
+			"includes": [".claude-plugin/plugin.json", "plugins/khazad-mcp/.claude-plugin/plugin.json"],
+			"formatter": {
+				"enabled": false
+			}
+		}
+	],
 	"assist": {
 		"enabled": true,
 		"actions": {
