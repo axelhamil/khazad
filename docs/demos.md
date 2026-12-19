@@ -4,15 +4,17 @@ The film first, then real recordings in a terminal: each a problem, the khazad r
 
 ## The film
 
-Thirteen short examples in 3 min 14 s: queries that read too much, a filter that disappears, a migration that blocks writes, an update on the wrong rows, a slow delete, two fixes khazad rejects, and khazad plugged into Codex over MCP. Every number comes from a real run on a local database, the agent sessions are real ones, and cuts are marked "…". Same film in two languages.
+Eleven short examples in 2 min 33 s: queries that read too much, a slow delete, a second agent that attacks each fix, a fix khazad rejects, an update on the wrong rows, a filter that disappears, a migration that blocks writes, and khazad plugged into Codex over MCP. Every number comes from a real run on a local database, the agent sessions are real ones, and cuts are marked "…". Same film in two languages.
 
 English:
 
-https://github.com/user-attachments/assets/3f7d10ef-27a0-4c06-96ac-24cf4d6f2b17
+https://github.com/user-attachments/assets/391708cf-7d83-428b-b0e3-07ac8640b60e
 
 Version française :
 
-https://github.com/user-attachments/assets/d6a6eda4-996f-4073-8209-b4e74ec2f983
+https://github.com/user-attachments/assets/7d475155-ed4c-49e7-8720-6b94dbb7d7cc
+
+Music: ["Street Dancing"](https://timecrawler82.bandcamp.com/track/street-dancing) by Timecrawler 82, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), shortened, equalized, faded and mixed with sound effects. Full credits: [khazad-intro.credits.md](assets/khazad-intro.credits.md).
 
 ## Tour
 

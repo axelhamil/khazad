@@ -55,10 +55,10 @@ npx khazad probe    # Bun 1.4.4 or later, DATABASE_URL on a local PostgreSQL 13 
 
 <!-- Demo slot: the first video of this file is also the demo of the docs site home. -->
 
-https://github.com/user-attachments/assets/3f7d10ef-27a0-4c06-96ac-24cf4d6f2b17
+https://github.com/user-attachments/assets/391708cf-7d83-428b-b0e3-07ac8640b60e
 
 [Version française](docs/demos.md#the-film)<br>
-<sub>Thirteen short examples, every number from a real run: slow queries, unsafe filters, a blocking migration, writes, and two fixes khazad rejects. Reads fully muted. Video not playing? The <a href="docs/assets/khazad-intro.png">poster</a> or the <a href="https://axelhamil.github.io/khazad/demos.html">demos page</a>.</sub>
+<sub>Eleven short examples, every number from a real run: slow queries, a slow delete, an unsafe filter, a blocking migration, and the fixes khazad rejects. Reads fully muted. Video not playing? The <a href="docs/assets/khazad-intro.png">poster</a> or the <a href="https://axelhamil.github.io/khazad/demos.html">demos page</a>.</sub>
 
 > [!TIP]
 > Using Claude Code, Codex or OpenCode? [Install in your agent](#install-in-your-agent): a plugin, or `khazad install --harness claude` (or `codex`, `opencode`), adds the `sql-optimizer` and `sql-verifier` agents and the `/khazad-*` commands. Then ask about a slow query, or type `/khazad-slow`.
