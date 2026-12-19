@@ -1,11 +1,16 @@
 {
 	"name": "khazad",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"description": "Measure and optimize PostgreSQL queries on a local database: the sql-optimizer and sql-verifier agents and the /khazad-audit, /khazad-pr, /khazad-security, /khazad-slow and /khazad-autopilot commands",
-	"author": { "name": "axelhamil" },
+	"author": {
+		"name": "axelhamil"
+	},
 	"repository": "https://github.com/axelhamil/khazad",
 	"license": "MIT",
-	"agents": ["./tools/agents/generated/claude/sql-optimizer.md", "./tools/agents/generated/claude/sql-verifier.md"],
+	"agents": [
+		"./tools/agents/generated/claude/sql-optimizer.md",
+		"./tools/agents/generated/claude/sql-verifier.md"
+	],
 	"commands": [
 		"./tools/agents/generated/commands/claude/khazad-audit.md",
 		"./tools/agents/generated/commands/claude/khazad-autopilot.md",

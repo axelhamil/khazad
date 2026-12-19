@@ -387,7 +387,7 @@ CREATE INDEX CONCURRENTLY "users_email_idx" ON "users" USING btree ("email");
 <!-- x-release-please-start-version -->
 
 ```yaml
-- uses: axelhamil/khazad@v0.1.1
+- uses: axelhamil/khazad@v0.2.0
   with:
     setup-command: psql "$DATABASE_URL" -f db/schema.sql
     snippets: khazad/orders-list.ts
