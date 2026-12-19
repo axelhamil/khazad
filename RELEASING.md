@@ -32,6 +32,7 @@ npx release-please release-pr --dry-run --token "$(gh auth token)" --repo-url ax
 - `main` and the `v*` tags: only the release App creates or moves them, so `main` is always an ancestor of `dev` and equal to it right after a release.
 - Releases are immutable: a published tag never moves, a mistake is fixed by the next version.
 - GitHub reads `.github/dependabot.yml` on `main`: a change there waits for the next release.
+- Updates merged by Dependabot join the release pull request at the daily run of `release.yml`, or at the next push to `dev`. An update of a shipped dependency is a `fix`, so it raises the version; tooling and CI updates do not, the package is the same without them.
 
 ## Publishing to npm
 

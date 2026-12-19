@@ -1,8 +1,12 @@
 name: Release
 
+# The daily run picks up what Dependabot merged: GitHub starts no push workflow for a merge made with its own token.
 on:
   push:
     branches: [dev]
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
 
 permissions: {}
 
@@ -35,6 +39,7 @@ jobs:
       - if: steps.release.outputs.release_created
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ steps.release.outputs.tag_name }}
           token: ${{ steps.bot.outputs.token }}
           fetch-depth: 0
           persist-credentials: true
