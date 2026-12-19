@@ -35,7 +35,9 @@ khazad compare <explain inputs> [--after-file q2.sql] [--index "CREATE INDEX ...
   --index "DDL"        repeatable: candidate index, hypothetical pass with hypopg when installed, then a real one
   --index-file i.sql   repeatable: candidate index read from a file, as --index
   --after-setup f.sql  repeatable: extra setup for the candidate only (statistics, SET LOCAL work_mem...)
-  --check-results      also compare the rows (md5 of an ordered aggregate), not only the row count
+  --check-results      also compare the rows (md5 of the rows sorted as text) and, for a rewrite, the order its
+                       ORDER BY asks for (rows tied for it may swap), not only the row count; a rewrite that drops
+                       the ORDER BY is refused without it too
   --write              a rewrite must change the same rows to the same content, in every table reached (as in verify)
   verdict (buffers decide, they are reproducible): keep when results match, the plan uses the index
            (when given) and shared hit + read drop >= 10 % and 4 blocks; reject whatever the buffers when the
@@ -46,6 +48,8 @@ khazad compare <explain inputs> [--after-file q2.sql] [--index "CREATE INDEX ...
            VACUUM (ANALYZE) it, then rerun
   time     decides only with 4 warm runs a side (--runs 5), a gap of 1 ms, and a second round, baseline then
            candidate, that says the same; never when statement, settings and plan are the same
+  writes   each run of a write of many rows leaves dead rows the next one reads: a second round is compared too, and
+           the verdict is reject, not conclusive, when the rounds disagree or the plan changed on those rows
   verdict thresholds:
     MIN_CHANGE = 0.1: shared hit + read: a drop is a gain, a growth a regression, from this share
     MIN_BLOCKS = 4: and from this many blocks: under it, the depth of an index or one heap page
@@ -261,21 +265,23 @@ khazad verify (--file q.sql | -e "SQL" | stdin) [--params JSON] [--after-file q2
                   --tenant-column (config tenantColumns): its value with the most rows (count(*), ties by value).
                   Params of one table come from one real row of it. Picked by rule, no randomness, printed;
                   without --params an unmapped $n is an error, with --params only given runs
-  checks          per scenario: same_rows (row count + md5 of the ordered rows), no_regression (fail when shared
-                  hit + read grow by more than 10 % and 4 blocks, on a new spill to disk, or when every warm run
-                  of two rounds is slower by >= 30 %, see compare), generic_plan (fail when PostgreSQL switches to
-                  the candidate's generic plan after 5 executions on the values of a scenario, that plan has
-                  another shape and reads > 1.5x its custom plan, and the baseline's generic plan did not read as
-                  much already); per index: write_cost (its
-                  first 100 rows in physical order deleted and reinserted, then their key updated to another
-                  value, EXPLAIN WAL and buffers without then with the index, triggers of the table off; informs,
-                  never fails;
-                  inconclusive when the sample write errors), status pass, fail or inconclusive
+  checks          per scenario: same_rows (row count + md5 of the rows sorted as text, then for a rewrite the order
+                  the ORDER BY asks for: rows tied for it may swap, one dropped or not provable is inconclusive),
+                  no_regression (fail when shared hit + read grow by more than 10 % and 4 blocks, on a new spill to
+                  disk, or when every warm run of two rounds is slower by >= 30 %, see compare), generic_plan (fail
+                  when PostgreSQL switches to the candidate's generic plan after 5 executions on the values of a
+                  scenario, that plan has another shape and reads > 1.5x its custom plan, and the baseline's generic
+                  plan did not read as much already); per index: write_cost (its first 100 rows in physical order
+                  deleted and reinserted, then their key updated to another value, EXPLAIN WAL and buffers without
+                  then with the index, triggers of the table off; informs, never fails; inconclusive when the sample
+                  write errors), status pass, fail or inconclusive
   a write         same_rows compares the old and new rows of every table the write, a cascade or a trigger changes
                   (baseline run twice, then the candidate, each rolled back): a column that varies on each run of
-                  both sides is left out and named (excluded); what cannot be compared is inconclusive
-  verdict         reject on any failed check, when no scenario wins by the compare keep rule, or when a rewritten
-                  write is not proved to change the same rows, else keep
+                  both sides is left out and named (excluded); what cannot be compared, or over 100,000 rows, is
+                  inconclusive. A write of many rows leaves dead rows the next run reads: no_regression is
+                  inconclusive when its two rounds disagree or its plan changed on them (VACUUM between commands)
+  verdict         reject on any failed check, when no scenario wins by the compare keep rule, or when a rewrite is
+                  not proved to return the rows in the same order or to change the same rows, else keep
 
 khazad autopilot [--top 5 [--reads-only] | --resume] [--agent auto|claude|codex|opencode|none] [--model M] [--repo DIR [--schema m.ts]...] [--tenant-column c]... [--runs N] [--state-dir DIR]
   resumable pipeline: top statements, investigate, advise-index, agent proposal, verify, verifier verdict, report

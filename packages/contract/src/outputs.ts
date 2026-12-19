@@ -291,7 +291,9 @@ const CompareOutputSchema = z
 				numbers: z.record(z.string(), z.number()),
 			})
 			.optional()
-			.describe("writes: whether both sides change the same rows to the same content"),
+			.describe(
+				"a statement that writes, a SELECT that calls a writing function included: whether both sides change the same rows to the same content",
+			),
 		verdict: VerdictSchema,
 	})
 	.meta({ id: "CompareOutput" });

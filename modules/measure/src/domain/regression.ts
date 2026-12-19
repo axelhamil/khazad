@@ -109,7 +109,7 @@ function changesPlan({ before, after, second, untouchedShape }: MeasuredRounds):
 	return [baseline, planned].some((shapes) => new Set(shapes).size > 1);
 }
 
-export function buffersDrop(before: number, after: number): boolean {
+function buffersDrop(before: number, after: number): boolean {
 	return before - after >= MIN_BLOCKS && before - after >= before * MIN_CHANGE;
 }
 

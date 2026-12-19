@@ -171,7 +171,10 @@ export const TOOLS: readonly ToolSpec[] = [
 			runs,
 			candidateSql,
 			indexes,
-			checkResults: asFlag("check-results", z.boolean().describe("Also compare the rows: set it for a rewrite.")),
+			checkResults: asFlag(
+				"check-results",
+				z.boolean().describe("Also compare the rows and their order: set it for a rewrite."),
+			),
 		},
 		builds: true,
 		write: "with --allow-writes",
@@ -182,7 +185,7 @@ export const TOOLS: readonly ToolSpec[] = [
 		title: "Verify a fix",
 		command: ["verify"],
 		description:
-			"Last check before you recommend a fix: same rows read, or changed to the same content by a write, no regression (buffers, spills, time) on hot, cold, rare and largest tenant values, generic plan, write cost of the index. Recommend it only on keep.",
+			"Last check before you recommend a fix: same rows read in the same order, or changed to the same content by a write, no regression (buffers, spills, time) on hot, cold, rare and largest tenant values, generic plan, write cost of the index. Recommend it only on keep.",
 		inputs: { sql, params: mappedParams, runs, candidateSql, indexes, tenantColumns },
 		builds: true,
 		write: "with --allow-writes",

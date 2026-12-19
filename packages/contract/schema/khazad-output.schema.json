@@ -5341,7 +5341,7 @@
 					"$ref": "#/$defs/Measurement"
 				},
 				"rowChanges": {
-					"description": "writes: whether both sides change the same rows to the same content",
+					"description": "a statement that writes, a SELECT that calls a writing function included: whether both sides change the same rows to the same content",
 					"type": "object",
 					"properties": {
 						"status": {
