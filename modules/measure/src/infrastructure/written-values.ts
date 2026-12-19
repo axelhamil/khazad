@@ -1,5 +1,5 @@
 import { quoteIdentifier } from "@packages/kit/sql-text";
-import { compareText, optStr, str, strList } from "@packages/kit/values";
+import { optStr, str, strList } from "@packages/kit/values";
 import type { Tx } from "@packages/pg/connection";
 import {
 	type ParamMatch,
@@ -254,7 +254,7 @@ async function withoutRestrictingChildren(tx: Tx, target: Target): Promise<strin
 		 JOIN pg_attribute ca ON ca.attrelid = k.conrelid AND ca.attnum = u.child_attnum
 		 JOIN pg_attribute pa ON pa.attrelid = k.confrelid AND pa.attnum = u.parent_attnum
 		 WHERE k.contype = 'f' AND k.confrelid = to_regclass($1) AND k.conparentid = 0 AND k.confdeltype IN ('a', 'r')
-		 GROUP BY k.oid ORDER BY 1, 2`,
+		 GROUP BY k.oid, k.conrelid ORDER BY 1, 2`,
 		[target.label],
 	);
 
@@ -283,10 +283,7 @@ async function existingRow(tx: Tx, target: Target, columns: string[], nth: numbe
 function uniqueAmong({ uniques }: Target, bound: TargetColumn[]): string[] {
 	const names = new Set(uniques.flatMap(({ columns }) => columns));
 
-	return bound
-		.map(({ name }) => name)
-		.filter((name) => names.has(name))
-		.sort(compareText);
+	return [...names].filter((name) => bound.some((column) => column.name === name));
 }
 
 async function scenarioValues(

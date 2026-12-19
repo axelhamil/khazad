@@ -1,3 +1,4 @@
+import { keywordAt, nestingDepths, parenGroup, splitTopLevel, type TokenRange } from "@packages/kit/sql-cursor";
 import { identifierName, isName, isWord, type Token, tokenize } from "@packages/kit/sql-text";
 import { matchAt, type ParamMatch, rowLockAt, tableAliases } from "./param-matching.ts";
 import { readTable, type TableRef } from "./sql-names.ts";
@@ -19,12 +20,7 @@ export interface TargetRow {
 	params: { match: ParamMatch; nth: number }[];
 }
 
-interface Range {
-	start: number;
-	end: number;
-}
-
-interface WriteScope extends Range {
+interface WriteScope extends TokenRange {
 	verb: "INSERT" | "UPDATE" | "DELETE" | "MERGE";
 	table: TableRef;
 	alias: string;
@@ -36,7 +32,12 @@ interface Source {
 	depths: number[];
 }
 
-type Assign = (range: Range, column: Pick<WrittenParam, "column" | "position">, tuple: number, keys: KeyRule) => void;
+type Assign = (
+	range: TokenRange,
+	column: Pick<WrittenParam, "column" | "position">,
+	tuple: number,
+	keys: KeyRule,
+) => void;
 
 const SET_END = ["FROM", "WHERE", "RETURNING", "WHEN"];
 const SELECT_LIST_END = ["FROM", "WHERE", "GROUP", "HAVING", "ORDER", "LIMIT", "UNION", "RETURNING", "ON"];
@@ -95,7 +96,7 @@ export function queryTables(sql: string): Map<number, Map<string, TableRef>> {
 
 function tablesAround(source: Source, index: number): Map<string, TableRef> {
 	const open = queryOpen(source, index, { start: -1, depth: 0 }, STATEMENTS);
-	const end = open === undefined ? source.tokens.length : closingOf(source, open);
+	const end = open === undefined ? source.tokens.length : closingOf(source.tokens, open);
 	const depth = open === undefined ? 0 : (source.depths[open] ?? 0) + 1;
 
 	return tableAliases(
@@ -107,18 +108,8 @@ function tablesAround(source: Source, index: number): Map<string, TableRef> {
 
 function sourceOf(sql: string): Source {
 	const tokens = tokenize(sql);
-	const depths: number[] = [];
-	let depth = 0;
 
-	for (const token of tokens) {
-		if (token.text === ")") depth -= 1;
-
-		depths.push(depth);
-
-		if (token.text === "(") depth += 1;
-	}
-
-	return { tokens, depths };
+	return { tokens, depths: nestingDepths(tokens) };
 }
 
 function writeScopes(source: Source): WriteScope[] {
@@ -162,21 +153,20 @@ function verbOf(token: Token | undefined): WriteScope["verb"] {
 function readInsert(source: Source, scope: WriteScope, assign: Assign): void {
 	const { tokens } = source;
 	const starts = scope.verb === "INSERT" ? [scope.start] : mergeInserts(source, scope);
-	const upsert = scope.verb === "INSERT" && find(source, scope, scope.start, ["CONFLICT"]) < scope.end;
+	const upsert = scope.verb === "INSERT" && clauseEnd(tokens, scope, scope.start, ["CONFLICT"]) < scope.end;
 	const keys: KeyRule = upsert ? "existing then fresh" : "fresh";
 
 	for (const start of starts) {
-		const columns = columnList(source, start);
-		const body = find(source, scope, columns?.next ?? start, ["VALUES", "SELECT"]);
+		const columns = columnList(tokens, start);
+		const body = clauseEnd(tokens, scope, columns?.next ?? start, ["VALUES", "SELECT"]);
 		const target = (position: number) => (columns ? { column: columns.names[position] } : { position: position + 1 });
-		const list = { start: body + 1, end: find(source, scope, body + 1, SELECT_LIST_END) };
+		const list = { start: body + 1, end: clauseEnd(tokens, scope, body + 1, SELECT_LIST_END) };
 
 		if (isWord(tokens[body], "SELECT"))
-			for (const [position, item] of items(source, list, scope.depth).entries())
-				assign(item, target(position), 0, keys);
+			for (const [position, item] of splitTopLevel(tokens, list).entries()) assign(item, target(position), 0, keys);
 
 		if (isWord(tokens[body], "VALUES"))
-			for (const [tuple, values] of tuples(source, scope, body).entries())
+			for (const [tuple, values] of tuples(tokens, scope, body).entries())
 				for (const [position, item] of values.entries()) assign(item, target(position), tuple, keys);
 	}
 }
@@ -195,15 +185,14 @@ function readAssignments(source: Source, scope: WriteScope, assign: Assign): voi
 	for (const index of atDepth(source, scope)) {
 		if (!isWord(tokens[index], "SET")) continue;
 
-		const list = { start: index + 1, end: find(source, scope, index + 1, SET_END) };
+		const list = { start: index + 1, end: clauseEnd(tokens, scope, index + 1, SET_END) };
 
-		for (const item of items(source, list, scope.depth)) readAssignment(source, item, assign);
+		for (const item of splitTopLevel(tokens, list)) readAssignment(tokens, item, assign);
 	}
 }
 
-function readAssignment(source: Source, { start, end }: Range, assign: Assign): void {
-	const { tokens } = source;
-	const columns = columnList(source, start);
+function readAssignment(tokens: Token[], { start, end }: TokenRange, assign: Assign): void {
+	const columns = columnList(tokens, start);
 	const equals = tokens.findIndex((token, index) => index >= (columns?.next ?? start) && token.text === "=");
 	const first = tokens[start];
 
@@ -217,7 +206,7 @@ function readAssignment(source: Source, { start, end }: Range, assign: Assign): 
 
 	const open = isWord(tokens[equals + 1], "ROW") ? equals + 2 : equals + 1;
 
-	for (const [position, item] of insideOf(source, open).entries())
+	for (const [position, item] of insideOf(tokens, open).entries())
 		assign(item, { column: columns.names[position] }, 0, "fresh");
 }
 
@@ -230,14 +219,14 @@ function readValuesSources(source: Source, scope: WriteScope, assign: Assign): v
 	for (const index of atDepth(source, scope)) {
 		if (tokens[index]?.text !== "(" || !isWord(tokens[index + 1], "VALUES")) continue;
 
-		const close = closingOf(source, index);
+		const close = closingOf(tokens, index);
 		const alias = isWord(tokens[close + 1], "AS") ? close + 2 : close + 1;
-		const columns = columnList(source, alias + 1);
-		const inside = { ...scope, start: index + 1, end: close, depth: scope.depth + 1 };
+		const columns = columnList(tokens, alias + 1);
+		const inside = { start: index + 1, end: close };
 
 		if (!columns) continue;
 
-		for (const [tuple, values] of tuples(source, inside, index + 1).entries())
+		for (const [tuple, values] of tuples(tokens, inside, index + 1).entries())
 			for (const [position, item] of values.entries()) assign(item, { column: columns.names[position] }, tuple, keys);
 	}
 }
@@ -286,73 +275,52 @@ function queryOpen(
 	return undefined;
 }
 
-function tuples(source: Source, scope: WriteScope, values: number): Range[][] {
-	const list = { start: values + 1, end: find(source, scope, values + 1, VALUES_END) };
+function tuples(tokens: Token[], scope: TokenRange, values: number): TokenRange[][] {
+	const list = { start: values + 1, end: clauseEnd(tokens, scope, values + 1, VALUES_END) };
 
-	return items(source, list, scope.depth).map(({ start }) => insideOf(source, start));
+	return splitTopLevel(tokens, list).map(({ start }) => insideOf(tokens, start));
 }
 
-function insideOf(source: Source, open: number): Range[] {
-	if (source.tokens[open]?.text !== "(") return [];
+function insideOf(tokens: Token[], open: number): TokenRange[] {
+	const group = parenGroup(tokens, open);
 
-	return items(source, { start: open + 1, end: closingOf(source, open) }, (source.depths[open] ?? 0) + 1);
+	return group ? splitTopLevel(tokens, group) : [];
 }
 
-function items({ tokens, depths }: Source, { start, end }: Range, depth: number): Range[] {
-	const ranges: Range[] = [];
-	let from = start;
-
-	for (let index = start; index < end; index += 1) {
-		if (tokens[index]?.text !== "," || depths[index] !== depth) continue;
-
-		ranges.push({ start: from, end: index });
-		from = index + 1;
-	}
-
-	return from < end ? [...ranges, { start: from, end }] : ranges;
-}
-
-function columnList(source: Source, open: number): { names: string[]; next: number } | undefined {
-	const { tokens } = source;
-
+function columnList(tokens: Token[], open: number): { names: string[]; next: number } | undefined {
 	if (tokens[open]?.text !== "(" || isWord(tokens[open + 1], ...SUBQUERIES)) return undefined;
 
-	const names = insideOf(source, open).flatMap(({ start }) => {
+	const names = insideOf(tokens, open).flatMap(({ start }) => {
 		const token = tokens[start];
 
 		return isName(token) ? [identifierName(token)] : [];
 	});
 
-	return { names, next: closingOf(source, open) + 1 };
+	return { names, next: closingOf(tokens, open) + 1 };
 }
 
-function closingOf({ tokens, depths }: Source, open: number): number {
-	const close = tokens.findIndex(
-		(token, index) => index > open && token.text === ")" && depths[index] === depths[open],
-	);
-
-	return close === -1 ? tokens.length : close;
+function closingOf(tokens: Token[], open: number): number {
+	return parenGroup(tokens, open)?.end ?? tokens.length;
 }
 
-function find({ tokens, depths }: Source, scope: WriteScope, from: number, words: string[]): number {
-	for (let index = from; index < scope.end; index += 1)
-		if (depths[index] === scope.depth && isWord(tokens[index], ...words)) return index;
+function clauseEnd(tokens: Token[], { end }: TokenRange, from: number, words: string[]): number {
+	const index = keywordAt(tokens, from, words, end);
 
-	return scope.end;
+	return index === -1 ? end : index;
 }
 
 function atDepth({ depths }: Source, { start, end, depth }: WriteScope): number[] {
 	return depths.flatMap((other, index) => (index >= start && index < end && other === depth ? [index] : []));
 }
 
-function paramsIn(tokens: Token[], { start, end }: Range): number[] {
+function paramsIn(tokens: Token[], { start, end }: TokenRange): number[] {
 	return tokens
 		.slice(start, end)
 		.filter(({ kind }) => kind === "param")
 		.map(({ text }) => Number(text.slice(1)));
 }
 
-function isBare(tokens: Token[], { start, end }: Range): boolean {
+function isBare(tokens: Token[], { start, end }: TokenRange): boolean {
 	const [first, ...cast] = tokens.slice(start, end);
 
 	return first?.kind === "param" && cast.every(({ kind, text }) => kind !== "param" && CAST.test(text));

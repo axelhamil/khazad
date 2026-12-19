@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
+	CAPTURE_MAX_ROWS,
 	type ChangedRows,
 	captureGap,
+	captureRefusal,
 	maskedComparison,
 	quickComparison,
 	type VaryingRuns,
 	varyingColumns,
 } from "../domain/row-changes.ts";
+import { unseenWrites } from "../domain/write-effects.ts";
 
 const orders = (digest: string, rows = 2): ChangedRows[] => [
 	{ relation: "public.orders", side: "added", rows, digest },
@@ -36,6 +39,68 @@ describe("quickComparison", () => {
 
 		expect(nothing?.status).toBe("pass");
 		expect(nothing?.changedNothing).toBe(true);
+	});
+});
+
+describe("returned rows", () => {
+	const returned = (digest: string): ChangedRows[] => [{ relation: "RETURNING", side: "added", rows: 20, digest }];
+
+	test("a row returned is no changed row: a count of 0 rows deleted proves nothing", () => {
+		const quick = quickComparison([returned("a"), returned("a")], returned("a"));
+		const masked = maskedComparison({ before: { columns: {} }, after: { columns: {} } }, returned("a"), returned("a"));
+
+		expect(quick).toMatchObject({ status: "pass", changedNothing: true });
+		expect(masked).toMatchObject({ status: "pass", changedNothing: true });
+	});
+
+	test("the numbers count the rows of the tables, not the rows returned", () => {
+		const updated = [...returned("a"), ...orders("a", 20)];
+
+		expect(quickComparison([updated, updated], updated)).toMatchObject({
+			changedNothing: false,
+			numbers: { removed_rows_before: 20, added_rows_before: 20, removed_rows_after: 20, added_rows_after: 20 },
+		});
+	});
+});
+
+describe("captureRefusal", () => {
+	const updated = (count: number) => [
+		{ table: "public.orders", inserted: 0, updated: count, deleted: 0, hotUpdated: 0 },
+		{ table: "public.logs", inserted: 1, updated: 0, deleted: 0, hotUpdated: 0 },
+	];
+
+	test("past the limit the rows are not captured, and the reason gives both numbers", () => {
+		expect(captureRefusal([{ changes: updated(CAPTURE_MAX_ROWS - 1), returned: 0 }])).toBeUndefined();
+
+		const refused = captureRefusal([
+			{ changes: updated(1), returned: 0 },
+			{ changes: updated(CAPTURE_MAX_ROWS), returned: 0 },
+		]);
+
+		expect(refused).toContain(String(CAPTURE_MAX_ROWS + 1));
+		expect(refused).toContain(`over the limit of ${CAPTURE_MAX_ROWS}`);
+	});
+
+	test("the returned rows count too: they cross the connection", () => {
+		expect(captureRefusal([{ changes: [], returned: CAPTURE_MAX_ROWS + 1 }])).toBeDefined();
+	});
+});
+
+describe("unseenWrites", () => {
+	const lock = (relation: string, storage: number, capturable = true) => ({ relation, storage, capturable });
+
+	test("a table locked whole by a setup is no write, one the statement truncates is", () => {
+		const altered = lock("public.orders", 1);
+
+		expect(unseenWrites([altered], [altered])).toEqual([]);
+		expect(unseenWrites([altered], [lock("public.orders", 2)])).toEqual(["public.orders"]);
+		expect(unseenWrites([], [altered])).toEqual(["public.orders"]);
+	});
+
+	test("a foreign table is never captured, even when its lock dates from the PREPARE", () => {
+		const foreign = lock("public.far", 0, false);
+
+		expect(unseenWrites([foreign], [foreign])).toEqual(["public.far"]);
 	});
 });
 

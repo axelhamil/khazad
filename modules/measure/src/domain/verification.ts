@@ -1,8 +1,17 @@
 import { genericWorse } from "./dossier-rules.ts";
 import { type Measurement, runBuffers } from "./measurement.ts";
-import { buffersGrow, type RegressionKind, tempBlocks } from "./regression.ts";
+import {
+	type BufferChange,
+	bufferChange,
+	buffersGrow,
+	type MeasuredRounds,
+	type RegressionKind,
+	returnsSameRows,
+	tempBlocks,
+} from "./regression.ts";
 import { type RowProof, unprovedReason } from "./row-changes.ts";
-import type { Verdict } from "./verdict.ts";
+import { type RowOrder, unprovedOrder } from "./row-order.ts";
+import { OTHER_PLAN, type Verdict } from "./verdict.ts";
 
 const REGRESSION_REASONS: Record<RegressionKind, string> = {
 	buffers: "shared hit + read grow by more than 10 % and 4 blocks on this scenario",
@@ -22,14 +31,13 @@ export interface VerifyCheck {
 	numbers: Record<string, number>;
 }
 
-export interface ScenarioComparison {
+export interface ScenarioComparison extends MeasuredRounds {
 	scenario: string;
-	before: Measurement;
-	after: Measurement;
 	beforeGeneric: Measurement | undefined;
 	afterGeneric: Measurement | undefined;
 	verdict: Verdict;
 	proof?: RowProof;
+	order?: RowOrder;
 }
 
 export interface WriteSample {
@@ -66,43 +74,70 @@ export function hasBadGenericPlan(comparisons: ScenarioComparison[]): boolean {
 	return genericChoice(comparisons).after && comparisons.some(readsFarMoreGeneric);
 }
 
-function sameRows({ scenario, before, after, proof }: ScenarioComparison): VerifyCheck {
-	if (proof) return sameChanges(scenario, proof);
+function sameRows(comparison: ScenarioComparison): VerifyCheck {
+	const { scenario, before, after, proof, order } = comparison;
+	const rows = proof
+		? sameChanges(proof)
+		: { ...sameContent(comparison), numbers: { rows_before: before.rowCount, rows_after: after.rowCount } };
 
-	const numbers = { rows_before: before.rowCount, rows_after: after.rowCount };
-	const same = before.rowCount === after.rowCount && before.resultHash === after.resultHash;
-
-	return {
-		check: "same_rows",
-		scenario,
-		status: same ? "pass" : "fail",
-		reason: same ? "same row count and md5 of the ordered rows" : "the candidate returns other rows",
-		numbers,
-	};
+	return { check: "same_rows", scenario, ...rows, ...(rows.status === "pass" ? inOrder(rows.reason, order) : {}) };
 }
 
-function sameChanges(scenario: string, { changes }: RowProof): VerifyCheck {
+type Outcome = Pick<VerifyCheck, "status" | "reason">;
+
+function sameContent(comparison: ScenarioComparison): Outcome {
+	return returnsSameRows(comparison)
+		? { status: "pass", reason: "same rows: row count and md5 of the rows sorted as text" }
+		: { status: "fail", reason: "the candidate returns other rows" };
+}
+
+function sameChanges({ changes }: RowProof): Outcome & Pick<VerifyCheck, "excluded" | "numbers"> {
 	const { status, reason, excluded, numbers } = changes;
 
-	return { check: "same_rows", scenario, status, reason, ...(excluded.length > 0 ? { excluded } : {}), numbers };
+	return { status, reason, ...(excluded.length > 0 ? { excluded } : {}), numbers };
 }
 
-function noRegression({ scenario, before, after, verdict }: ScenarioComparison): VerifyCheck {
-	const { regression } = verdict;
+function inOrder(rows: string, order: RowOrder | undefined): Outcome {
+	if (!order) return { status: "pass", reason: rows };
+
+	if (order.status === "fail" || order.status === "inconclusive") return { status: order.status, reason: order.reason };
+
+	return { status: "pass", reason: `${rows}; ${order.reason}` };
+}
+
+function noRegression(comparison: ScenarioComparison): VerifyCheck {
+	const { scenario, before, after, verdict } = comparison;
+	const buffers = bufferChange(comparison);
 
 	return {
 		check: "no_regression",
 		scenario,
-		status: regression ? "fail" : "pass",
-		reason: regression
-			? REGRESSION_REASONS[regression]
-			: "shared hit + read do not grow by more than 10 % and 4 blocks, no new spill, not slower beyond the run spread",
+		...regressionStatus(verdict.regression, buffers.shift),
 		numbers: {
-			buffers_before: runBuffers(before.median),
-			buffers_after: runBuffers(after.median),
+			buffers_before: buffers.before,
+			buffers_after: buffers.after,
 			temp_before: tempBlocks(before),
 			temp_after: tempBlocks(after),
 		},
+	};
+}
+
+function regressionStatus(regression: RegressionKind | undefined, shift: BufferChange["shift"]): Outcome {
+	if (regression) return { status: "fail", reason: REGRESSION_REASONS[regression] };
+
+	if (shift === "other plan") return { status: "inconclusive", reason: OTHER_PLAN };
+
+	if (shift === "maybe a growth")
+		return {
+			status: "inconclusive",
+			reason:
+				"each run of this write leaves dead rows the next one reads, and only one of the two rounds shows a growth: run again with more runs (--runs 5), or on fewer rows",
+		};
+
+	return {
+		status: "pass",
+		reason:
+			"shared hit + read do not grow by more than 10 % and 4 blocks, no new spill, not slower beyond the run spread",
 	};
 }
 
@@ -155,7 +190,7 @@ function genericPlan(comparison: ScenarioComparison, choice: GenericChoice): Ver
 	};
 }
 
-function genericStatus(comparison: ScenarioComparison, choice: GenericChoice): Pick<VerifyCheck, "status" | "reason"> {
+function genericStatus(comparison: ScenarioComparison, choice: GenericChoice): Outcome {
 	if (!readsFarMoreGeneric(comparison))
 		return { status: "pass", reason: "the candidate's generic plan does not read far more than its custom plan" };
 
@@ -246,10 +281,12 @@ function noWinReason(comparisons: ScenarioComparison[]): string {
 }
 
 function unprovedRewrite(comparisons: ScenarioComparison[]): string | undefined {
-	const unproved = comparisons.flatMap(({ scenario, proof }) => {
-		const reason = proof && unprovedReason(proof);
+	const unproved = comparisons.flatMap(({ scenario, proof, order }) => {
+		const changes = proof && unprovedReason(proof);
+		const reason = changes ?? unprovedOrder(order);
+		const blocks = changes ? proof?.changes.status === "inconclusive" : order?.status === "inconclusive";
 
-		return reason ? [{ scenario, reason, blocks: proof.changes.status === "inconclusive" }] : [];
+		return reason ? [{ scenario, reason, blocks }] : [];
 	});
 	const decisive = unproved.find(({ blocks }) => blocks);
 
@@ -265,6 +302,14 @@ export function verifyVerdict(checks: VerifyCheck[], comparisons: ScenarioCompar
 		return {
 			decision: "reject",
 			reason: `failed: ${failed.map((check) => `${check.check} (${check.scenario ?? check.index ?? "all"})`).join(", ")}`,
+		};
+
+	const unsettled = checks.find(({ check, status }) => check === "no_regression" && status === "inconclusive");
+
+	if (unsettled)
+		return {
+			decision: "reject",
+			reason: `not conclusive: ${unsettled.reason} (no_regression on ${unsettled.scenario})`,
 		};
 
 	const unproved = unprovedRewrite(comparisons);

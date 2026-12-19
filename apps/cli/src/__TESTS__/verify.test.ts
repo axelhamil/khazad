@@ -74,6 +74,155 @@ async function databaseState(): Promise<unknown> {
 	}
 }
 
+describe("the order of an ordered read", () => {
+	const SLOW = "SELECT id, region FROM visits WHERE id + 0 <= 400";
+	const FAST = "SELECT id, region FROM visits WHERE id <= 400";
+
+	async function ordered(before: string, after: string) {
+		const rewrite = join(scratch, "ordered.sql");
+
+		writeFileSync(rewrite, after);
+
+		const { checks, verdict } = await verify(["-e", before, "--after-file", rewrite]);
+		const sameRows = checks.find(({ check }) => check === "same_rows");
+
+		return { outcome: [sameRows?.status, verdict.decision], reason: `${sameRows?.reason} | ${verdict.reason}` };
+	}
+
+	test(
+		"an order that is dropped, reversed or looser is never kept, though the rows are the same",
+		async () => {
+			const dropped = await ordered(`${SLOW} ORDER BY region`, FAST);
+			const buried = await ordered(`${SLOW} ORDER BY id`, `SELECT * FROM (${FAST} ORDER BY id) v`);
+			const reversed = await ordered(`${SLOW} ORDER BY id`, `${FAST} ORDER BY id DESC`);
+			const looser = await ordered(`${SLOW} ORDER BY region, id`, `${FAST} ORDER BY region`);
+
+			expect(dropped.outcome).toEqual(["inconclusive", "reject"]);
+			expect(dropped.reason).toContain("ORDER BY");
+			expect(buried.outcome).toEqual(["inconclusive", "reject"]);
+			expect(reversed.outcome).toEqual(["fail", "reject"]);
+			expect(reversed.reason).toContain("another order");
+			expect(looser.outcome).not.toContain("pass");
+			expect(looser.outcome).toContain("reject");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"rows tied for the ORDER BY may swap, and an order that also breaks the ties is the same order",
+		async () => {
+			const tied = `SELECT id, region FROM (${FAST} ORDER BY id DESC) v ORDER BY region`;
+
+			expect((await ordered(`${SLOW} ORDER BY region`, tied)).outcome).toEqual(["pass", "keep"]);
+			expect((await ordered(`${SLOW} ORDER BY region`, `${FAST} ORDER BY region, id DESC`)).outcome).toEqual([
+				"pass",
+				"keep",
+			]);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"the order follows a key the query does not return, a position, an output name or a union",
+		async () => {
+			const hidden = (where: string, key: string) => `SELECT id FROM visits WHERE ${where} ORDER BY ${key}`;
+			const union = (where: string, key: string) =>
+				`SELECT id AS n, region FROM visits WHERE ${where} UNION ALL SELECT 0, 'x' ORDER BY ${key}`;
+
+			expect(
+				(await ordered(hidden("id + 0 <= 400", "created_at DESC"), hidden("id <= 400", "id DESC"))).outcome,
+			).toEqual(["pass", "keep"]);
+			expect((await ordered(hidden("id + 0 <= 400", "created_at DESC"), hidden("id <= 400", "id"))).outcome).toEqual([
+				"fail",
+				"reject",
+			]);
+			expect((await ordered(`${SLOW} ORDER BY 2 DESC, 1`, `${FAST} ORDER BY region DESC, id`)).outcome).toEqual([
+				"pass",
+				"keep",
+			]);
+			expect((await ordered(union("id + 0 <= 400", "n"), union("id <= 400", "1"))).outcome).toEqual(["pass", "keep"]);
+			expect((await ordered(union("id + 0 <= 400", "n"), union("id <= 400", "1 DESC"))).outcome).toEqual([
+				"fail",
+				"reject",
+			]);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"one row proves no order, unless the clause is the same; a random order is not comparable",
+		async () => {
+			const one = (where: string, key: string) => `SELECT id FROM visits WHERE ${where} ORDER BY ${key}`;
+			const other = await ordered(one("id + 0 = 5", "created_at"), one("id = 5", "created_at DESC"));
+
+			expect(other.outcome[1]).toBe("reject");
+			expect(other.reason).toContain("not proved");
+			expect((await ordered(one("id + 0 = 5", "created_at"), one("id = 5", "created_at"))).outcome).toEqual([
+				"pass",
+				"keep",
+			]);
+			expect((await ordered(`${SLOW} ORDER BY random()`, `${FAST} ORDER BY random()`)).outcome).toEqual([
+				"inconclusive",
+				"reject",
+			]);
+		},
+		TIMEOUT,
+	);
+});
+
+describe("the values khazad derives", () => {
+	const setup = (name: string, sql: string) => {
+		const path = join(scratch, name);
+
+		writeFileSync(path, sql);
+
+		return ["--setup", path];
+	};
+
+	test(
+		"a timeout while looking for one real row keeps the values of pg_stats",
+		async () => {
+			const slowCast = setup(
+				"slow-cast.sql",
+				`CREATE TYPE mood AS ENUM ('calm', 'loud');
+				 CREATE FUNCTION slow_text(mood) RETURNS text LANGUAGE plpgsql AS
+				   $$ BEGIN PERFORM pg_sleep(0.05); RETURN CASE $1 WHEN 'calm' THEN 'calm' ELSE 'loud' END; END $$;
+				 CREATE CAST (mood AS text) WITH FUNCTION slow_text(mood);
+				 CREATE TABLE moods (id int PRIMARY KEY, shop_id int NOT NULL, mood mood NOT NULL);
+				 INSERT INTO moods SELECT g, g % 2, CASE WHEN g % 4 = 0 THEN 'loud' ELSE 'calm' END::mood FROM generate_series(1, 400) g;
+				 ANALYZE moods;`,
+			);
+			const query = "SELECT id FROM moods WHERE shop_id = $1 AND mood = $2 ORDER BY id";
+			const index = ["--index", "CREATE INDEX ON moods (shop_id, mood)"];
+			const { scenarios } = await verify([...slowCast, "-e", query, ...index, "--timeout", "1s"]);
+
+			expect(scenarios[0]?.params[1]).toBe("calm");
+			expect(scenarios.map(({ name }) => name)).toContain("hot");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a table with children takes its values from the statistics of the whole hierarchy",
+		async () => {
+			const hierarchy = setup(
+				"hierarchy.sql",
+				`CREATE TABLE beasts (id int, legs int); CREATE TABLE birds () INHERITS (beasts);
+				 INSERT INTO beasts SELECT g, 4 FROM generate_series(1, 100) g;
+				 INSERT INTO birds SELECT g, 2 FROM generate_series(1, 1000) g;
+				 ANALYZE beasts; ANALYZE birds;`,
+			);
+			const { scenarios } = await verify([
+				...hierarchy,
+				...["-e", "SELECT id FROM beasts WHERE legs = $1", "--index", "CREATE INDEX ON birds (legs)"],
+			]);
+
+			expect(scenarios[0]).toMatchObject({ name: "hot", params: ["2"] });
+		},
+		TIMEOUT,
+	);
+});
+
 describe("verify on PostgreSQL 18", () => {
 	test(
 		"the same verify run twice returns the same scenarios and check results, with the largest tenant",

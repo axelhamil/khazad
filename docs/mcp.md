@@ -120,7 +120,7 @@ A desktop app does not read your shell profile, hence the absolute path: `which 
 | `explain` | One query measured: first run, warm medians, buffers, plan |
 | `advise-index` | The best index for a query, built for real and rolled back |
 | `compare` | Your own index or rewrite, before and after, with a keep or reject verdict |
-| `verify` | The last check of a fix: same rows read or changed, no regression on other parameters, write cost |
+| `verify` | The last check of a fix: same rows read, in the same order, or changed, no regression on other parameters, write cost |
 | `audit` | Unused, duplicate and invalid indexes, missing foreign key indexes, bloat |
 | `security` | Every security rule: Drizzle code, migrations, catalog, CVEs |
 | `migrations-lint` | The lock and rewrite of each migration, and the safer SQL |

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Measurement, RunMetrics } from "../domain/measurement.ts";
+import type { MeasuredPair } from "../domain/regression.ts";
 import { decide } from "../domain/verdict.ts";
 import {
 	type ScenarioComparison,
@@ -54,14 +55,19 @@ function measured(
 	return measurement;
 }
 
-function comparison(name: string, before: Measurement, after: Measurement, generic?: Measurement): ScenarioComparison {
-	const verdict = decide({ before, after, sameInput: false }, { withIndex: false });
+function comparison(
+	name: string,
+	before: Measurement,
+	after: Measurement,
+	{ generic, second }: { generic?: Measurement; second?: MeasuredPair } = {},
+): ScenarioComparison {
+	const verdict = decide({ before, after, second, sameInput: false }, { withIndex: false });
 
-	return { scenario: name, before, after, beforeGeneric: undefined, afterGeneric: generic, verdict };
+	return { scenario: name, before, after, second, beforeGeneric: undefined, afterGeneric: generic, verdict };
 }
 
 function scenario(name: string, before: number, after: number, generic?: Measurement): ScenarioComparison {
-	return comparison(name, measured(before), measured(after), generic);
+	return comparison(name, measured(before), measured(after), { generic });
 }
 
 function statusOf(comparison: ScenarioComparison, check: string): string | undefined {
@@ -100,6 +106,27 @@ describe("verify checks", () => {
 	test("3 to 4 buffers on one scenario is no regression, 30 to 40 is", () => {
 		expect(statusOf(scenario("rare", 3, 4), "no_regression")).toBe("pass");
 		expect(statusOf(scenario("rare", 30, 40), "no_regression")).toBe("fail");
+	});
+
+	test("a write whose two rounds disagree on a growth is inconclusive, and no win elsewhere keeps it", () => {
+		const changes = [{ table: "public.f", inserted: 0, updated: 9, deleted: 0, hotUpdated: 0 }];
+		const write = (buffers: number): Measurement => ({
+			...measured(buffers),
+			runs: [metrics(buffers - 50), metrics(buffers)],
+			changes,
+		});
+		const unsettled = comparison("hot", write(1500), write(1750), {
+			second: { before: write(1700), after: write(1900) },
+		});
+		const comparisons = [unsettled, scenario("cold", 1500, 25)];
+		const checks = scenarioChecks(comparisons);
+
+		expect(statusOf(unsettled, "no_regression")).toBe("inconclusive");
+		expect(checks.find(({ check }) => check === "no_regression")?.numbers).toMatchObject({
+			buffers_before: 1700,
+			buffers_after: 1825,
+		});
+		expect(verifyVerdict(checks, comparisons)).toMatchObject({ decision: "reject" });
 	});
 
 	test("a bad generic plan PostgreSQL never picks on any scenario passes, one it picks on another scenario fails", () => {

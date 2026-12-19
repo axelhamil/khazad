@@ -53,6 +53,15 @@ describe("index_not_concurrent", () => {
 });
 
 describe("add_column_rewrite", () => {
+	test("a comma inside an array default splits neither the columns nor the actions", () => {
+		const added = `ALTER TABLE "users" ADD COLUMN "tags" text[] DEFAULT ARRAY['a', gen_random_uuid()::text], ADD COLUMN "n" int;`;
+		const created = `CREATE TABLE "posts" ("tags" text[] DEFAULT ARRAY['a', 'b'], "n" int);\n--> statement-breakpoint\nALTER TABLE "posts" ALTER COLUMN "n" SET NOT NULL;`;
+
+		expect(rulesOf(added)).toEqual(["add_column_rewrite"]);
+		expect(lint(added).migrations[1]?.changes).toHaveLength(2);
+		expect(rulesOf(created)).toEqual([]);
+	});
+
 	test("a volatile default, a serial, an identity or a stored generated column rewrites the table", () => {
 		expect(rulesOf(`ALTER TABLE "users" ADD COLUMN "token" uuid DEFAULT gen_random_uuid() NOT NULL;`)).toEqual([
 			"add_column_rewrite",

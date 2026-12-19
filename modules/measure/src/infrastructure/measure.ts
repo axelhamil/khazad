@@ -49,9 +49,29 @@ const TEXT_PLAN_MAX_LINES = 80;
 const TABLE_NAME = /^("[^"]+"|[A-Za-z_][\w$]*)(\.("[^"]+"|[A-Za-z_][\w$]*))?$/;
 
 export async function measure(session: Session, input: MeasureInput): Promise<Measurement> {
-	const mode = needsWrites(input) ? "write" : "read";
+	return inMeasuredCatalog(session, input, (tx, created) =>
+		measureInTransaction(tx, session.capabilities, input, created),
+	);
+}
 
-	return session.transaction(mode, (tx) => measureInTransaction(tx, session.capabilities, input));
+export async function plannedShape(session: Session, input: MeasureInput): Promise<string> {
+	return inMeasuredCatalog(session, input, async (tx) => {
+		const plan = await plannedJson(tx, input.query, input.params, (execute) =>
+			withContext("EXPLAIN", () => tx.rows(`EXPLAIN (FORMAT JSON) ${execute}`)),
+		);
+
+		return planShape(planOf(plan));
+	});
+}
+
+export async function inMeasuredCatalog<T>(
+	session: Session,
+	input: MeasureInput,
+	work: (tx: Tx, created: NewIndex[]) => Promise<T>,
+): Promise<T> {
+	return session.transaction(needsWrites(input) ? "write" : "read", async (tx) =>
+		work(tx, await prepareCatalog(tx, input)),
+	);
 }
 
 function needsWrites(input: MeasureInput): boolean {
@@ -82,8 +102,12 @@ export async function endWrites(tx: Tx): Promise<void> {
 	await tx.rows("SET TRANSACTION READ ONLY");
 }
 
-async function measureInTransaction(tx: Tx, capabilities: Capabilities, input: MeasureInput): Promise<Measurement> {
-	const created = await prepareCatalog(tx, input);
+async function measureInTransaction(
+	tx: Tx,
+	capabilities: Capabilities,
+	input: MeasureInput,
+	created: NewIndex[],
+): Promise<Measurement> {
 	const execute = await prepareQuery(tx, input.query, input.params);
 	const switches =
 		input.mode === "generic"
@@ -112,10 +136,11 @@ async function measureInTransaction(tx: Tx, capabilities: Capabilities, input: M
 		findings: [...findings, ...unindexedCheckFindings(checks)],
 		plan: representative,
 		planShape: planShape(plan),
+		runShapes: runs.map(({ result }) => planShape(planOf(result))),
 		textPlan: shownPlan.text,
 		hiddenPlanLines: shownPlan.hidden,
 		rowCount: summary.median.rows,
-		changes: runs[0]?.effects?.changes,
+		...changesOf(runs, input),
 		unindexedChecks: checks,
 		resultHash: returnsRows ? await resultHash(tx, input.query, execute) : undefined,
 		genericShape: input.mode === "generic" ? await genericShape(tx, capabilities, input.query) : undefined,
@@ -123,6 +148,12 @@ async function measureInTransaction(tx: Tx, capabilities: Capabilities, input: M
 		indexes: created.map((index) => createdIndex(index, used, indexOnly, scannedByTriggers)),
 		indexesUsed: used,
 	};
+}
+
+function changesOf([first]: ExplainRun[], { query }: MeasureInput): Pick<Measurement, "changes" | "unseenWrites"> {
+	const { changes = [], unseen = [] } = first?.effects ?? {};
+
+	return { changes: query.effect === "write" || changes.length > 0 ? changes : undefined, unseenWrites: unseen };
 }
 
 async function prepareCatalog(tx: Tx, input: MeasureInput): Promise<NewIndex[]> {
@@ -208,11 +239,11 @@ export async function createIndexes(tx: Tx, ddls: string[]): Promise<NewIndex[]>
 async function createIndex(tx: Tx, ddl: string): Promise<NewIndex[]> {
 	assertIndexDdl(ddl);
 
-	const before = await indexOids(tx);
+	const before = new Set(await indexOids(tx));
 
 	await withContext(`--index "${ddl}"`, () => tx.script(ddl));
 
-	const added = (await indexOids(tx)).filter((oid) => !before.includes(oid));
+	const added = (await indexOids(tx)).filter((oid) => !before.has(oid));
 
 	return readNewIndexes(tx, added, ddl);
 }
@@ -392,7 +423,7 @@ async function explainRuns(tx: Tx, options: string[], execute: string, input: Me
 		progress.step(run === 0 ? "first run" : `warm run ${run}/${runs - 1}`, { done: run, total: runs });
 
 		results.push(
-			input.query.effect === "write"
+			input.write
 				? await writeRun(tx, statement)
 				: { result: jsonPlanOf(await isolatedRun(tx, statement)), effects: undefined },
 		);
@@ -600,7 +631,7 @@ function trimPlan(text: string, full: boolean): { text: string; hidden: number }
 
 async function resultHash(tx: Tx, query: MeasuredQuery, execute: string): Promise<string> {
 	await tx.command(
-		`PREPARE ${CHECK_STATEMENT} AS SELECT count(*)::float8 AS n, md5(coalesce(string_agg(t::text, E'\\n' ORDER BY t::text), '')) AS h FROM (${query.text}) t`,
+		`PREPARE ${CHECK_STATEMENT} AS SELECT pg_catalog.count(*)::float8 AS n, pg_catalog.md5(coalesce(pg_catalog.string_agg((t.*)::text, E'\\n' ORDER BY (t.*)::text), '')) AS h FROM (${query.text}) t`,
 	);
 
 	const rows = await tx.rows(execute.replace(STATEMENT, CHECK_STATEMENT));

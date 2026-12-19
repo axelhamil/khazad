@@ -189,6 +189,224 @@ describe("compare on a rewritten write", () => {
 	);
 });
 
+describe("no name of the user's schema stands in for a captured row", () => {
+	const marks = (value: number, where: string) => `UPDATE clashes SET v = ${value} WHERE ${where}`;
+
+	test(
+		"columns named n, o, content, to_jsonb or tg_argv: a wrong rewrite fails, the right one is kept",
+		async () => {
+			const wrong = await rewritten(marks(1, "k + 0 = 5"), marks(2, "k = 5"));
+			const right = await rewritten(marks(1, "k + 0 = 5"), marks(1, "k = 5"));
+			const others = await rewritten("DELETE FROM clashes WHERE k + 0 = 5", "DELETE FROM clashes WHERE k = 6");
+
+			expect([wrong.sameRows?.status, wrong.decision]).toEqual(["fail", "reject"]);
+			expect([right.sameRows?.status, right.sameRows?.reason, right.decision]).toEqual([
+				"pass",
+				expect.any(String),
+				"keep",
+			]);
+			expect([others.sameRows?.status, others.decision]).toEqual(["fail", "reject"]);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"returned columns that share a name are all compared, down to the microsecond, in their order",
+		async () => {
+			const returning = async (before: string, after: string) => {
+				const update = "UPDATE clashes SET v = 1 WHERE id = 5 RETURNING";
+
+				return (await rewritten(`${update} ${before}`, `${update} ${after}`)).sameRows?.status;
+			};
+
+			expect(await returning("id AS a, v AS a", "k AS a, v AS a")).toBe("pass");
+			expect(await returning("id AS a, v AS a", "id + 1 AS a, v AS a")).toBe("fail");
+			expect(await returning("id, v", "v, id")).toBe("fail");
+			expect(
+				await returning(
+					"'2020-01-01 00:00:00.000001'::timestamp AS at",
+					"'2020-01-01 00:00:00.000002'::timestamp AS at",
+				),
+			).toBe("fail");
+			expect(await returning("'NaN'::float8 AS n", "NULL::float8 AS n")).toBe("fail");
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a read that returns a column named t is compared on the whole row",
+		async () => {
+			const slow = "SELECT id, t FROM clashes WHERE k + 0 = 5";
+			const other = await rewritten(slow, "SELECT id + 1 AS id, t FROM clashes WHERE k = 5");
+			const same = await rewritten(slow, "SELECT id, t FROM clashes WHERE k = 5");
+
+			expect([other.sameRows?.status, other.decision]).toEqual(["fail", "reject"]);
+			expect([same.sameRows?.status, same.decision]).toEqual(["pass", "keep"]);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a table with the name of the capture table is inconclusive, never read in its place",
+		async () => {
+			const table = sqlFile(
+				"reserved.sql",
+				"CREATE TABLE khazad_changes (id int PRIMARY KEY, v int); INSERT INTO khazad_changes SELECT g, 0 FROM generate_series(1, 20000) g; ANALYZE khazad_changes;",
+			);
+			const { sameRows, decision } = await rewritten(
+				"UPDATE khazad_changes SET v = 1 WHERE id + 0 = 5",
+				"UPDATE khazad_changes SET v = 2 WHERE id = 5",
+				"--setup",
+				table,
+			);
+
+			expect([sameRows?.status, decision]).toEqual(["inconclusive", "reject"]);
+			expect(sameRows?.reason).toContain("khazad_changes");
+		},
+		TIMEOUT,
+	);
+});
+
+describe("a bulk write does not pay for the dead rows of the runs before it", () => {
+	const plain = "UPDATE ledger SET b = 1";
+	const looked = (from: number) =>
+		`UPDATE ledger SET b = CASE WHEN id > ${from} THEN (SELECT 1 FROM ledger x WHERE x.id = ledger.id) ELSE 1 END`;
+
+	test(
+		"the same work is noise, a 17 % gain is kept, a loss is rejected",
+		async () => {
+			const same = await rewritten(plain, `${plain} WHERE true`);
+			const gain = await rewritten(looked(12_000), plain);
+			const loss = await rewritten(plain, looked(8000));
+			const statusOf = ({ checks }: CommandResult<"verify">) =>
+				checks.find(({ check }) => check === "no_regression")?.status;
+
+			expect([same.sameRows?.status, statusOf(same), same.decision]).toEqual(["pass", "pass", "reject"]);
+			expect([gain.sameRows?.status, statusOf(gain), gain.decision]).toEqual(["pass", "pass", "keep"]);
+			expect([loss.sameRows?.status, statusOf(loss), loss.decision]).toEqual(["pass", "fail", "reject"]);
+		},
+		TIMEOUT,
+	);
+});
+
+describe("a bulk write whose plan changes on the dead rows of khazad's own runs", () => {
+	test(
+		"a self join that costs the same as the plain update on your table is neither kept nor a regression",
+		async () => {
+			const plain = "UPDATE copies SET b = 1";
+			const joined = "UPDATE copies SET b = 1 FROM copies x WHERE x.id = copies.id";
+
+			for (const [before, after] of [
+				[joined, plain],
+				[plain, joined],
+			] as const) {
+				await commitSql(url, "VACUUM FULL ANALYZE copies");
+
+				const { checks, decision } = await rewritten(before, after);
+				const regression = checks.find(({ check }) => check === "no_regression");
+
+				expect([regression?.status, decision]).toEqual(["inconclusive", "reject"]);
+				expect(regression?.reason).toContain("another plan");
+			}
+		},
+		TIMEOUT,
+	);
+});
+
+describe("a write is captured whoever runs it", () => {
+	test(
+		"a cascade and a SECURITY DEFINER trigger of another role are captured",
+		async () => {
+			const owned = sqlFile(
+				"owned.sql",
+				`CREATE ROLE khazad_writes_owner;
+				 GRANT USAGE, CREATE ON SCHEMA public TO khazad_writes_owner;
+				 CREATE TABLE parents (id int PRIMARY KEY, k int);
+				 CREATE TABLE children (id int PRIMARY KEY, parent_id int REFERENCES parents ON DELETE CASCADE);
+				 CREATE TABLE audited (id int);
+				 INSERT INTO parents SELECT g, g FROM generate_series(1, 20000) g;
+				 INSERT INTO children SELECT g, g FROM generate_series(1, 20000) g;
+				 CREATE INDEX ON children (parent_id);
+				 CREATE FUNCTION audit_parent() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS
+				   $$ BEGIN INSERT INTO audited VALUES (OLD.id); RETURN NULL; END $$;
+				 CREATE TRIGGER audit AFTER DELETE ON parents FOR EACH ROW EXECUTE FUNCTION audit_parent();
+				 ALTER FUNCTION audit_parent() OWNER TO khazad_writes_owner;
+				 ALTER TABLE parents OWNER TO khazad_writes_owner;
+				 ALTER TABLE children OWNER TO khazad_writes_owner;
+				 ALTER TABLE audited OWNER TO khazad_writes_owner;
+				 ANALYZE parents, children;`,
+			);
+			const slow = "DELETE FROM parents WHERE id + 0 = 5";
+			const same = await rewritten(slow, "DELETE FROM parents WHERE id = 5", "--setup", owned);
+			const other = await rewritten(slow, "DELETE FROM parents WHERE id = 6", "--setup", owned);
+
+			expect([same.sameRows?.status, same.sameRows?.reason, same.decision]).toEqual([
+				"pass",
+				expect.any(String),
+				"keep",
+			]);
+			expect(same.sameRows?.numbers).toMatchObject({ removed_rows_before: 2, added_rows_before: 1 });
+			expect(other.sameRows?.status).toBe("fail");
+		},
+		TIMEOUT,
+	);
+});
+
+describe("a write that changes nothing proves nothing", () => {
+	test(
+		"a data-modifying CTE that deletes no row and returns its count is not kept",
+		async () => {
+			const gone = (where: string) =>
+				`WITH d AS (DELETE FROM clashes WHERE ${where} RETURNING 1) SELECT count(*) FROM d`;
+			const { verdict } = await rewritten(gone("k + 0 = -1"), gone("k = -2"));
+
+			expect(verdict.decision).toBe("reject");
+			expect(verdict.reason).toContain("not proved");
+		},
+		TIMEOUT,
+	);
+});
+
+describe("a SELECT that writes through a function is compared as a write", () => {
+	test(
+		"other rows or another value fail, the same rows pass",
+		async () => {
+			const wrong = await rewritten("SELECT mark_slow(5, 1)", "SELECT mark_fast(6, 2)");
+			const right = await rewritten("SELECT mark_slow(5, 1)", "SELECT mark_fast(5, 1)");
+			const compared = await compare(
+				"SELECT mark_slow(5, 1)",
+				"--after-file",
+				sqlFile("marked.sql", "SELECT mark_fast(5, 2)"),
+			);
+
+			expect([wrong.sameRows?.status, wrong.decision]).toEqual(["fail", "reject"]);
+			expect(right.sameRows?.status).toBe("pass");
+			expect(compared.rowChanges?.status).toBe("fail");
+			expect(compared.verdict.decision).toBe("reject");
+			expect(compared.before.changes).toEqual([
+				expect.objectContaining({ table: "public.clashes", updated: 20, inserted: 0, deleted: 0 }),
+			]);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"what no counter nor trigger sees, a TRUNCATE inside the function, is inconclusive on either side",
+		async () => {
+			const read = "SELECT count(*) FROM clashes WHERE k = 5";
+			const both = await rewritten("SELECT clear_feed(5)", "SELECT clear_feed(5) + 0");
+			const added = await rewritten("SELECT count(*) FROM clashes WHERE k + 0 = 5", "SELECT clear_feed(5)");
+			const plain = await rewritten("SELECT count(*) FROM clashes WHERE k + 0 = 5", read);
+
+			expect([both.sameRows?.status, both.decision]).toEqual(["inconclusive", "reject"]);
+			expect([added.sameRows?.status, added.decision]).toEqual(["inconclusive", "reject"]);
+			expect(added.sameRows?.reason).toContain("public.feed");
+			expect([plain.sameRows?.status, plain.decision]).toEqual(["pass", "keep"]);
+		},
+		TIMEOUT,
+	);
+});
+
 describe("verify --write proves the same rows change to the same content", () => {
 	test(
 		"the same rows with another value fail, the same value pass",
@@ -448,6 +666,23 @@ describe("investigate finds the values of a write whose literals are hidden", ()
 
 			expect([upsert.hot?.[0], upsert.cold?.[0]]).toEqual(["1", "20001"]);
 			expect([merge.hot?.[0], merge.cold?.[0]]).toEqual(["1", "20001"]);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"an upsert on a key of two columns takes the first row in the order of its index, not of its names",
+		async () => {
+			const members = sqlFile(
+				"members.sql",
+				"CREATE TABLE members (tenant_id int, email text, role text, UNIQUE (tenant_id, email)); INSERT INTO members VALUES (1, 'z', 'a'), (2, 'b', 'a'); ANALYZE members;",
+			);
+			const { hot } = await investigated(
+				"INSERT INTO members (tenant_id, email, role) VALUES ($1, $2, $3) ON CONFLICT (tenant_id, email) DO UPDATE SET role = $4",
+				...["--setup", members],
+			);
+
+			expect(hot?.slice(0, 2)).toEqual(["1", "z"]);
 		},
 		TIMEOUT,
 	);

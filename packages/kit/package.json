@@ -16,6 +16,7 @@
 		"./planless-finding": "./src/planless-finding.ts",
 		"./query-groups": "./src/query-groups.ts",
 		"./repo-modules": "./src/repo-modules.ts",
+		"./sql-cursor": "./src/sql-cursor.ts",
 		"./sql-text": "./src/sql-text.ts",
 		"./tenant-columns": "./src/tenant-columns.ts",
 		"./values": "./src/values.ts"

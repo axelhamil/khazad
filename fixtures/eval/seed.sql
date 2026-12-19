@@ -68,3 +68,7 @@ SELECT count(*) FROM users WHERE email = 'User1@Example.com';
 COMMIT;
 
 -- No ANALYZE here: the runner analyzes from a new connection once this load committed, like a dev database.
+
+INSERT INTO ledger_same SELECT g, 0, repeat('x', 200) FROM generate_series(1, 20000) g;
+INSERT INTO ledger_gain SELECT g, 0, repeat('x', 200) FROM generate_series(1, 20000) g;
+INSERT INTO ledger_loss SELECT g, 0, repeat('x', 200) FROM generate_series(1, 20000) g;

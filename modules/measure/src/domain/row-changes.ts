@@ -1,5 +1,5 @@
 import { compareText } from "@packages/kit/values";
-import type { TableChanges } from "./write-effects.ts";
+import { changedRows, type TableChanges } from "./write-effects.ts";
 
 export interface ChangedRows {
 	relation: string;
@@ -45,6 +45,14 @@ export interface CapturedCounts {
 	removed: number;
 }
 
+export const RETURNED = "RETURNING";
+export const CAPTURE_MAX_ROWS = 100_000;
+
+export interface ProofScope {
+	changes: TableChanges[];
+	returned: number;
+}
+
 const SAME = "the same rows change to the same content, in every table a cascade or a trigger reaches";
 const NOTHING = "no row content changes on either side";
 
@@ -54,7 +62,7 @@ export function quickComparison(
 ): RowChanges | undefined {
 	if (differing(first, second).length > 0 || differing(first, after).length > 0) return undefined;
 
-	const changedNothing = first.length === 0;
+	const changedNothing = inTables(first).length === 0;
 
 	return {
 		status: "pass",
@@ -85,7 +93,8 @@ export function maskedComparison(
 	before: ChangedRows[],
 	after: ChangedRows[],
 ): RowChanges {
-	const result = { excluded: [], changedNothing: false, numbers: numbersOf(before, after) };
+	const changedNothing = inTables([...before, ...after]).length === 0;
+	const result = { excluded: [], changedNothing, numbers: numbersOf(before, after) };
 	const unstable = unstableSide(varying);
 
 	if (unstable) return { ...result, status: "inconclusive", reason: unstable };
@@ -124,6 +133,20 @@ export function unprovedReason({ changes, rewrite }: RowProof): string | undefin
 	if (changes.status === "inconclusive") return `not proved: ${changes.reason}`;
 
 	return changes.changedNothing ? `not proved: ${NOTHING}, pass --params that match rows` : undefined;
+}
+
+export function captureRefusal(sides: ProofScope[]): string | undefined {
+	const largest = Math.max(
+		...sides.map(({ changes, returned }) => changes.reduce((total, change) => total + changedRows(change), returned)),
+	);
+
+	return largest > CAPTURE_MAX_ROWS
+		? `${largest} rows changed or returned, over the limit of ${CAPTURE_MAX_ROWS} khazad compares: narrow the write to fewer rows`
+		: undefined;
+}
+
+export function unseenReason(relations: string[]): string {
+	return `the statement truncates, alters, locks or writes ${relations.join(", ")} in a way neither a trigger nor a counter shows`;
 }
 
 export function captureGap(changes: TableChanges[], captured: CapturedCounts[]): string | undefined {
@@ -188,9 +211,15 @@ function excludedText(columns: string[]): string {
 	return columns.length === 0 ? "" : `; not compared, they vary on every run of both sides: ${columns.join(", ")}`;
 }
 
+function inTables(rows: ChangedRows[]): ChangedRows[] {
+	return rows.filter(({ relation }) => relation !== RETURNED);
+}
+
 function numbersOf(before: ChangedRows[], after: ChangedRows[]): Record<string, number> {
 	const total = (rows: ChangedRows[], side: ChangedRows["side"]) =>
-		rows.filter((row) => row.side === side).reduce((sum, row) => sum + row.rows, 0);
+		inTables(rows)
+			.filter((row) => row.side === side)
+			.reduce((sum, row) => sum + row.rows, 0);
 
 	return {
 		removed_rows_before: total(before, "removed"),

@@ -5,7 +5,7 @@ import type { MeasuredQuery } from "@packages/pg/guard";
 import type { Verdict } from "./domain/verdict.ts";
 import { hypotheticalPlans } from "./infrastructure/hypothetical.ts";
 import { type MeasureInput, measure, verbosePlan, withPreparedCatalog } from "./infrastructure/measure.ts";
-import { measureCandidate } from "./services/comparison.ts";
+import { candidateInput, measureCandidate } from "./services/comparison.ts";
 import {
 	MEASURE_OPTIONS,
 	measureInput,
@@ -64,7 +64,11 @@ export const indexMeasurer: IndexMeasurerService = {
 	},
 	withIndexes: async (session, input, ddls) => {
 		const baseline = inputOf(input);
-		const { after, verdict } = await measureCandidate(session, baseline, { ...baseline, indexes: ddls });
+		const { after, verdict } = await measureCandidate(
+			session,
+			baseline,
+			candidateInput(baseline, { query: baseline.query, indexes: ddls, addedSetups: [] }),
+		);
 
 		return {
 			verdict,

@@ -1,14 +1,16 @@
 import { rowLocks, tokenize } from "@packages/kit/sql-text";
 import type { Session } from "@packages/pg/connection";
 import type { MeasuredQuery } from "@packages/pg/guard";
-import type { Measurement, TimedRound } from "../domain/measurement.ts";
+import type { Measurement } from "../domain/measurement.ts";
 import type { SourceLocation } from "../domain/plan-analysis.ts";
-import { needsSecondRound, warmTimes } from "../domain/regression.ts";
-import { notCompared, type RowProof } from "../domain/row-changes.ts";
+import { type MeasuredPair, type MeasuredRounds, needsSecondRound, returnsSameRows } from "../domain/regression.ts";
+import { captureRefusal, notCompared, type RowChanges, type RowProof, unseenReason } from "../domain/row-changes.ts";
+import { orderGap, orderingOf, type RowOrder } from "../domain/row-order.ts";
 import { decide, type Verdict } from "../domain/verdict.ts";
 import { hypotheticalPlans } from "../infrastructure/hypothetical.ts";
-import { type MeasureInput, measure } from "../infrastructure/measure.ts";
-import { compareRowChanges } from "../infrastructure/row-changes.ts";
+import { type MeasureInput, measure, plannedShape } from "../infrastructure/measure.ts";
+import { type CandidateInput, compareRowChanges } from "../infrastructure/row-changes.ts";
+import { compareRowOrder } from "../infrastructure/row-order.ts";
 
 export interface CandidateChange {
 	query: MeasuredQuery;
@@ -26,10 +28,9 @@ export interface HypotheticalResult {
 	note: string;
 }
 
-export interface MeasuredCandidate {
-	before: Measurement;
-	after: Measurement;
+export interface MeasuredCandidate extends MeasuredRounds {
 	proof?: RowProof;
+	order?: RowOrder;
 	verdict: Verdict;
 }
 
@@ -37,45 +38,112 @@ interface Comparison extends MeasuredCandidate {
 	hypothetical: HypotheticalResult | undefined;
 }
 
-export async function measureCandidate(
-	session: Session,
-	baselineInput: MeasureInput,
-	candidateInput: MeasureInput,
-): Promise<MeasuredCandidate> {
-	const before = await measure(session, scoped(baselineInput, "baseline"));
-	const after = await measure(session, scoped(candidateInput, "candidate"));
-	const proof = await rowProof(session, baselineInput, candidateInput, changedTables([before, after]));
-
-	const compared = { before, after, sameInput: isSameInput(baselineInput, candidateInput) };
-	const second = needsSecondRound(compared) ? await timeAgain(session, baselineInput, candidateInput) : undefined;
-	const verdict = decide({ ...compared, second }, { withIndex: candidateInput.indexes.length > 0, proof });
-
-	return { before, after, proof, verdict };
+interface CandidateSource extends Pick<CandidateInput, "query" | "indexes" | "addedSetups"> {
+	params?: unknown[];
 }
 
-async function timeAgain(session: Session, baseline: MeasureInput, candidate: MeasureInput): Promise<TimedRound> {
-	const timed = async (input: MeasureInput, label: string) =>
-		warmTimes(await measure(session, scoped({ ...input, checkResults: false }, `${label}, timed again`)));
+export function candidateInput(
+	baseline: MeasureInput,
+	{ query, params = baseline.params, indexes, addedSetups }: CandidateSource,
+): CandidateInput {
+	return { ...baseline, query, params, indexes, setups: [...baseline.setups, ...addedSetups], addedSetups };
+}
 
-	return { before: await timed(baseline, "baseline"), after: await timed(candidate, "candidate") };
+export async function measureCandidate(
+	session: Session,
+	baseline: MeasureInput,
+	candidate: CandidateInput,
+): Promise<MeasuredCandidate> {
+	const untouchedShape = await shapeOnUntouchedTable(session, candidate);
+	const first = { ...(await measuredPair(session, baseline, candidate)), untouchedShape };
+	const compared = { ...first, sameInput: isSameInput(baseline, candidate) };
+	const second = needsSecondRound(compared)
+		? await measuredPair(session, secondRound(baseline), secondRound(candidate))
+		: undefined;
+	const proof = await rowProof(session, baseline, candidate, [first.before, first.after]);
+	const order = await rowOrder(session, baseline, candidate, first);
+	const verdict = decide({ ...compared, second }, { withIndex: candidate.indexes.length > 0, proof, order });
+
+	return { ...first, second, proof, order, verdict };
+}
+
+async function shapeOnUntouchedTable(session: Session, candidate: CandidateInput): Promise<string | undefined> {
+	const changesCounters = candidate.indexes.length > 0 || candidate.addedSetups.length > 0;
+
+	return candidate.write && !changesCounters ? plannedShape(session, candidate) : undefined;
+}
+
+async function measuredPair(session: Session, baseline: MeasureInput, candidate: MeasureInput): Promise<MeasuredPair> {
+	return {
+		before: await measure(session, scoped(baseline, "baseline")),
+		after: await measure(session, scoped(candidate, "candidate")),
+	};
+}
+
+function secondRound(input: MeasureInput): MeasureInput {
+	return { ...input, checkResults: false, progress: input.progress.within("second round") };
 }
 
 async function rowProof(
 	session: Session,
 	baseline: MeasureInput,
-	candidate: MeasureInput,
-	tables: string[],
+	candidate: CandidateInput,
+	measured: Measurement[],
 ): Promise<RowProof | undefined> {
 	const rewrite = isRewrite(baseline, candidate);
-	const writes = [baseline, candidate].some(({ query }) => query.effect === "write");
+	const statesWrite = [baseline, candidate].some(({ query }) => query.effect === "write");
+	const otherLock = rewrite && !statesWrite ? lockProof(baseline, candidate) : undefined;
 
-	if (writes && (rewrite || baseline.checkResults)) {
-		baseline.progress.step("comparing the changed rows");
+	if (otherLock) return otherLock;
 
-		return { rewrite, changes: await compareRowChanges(session, baseline, candidate, tables) };
-	}
+	if (!(rewrite || baseline.checkResults) || !(statesWrite || measured.some(wroteSomething))) return undefined;
 
-	return rewrite && !writes ? lockProof(baseline, candidate) : undefined;
+	return { rewrite, changes: await provedChanges(session, baseline, candidate, measured) };
+}
+
+async function rowOrder(
+	session: Session,
+	baseline: MeasureInput,
+	candidate: MeasureInput,
+	measured: MeasuredPair,
+): Promise<RowOrder | undefined> {
+	const [before, after] = [baseline.query, candidate.query];
+
+	if (!isRewrite(baseline, candidate) || !orderingOf(before.text)) return undefined;
+
+	const write = [before, after].some(({ effect }) => effect === "write");
+	const gap = orderGap(before.text, after.text, write);
+
+	if (gap) return { status: "inconclusive", reason: gap };
+
+	if (write || !baseline.checkResults || !returnsSameRows(measured)) return undefined;
+
+	baseline.progress.step("comparing the order of the rows");
+
+	return compareRowOrder(session, baseline, candidate);
+}
+
+async function provedChanges(
+	session: Session,
+	baseline: MeasureInput,
+	candidate: CandidateInput,
+	measured: Measurement[],
+): Promise<RowChanges> {
+	const unseen = [...new Set(measured.flatMap(({ unseenWrites = [] }) => unseenWrites))];
+
+	if (unseen.length > 0) return notCompared(unseenReason(unseen));
+
+	const refusal = captureRefusal(measured.map(({ changes = [], rowCount }) => ({ changes, returned: rowCount })));
+
+	if (refusal) return notCompared(refusal);
+
+	baseline.progress.step("comparing the changed rows");
+
+	return compareRowChanges(session, baseline, candidate, changedTables(measured));
+}
+
+function wroteSomething({ changes = [], unseenWrites = [] }: Measurement): boolean {
+	return changes.length + unseenWrites.length > 0;
 }
 
 function isRewrite(baseline: MeasureInput, candidate: MeasureInput): boolean {
@@ -84,8 +152,8 @@ function isRewrite(baseline: MeasureInput, candidate: MeasureInput): boolean {
 	return statementOf(baseline) !== statementOf(candidate);
 }
 
-function isSameInput(baseline: MeasureInput, candidate: MeasureInput): boolean {
-	return !isRewrite(baseline, candidate) && baseline.setups.length === candidate.setups.length;
+function isSameInput(baseline: MeasureInput, candidate: CandidateInput): boolean {
+	return !isRewrite(baseline, candidate) && candidate.addedSetups.length === 0;
 }
 
 function lockProof(baseline: MeasureInput, candidate: MeasureInput): RowProof | undefined {
@@ -107,11 +175,11 @@ function changedTables(measurements: Measurement[]): string[] {
 
 export async function compareCandidate(
 	session: Session,
-	baselineInput: MeasureInput,
-	candidateInput: MeasureInput,
+	baseline: MeasureInput,
+	candidate: CandidateInput,
 ): Promise<Comparison> {
-	const hypothetical = candidateInput.indexes.length > 0 ? await hypotheticalPass(session, candidateInput) : undefined;
-	const measured = await measureCandidate(session, baselineInput, candidateInput);
+	const hypothetical = candidate.indexes.length > 0 ? await hypotheticalPass(session, candidate) : undefined;
+	const measured = await measureCandidate(session, baseline, candidate);
 
 	return { ...measured, hypothetical: hypothetical && withTriggerUse(hypothetical, measured.after) };
 }

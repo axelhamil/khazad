@@ -32,11 +32,6 @@ export function warmRuns<T>(runs: T[]): T[] {
 	return runs.length > 1 ? runs.slice(1) : runs;
 }
 
-export interface TimedRound {
-	before: number[];
-	after: number[];
-}
-
 export interface CreatedIndex {
 	name: string;
 	ddl: string;
@@ -56,10 +51,12 @@ export interface Measurement {
 	findings: Finding[];
 	plan: JsonObject;
 	planShape: string;
+	runShapes?: string[];
 	textPlan: string;
 	hiddenPlanLines: number;
 	rowCount: number;
 	changes?: TableChanges[];
+	unseenWrites?: string[];
 	unindexedChecks: ForeignKeyCheck[];
 	resultHash: string | undefined;
 	genericShape: string | undefined;

@@ -185,6 +185,28 @@ function writeRewrite(id: string, query: string, after: string, expect: Defect["
 	return { id, command: "verify", args: writeRun(query, "--after-file", defectFile(after)), expect };
 }
 
+function tallyRewrite(id: string, query: string, after: string, expect: Defect["expect"]): Defect {
+	const setup = ["--setup", defectFile("write-tallies.setup.sql")];
+	const args = ["--write", "--runs", "5", ...setup, "--file", defectFile(query), "--after-file", defectFile(after)];
+
+	return { id, command: "verify", args, expect };
+}
+
+/** A write of every row of a committed table: what khazad's own dead rows do to the buffers and the plan must decide nothing. */
+function bulkRewrite(id: string, expect: Defect["expect"]): Defect {
+	const args = [
+		"--write",
+		"--runs",
+		"5",
+		"--file",
+		defectFile(`${id}.sql`),
+		"--after-file",
+		defectFile(`${id}-after.sql`),
+	];
+
+	return { id, command: "verify", args, expect };
+}
+
 const SINGLE_LOGIN = "[101000]";
 
 const DELETED_PARENT = ["--setup", defectFile("write-parent.setup.sql")];
@@ -269,11 +291,56 @@ const WRITE_DEFECTS: readonly Defect[] = [
 	writeRewrite("write-rewrite-volatile-column", "write-insert-volatile.sql", "write-insert-volatile-fast.sql", {
 		verdict: "keep",
 	}),
+	tallyRewrite("write-column-named-n-other-value", "write-tally-slow.sql", "write-tally-other-value.sql", {
+		verdict: "reject",
+		failedChecks: ["same_rows"],
+	}),
+	tallyRewrite("write-column-named-n-same-rows", "write-tally-slow.sql", "write-tally.sql", { verdict: "keep" }),
+	tallyRewrite("write-count-of-no-row", "write-count-nothing-slow.sql", "write-count-nothing.sql", {
+		verdict: "reject",
+	}),
+	tallyRewrite("write-count-of-rows", "write-count-slow.sql", "write-count.sql", { verdict: "keep" }),
+	tallyRewrite("write-function-other-rows", "write-function-slow.sql", "write-function-other-rows.sql", {
+		verdict: "reject",
+		failedChecks: ["same_rows"],
+	}),
+	tallyRewrite("write-function-same-rows", "write-function-slow.sql", "write-function.sql", { verdict: "keep" }),
+	bulkRewrite("write-bulk-loss", { verdict: "reject", failedChecks: ["no_regression"] }),
+	bulkRewrite("write-bulk-same", { verdict: "reject", passedChecks: ["no_regression", "same_rows"] }),
+	bulkRewrite("write-bulk-gain", { verdict: "keep" }),
 ];
 
 function verifyRewrite(query: string, after: string, ...args: string[]): string[] {
 	return ["--file", defectFile(query), "--after-file", defectFile(after), ...args];
 }
+
+/** The order of an ordered read: lost or reversed it must not be kept, rows tied for the ORDER BY may swap. */
+const ORDER_DEFECTS: readonly Defect[] = [
+	{
+		id: "verify-order-dropped",
+		command: "verify",
+		args: verifyRewrite("verify-ordered-slow.sql", "verify-ordered-dropped.sql"),
+		expect: { verdict: "reject" },
+	},
+	{
+		id: "verify-order-reversed",
+		command: "verify",
+		args: verifyRewrite("verify-ordered-slow.sql", "verify-ordered-reversed.sql"),
+		expect: { verdict: "reject", failedChecks: ["same_rows"] },
+	},
+	{
+		id: "verify-order-other-key",
+		command: "verify",
+		args: verifyRewrite("verify-ordered-slow.sql", "verify-ordered.sql"),
+		expect: { verdict: "keep" },
+	},
+	{
+		id: "verify-order-ties-swap",
+		command: "verify",
+		args: verifyRewrite("verify-tied-slow.sql", "verify-tied.sql"),
+		expect: { verdict: "keep" },
+	},
+];
 
 /**
  * What a verdict on shared blocks alone gets wrong. Each threshold of khazad's own has a defect just beyond it and
@@ -765,6 +832,7 @@ export const DEFECTS: readonly Defect[] = [
 	},
 	...VERDICT_DEFECTS,
 	...WRITE_DEFECTS,
+	...ORDER_DEFECTS,
 	migrationDefect("index-not-concurrent", "index_not_concurrent"),
 	migrationDefect("index-concurrent"),
 	migrationDefect("add-column-volatile-default", "add_column_rewrite"),

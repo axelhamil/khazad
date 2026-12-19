@@ -1,14 +1,6 @@
+import { indexAtDepthZero, keywordAt, parenGroup, splitTopLevel } from "@packages/kit/sql-cursor";
 import { identifierName, lineAt, splitStatements, type Token, tokenize } from "@packages/kit/sql-text";
-import {
-	indexAtDepthZero,
-	keywordAt,
-	parenGroup,
-	readName,
-	skipWords,
-	splitTopLevel,
-	textOf,
-	word,
-} from "./sql-cursor.ts";
+import { readName, skipWords, textOf, word } from "./sql-names.ts";
 
 export interface ColumnDef {
 	name: string;
@@ -131,7 +123,8 @@ function parseCreateTable(sql: string, tokens: Token[], tableAt: number) {
 
 	if (!table || !group) return { actions: [{ type: "other" } as const] };
 
-	const columns = splitTopLevel(group.inner)
+	const columns = splitTopLevel(tokens, group)
+		.map(({ start, end }) => tokens.slice(start, end))
 		.filter((definition) => !TABLE_CONSTRAINT_WORDS.has(word(definition, 0) ?? ""))
 		.flatMap((definition) => columnDef(sql, definition) ?? []);
 
@@ -140,7 +133,7 @@ function parseCreateTable(sql: string, tokens: Token[], tableAt: number) {
 
 function parseCreateIndex(sql: string, tokens: Token[], indexAt: number) {
 	const concurrently = word(tokens, indexAt + 1) === "CONCURRENTLY";
-	const onAt = keywordAt(tokens, indexAt, "ON");
+	const onAt = keywordAt(tokens, indexAt, ["ON"]);
 	const table = onAt === -1 ? undefined : readName(sql, tokens, skipWords(tokens, onAt + 1, ["ONLY"]));
 	const indexWord = tokens[indexAt];
 
@@ -159,7 +152,9 @@ function parseAlterTable(sql: string, tokens: Token[]) {
 
 	if (!table) return { actions: [{ type: "other" } as const] };
 
-	const actions = splitTopLevel(tokens.slice(table.next)).map((action) => parseAction(sql, action));
+	const actions = splitTopLevel(tokens, { start: table.next, end: tokens.length }).map(({ start, end }) =>
+		parseAction(sql, tokens.slice(start, end)),
+	);
 
 	return { table: tableRef(table), actions };
 }
@@ -224,8 +219,8 @@ function parseConstraint(sql: string, tokens: Token[]): Action {
 		sql: textOf(sql, tokens),
 		notValid: words.at(-2) === "NOT" && words.at(-1) === "VALID",
 		usingIndex: words.some((item, index) => item === "USING" && words[index + 1] === "INDEX"),
-		...notNullColumn(constraint, group?.inner),
-		...(group ? { columnsSql: textOf(sql, body.slice(groupAt, group.close + 1)) } : {}),
+		...notNullColumn(constraint, group && body.slice(group.start, group.end)),
+		...(group ? { columnsSql: textOf(sql, body.slice(groupAt, group.end + 1)) } : {}),
 	};
 }
 
@@ -253,7 +248,7 @@ function parseAlterColumn(sql: string, tokens: Token[]): Action {
 
 	if (typeAt === rest) return { type: "other" };
 
-	const usingAt = keywordAt(tokens, typeAt, "USING");
+	const usingAt = keywordAt(tokens, typeAt, ["USING"]);
 	const typeTokens = tokens.slice(typeAt, usingAt === -1 ? undefined : usingAt);
 
 	return { type: "alter_type", column, typeSql: textOf(sql, typeTokens), using: usingAt !== -1 };
@@ -287,7 +282,7 @@ function nextStopWord(tokens: Token[], from: number): number {
 }
 
 function clauseAfter(tokens: Token[], keyword: string): Token[] {
-	const at = keywordAt(tokens, 1, keyword);
+	const at = keywordAt(tokens, 1, [keyword]);
 
 	if (at === -1) return [];
 

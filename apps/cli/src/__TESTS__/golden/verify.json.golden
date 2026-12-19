@@ -28,7 +28,7 @@
   "check": "same_rows",
   "scenario": "given",
   "status": "pass",
-  "reason": "same row count and md5 of the ordered rows",
+  "reason": "same rows: row count and md5 of the rows sorted as text",
   "numbers": {
   "rows_before": 20,
   "rows_after": 20

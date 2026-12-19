@@ -1,4 +1,4 @@
-import { type Measurement, runBuffers, type TimedRound, warmRuns } from "./measurement.ts";
+import { type Measurement, runBuffers, warmRuns } from "./measurement.ts";
 
 const MIN_CHANGE = 0.1;
 const MIN_BLOCKS = 4;
@@ -18,20 +18,98 @@ export const VERDICT_THRESHOLDS: readonly [string, number, string][] = [
 
 export type RegressionKind = "buffers" | "temp" | "time";
 
-export interface ComparedRuns {
+export interface MeasuredPair {
 	before: Measurement;
 	after: Measurement;
+}
+
+export interface MeasuredRounds extends MeasuredPair {
+	second?: MeasuredPair;
+	untouchedShape?: string;
+}
+
+export interface ComparedRuns extends MeasuredRounds {
 	sameInput: boolean;
-	second?: TimedRound;
 }
 
 type TimeShift = "slower" | "faster";
+
+type SettledShift = "drop" | "grow" | "same";
+
+export interface BufferChange {
+	before: number;
+	after: number;
+	shift: SettledShift | "maybe a drop" | "maybe a growth" | "other plan";
+	overTwoRounds: boolean;
+}
 
 export function regressionOf(compared: ComparedRuns): RegressionKind | undefined {
 	return blocksRegression(compared) ?? (timeShift(compared) === "slower" ? "time" : undefined);
 }
 
-export function buffersDrop(before: number, after: number): boolean {
+export function buffersOf({ median }: Measurement): number {
+	return runBuffers(median);
+}
+
+export function bufferChange(rounds: MeasuredRounds): BufferChange {
+	const { before, after, second } = rounds;
+	const first = { before: buffersOf(before), after: buffersOf(after), overTwoRounds: false };
+	const shift = shiftOf(first.before, first.after);
+
+	if (changesPlan(rounds)) return { ...first, shift: "other plan" };
+
+	if (!second || !driftsBetweenRuns(rounds) || shift === "drop") return { ...first, shift };
+
+	return betweenCandidates(
+		first.after,
+		{ before: buffersOf(second.before), after: buffersOf(second.after) },
+		rounds.untouchedShape === undefined ? [shift] : [],
+	);
+}
+
+export function returnsSameRows({ before, after }: MeasuredPair): boolean {
+	return before.rowCount === after.rowCount && before.resultHash === after.resultHash;
+}
+
+function betweenCandidates(
+	earlier: number,
+	{ before, after: later }: { before: number; after: number },
+	firstShifts: SettledShift[],
+): BufferChange {
+	const shifts = new Set([shiftOf(before, earlier), shiftOf(before, later), ...firstShifts]);
+	const [shift = "same"] = shifts;
+	const settled = { before, after: (earlier + later) / 2, overTwoRounds: true };
+
+	if (shifts.size === 1) return { ...settled, shift };
+
+	return { ...settled, shift: shifts.has("grow") ? "maybe a growth" : "maybe a drop" };
+}
+
+function shiftOf(before: number, after: number): SettledShift {
+	if (buffersDrop(before, after)) return "drop";
+
+	return buffersGrow(before, after) ? "grow" : "same";
+}
+
+function driftsBetweenRuns({ before, after }: MeasuredPair): boolean {
+	return [before, after].some(({ runs, changes = [] }) => {
+		const buffers = runs.map(runBuffers);
+
+		return changes.length > 0 && (runs.length === 1 || Math.max(...buffers) - Math.min(...buffers) >= MIN_BLOCKS);
+	});
+}
+
+function changesPlan({ before, after, second, untouchedShape }: MeasuredRounds): boolean {
+	if (!driftsBetweenRuns({ before, after })) return false;
+
+	const baseline = [before, second?.before].flatMap((measurement) => measurement?.runShapes ?? []);
+	const candidate = [after, second?.after].flatMap((measurement) => measurement?.runShapes ?? []);
+	const planned = untouchedShape === undefined ? candidate : [untouchedShape, ...candidate];
+
+	return [baseline, planned].some((shapes) => new Set(shapes).size > 1);
+}
+
+function buffersDrop(before: number, after: number): boolean {
 	return before - after >= MIN_BLOCKS && before - after >= before * MIN_CHANGE;
 }
 
@@ -39,28 +117,41 @@ export function buffersGrow(before: number, after: number): boolean {
 	return after - before >= MIN_BLOCKS && after > before * (1 + MIN_CHANGE);
 }
 
-export function timeShift({ second, ...compared }: ComparedRuns): TimeShift | undefined {
-	return second && !isSameWork(compared) ? separation([firstRound(compared), second]) : undefined;
+export function timeShift(compared: ComparedRuns): TimeShift | undefined {
+	const { second } = compared;
+
+	if (!second || isSameWork(compared) || changesPlan(compared)) return undefined;
+
+	return separation([timesOf(compared), timesOf(second)]);
 }
 
 export function needsSecondRound(compared: ComparedRuns): boolean {
+	const { before, after, shift } = bufferChange(compared);
+
+	if (shift === "other plan") return false;
+
+	if (driftsBetweenRuns(compared) && shift !== "drop") return true;
+
 	if (isSameWork(compared)) return false;
 
-	const suspected = separation([firstRound(compared)]);
+	const suspected = separation([timesOf(compared)]);
 
 	if (suspected === "slower") return blocksRegression(compared) === undefined;
 
-	const [before, after] = [runBuffers(compared.before.median), runBuffers(compared.after.median)];
-
-	return suspected === "faster" && after <= before && !buffersDrop(before, after);
+	return suspected === "faster" && after <= before && shift !== "drop";
 }
 
 export function warmTimes({ runs }: Measurement): number[] {
 	return warmRuns(runs).map(({ executionMs }) => executionMs);
 }
 
-function blocksRegression({ before, after }: ComparedRuns): RegressionKind | undefined {
-	if (buffersGrow(runBuffers(before.median), runBuffers(after.median))) return "buffers";
+function blocksRegression(compared: ComparedRuns): RegressionKind | undefined {
+	const { before, after } = compared;
+	const { shift } = bufferChange(compared);
+
+	if (shift === "other plan") return undefined;
+
+	if (shift === "grow") return "buffers";
 
 	return tempBlocks(after) > tempBlocks(before) * (1 + SPILL_GROWTH) ? "temp" : undefined;
 }
@@ -73,7 +164,12 @@ function isSameWork({ before, after, sameInput }: ComparedRuns): boolean {
 	return sameInput && before.planShape === after.planShape;
 }
 
-function firstRound({ before, after }: ComparedRuns): TimedRound {
+interface TimedRound {
+	before: number[];
+	after: number[];
+}
+
+function timesOf({ before, after }: MeasuredPair): TimedRound {
 	return { before: warmTimes(before), after: warmTimes(after) };
 }
 
