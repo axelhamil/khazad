@@ -79,6 +79,13 @@ Phases P0 (done) then waves 1 to 10. 41 tickets in `tickets/`, each gets its own
 | KZD-40 | [Sound verdicts: spills, slowdowns, real generic plans, real values](tickets/KZD-40-sound-verdicts.md) | E8 | L | KZD-38 | 7 | done |
 | KZD-41 | [The MCP server, usable by anyone from npm](tickets/KZD-41-mcp-operational.md) | E7 | L | KZD-37, KZD-38 (`verify` on writes) | 7 | done |
 
+## Later
+
+Found by the review of 0.2.0, no ticket yet:
+
+- Run summary rules testable without a server: `summarize`, `closestTo`, `triggerBuffers`, `metricsOf`, `medianOf`, `medianWal`, `planShape` and `trimPlan` are pure but private to `modules/measure/src/infrastructure/measure.ts`. Move them unchanged to `domain/run-summary.ts`, with tests of `medianWal` (full page images) and `triggerBuffers`.
+- Verdict texts built from the constants: `domain/regression.ts` holds the limits, and `verdict.ts`, `verification.ts`, the help of `compare`, `verify` and `advise-index` and the contract retype them ("10 %", "4 blocks", "30 %"), so a changed limit would print a false reason.
+
 Epics: E1 Project config and state, E2 Knowledge, E3 Workflows, E4 Verification, E5 Reporting and CI, E6 Distribution, E7 MCP, E8 Coverage, E9 Eval, E10 Governance.
 
 ## Dependency tree

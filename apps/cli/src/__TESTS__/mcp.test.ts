@@ -51,7 +51,9 @@ describe("khazad mcp", () => {
 		expect(await server.exited).toBe(0);
 	});
 
-	test.each(["--json", "--sarif", "--write", "--project=/nowhere/at/all"])("refuses %s", async (option) => {
+	const refused = ["--json", "--sarif", "--record", "--fail-on=any", "--write", "--project=/nowhere/at/all"];
+
+	test.each(refused)("refuses %s", async (option) => {
 		const server = start(option);
 
 		expect(await server.exited).toBe(2);

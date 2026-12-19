@@ -56,7 +56,9 @@ const LedgerLineSchema = z.strictObject({
 		z.strictObject({
 			rule: z.enum(RULE_IDS),
 			fingerprint: FingerprintSchema,
-			statement: FingerprintSchema,
+			statement: FingerprintSchema.optional().describe(
+				"absent when no statement was measured (security, audit, migrations)",
+			),
 			buffers: z.number().optional(),
 		}),
 	),
@@ -66,8 +68,8 @@ const LedgerLineSchema = z.strictObject({
 
 /**
  * A validated line of `.khazad/runs.jsonl`, written by `--record`. `findings` carry the finding fingerprint
- * and the fingerprint of its statement; `statements` every statement the run measured; `verdicts`
- * the keep or reject decisions. Fingerprints and ids only: never a query, a parameter or a result.
+ * and the fingerprint of its statement, when it was measured on one; `statements` every statement the run
+ * measured; `verdicts` the keep or reject decisions. Fingerprints and ids only: never a query, a parameter or a result.
  */
 export type LedgerLine = z.infer<typeof LedgerLineSchema>;
 

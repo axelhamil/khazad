@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import Ajv, { type ValidateFunction } from "ajv";
-import { type ContractFinding, toSarif } from "../sarif.ts";
+import { CATALOG_SECURITY_RULE_IDS, type RuleId } from "../rule-ids.ts";
+import { type ContractFinding, SARIF_LEVEL, toSarif } from "../sarif.ts";
 import vendoredSchema from "./sarif-schema-2.1.0.json" with { type: "json" };
 
 const TOOL = { name: "khazad", version: "0.0.0" } as const;
@@ -96,6 +97,40 @@ describe("toSarif", () => {
 			"a.sql:9:stale_stats",
 			"b.sql:1:stale_stats",
 		]);
+	});
+
+	const catalogRules: [RuleId, (typeof SARIF_LEVEL)[RuleId], string, number][] = [
+		["app_role_superuser", "error", "9.0", 250],
+		["app_role_bypass_rls", "error", "8.0", 863],
+		["app_role_create_privileges", "warning", "6.5", 269],
+		["app_role_owns_rls_table", "error", "7.5", 863],
+		["schema_create_to_public", "warning", "7.0", 732],
+		["public_table_grant", "warning", "6.5", 732],
+		["public_default_privileges", "warning", "6.5", 732],
+		["security_definer_search_path", "error", "8.0", 426],
+		["function_in_writable_schema", "warning", "6.0", 427],
+		["external_access_extension", "warning", "5.0", 829],
+		["sensitive_column_plain_text", "note", "3.0", 312],
+		["tenant_table_without_rls", "warning", "6.5", 862],
+		["rls_enabled_without_policy", "warning", "4.0", 863],
+		["rls_policy_tenant_drift", "error", "7.5", 863],
+	];
+
+	test.each(catalogRules)("code scanning ranks %s as %s, severity %s, CWE %i", (id, level, severity, cwe) => {
+		const rule = toSarif([], TOOL, PATHS).runs[0].tool.driver.rules.find((item) => item.id === id);
+
+		expect(rule).toEqual({
+			id,
+			defaultConfiguration: { level },
+			properties: { "security-severity": severity, tags: ["security", `external/cwe/cwe-${cwe}`] },
+		});
+	});
+
+	test("every catalog security rule has its level pinned above, a migration that drops RLS is an error", () => {
+		const pinned: string[] = catalogRules.map(([id]) => id);
+
+		expect(pinned).toEqual([...CATALOG_SECURITY_RULE_IDS]);
+		expect(SARIF_LEVEL.rls_disabled).toBe("error");
 	});
 
 	test("output validates against the vendored SARIF 2.1.0 JSON schema, a security finding and one without location included", () => {

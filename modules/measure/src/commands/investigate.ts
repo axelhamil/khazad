@@ -22,10 +22,10 @@ import {
 } from "../services/investigation.ts";
 import {
 	fileLocation,
-	MEASURE_OPTIONS,
 	type MeasureSettings,
 	measureSettings,
 	QUERY_SOURCE_OPTIONS,
+	READ_MEASURE_OPTIONS,
 	readParams,
 	readQuery,
 } from "../services/query-input.ts";
@@ -37,12 +37,14 @@ export function createInvestigateCommand(emittedQueries: EmittedQuerySource): Co
 	return {
 		name: COMMAND,
 		usage:
-			'investigate (--file q.sql | -e "SQL" | stdin | --drizzle snippet.ts --repo DIR [--schema m.ts]... [--run]) [--params JSON] [--runs N] [--setup f.sql]... [--write] [--analyze t] [--out FILE]',
+			'investigate (--file q.sql | -e "SQL" | stdin | --drizzle snippet.ts --repo DIR [--schema m.ts]... [--run] [--driver D]) [--params JSON] [--runs N] [--setup f.sql]... [--write] [--analyze t] [--out FILE]',
 		summary:
 			"one deterministic dossier: environment, query, parameters, tables, indexes, statistics, measurements, findings",
 		options: {
 			...QUERY_SOURCE_OPTIONS,
-			...MEASURE_OPTIONS,
+			...READ_MEASURE_OPTIONS,
+			full: { type: "boolean" },
+			write: { type: "boolean" },
 			drizzle: { type: "string" },
 			repo: { type: "string" },
 			schema: { type: "string", multiple: true },
@@ -52,7 +54,7 @@ export function createInvestigateCommand(emittedQueries: EmittedQuerySource): Co
 		},
 		help: [
 			"  query           same inputs as explain, or --drizzle <snippet> --repo DIR (params from the snippet; with --run",
-			"                  every distinct statement is investigated, grouped with its call count)",
+			"                  every distinct statement is investigated, grouped with its call count; --driver as in drizzle)",
 			"  parameters      --params gives one scenario 'given'; without it each $n is mapped to its column (col = $n,",
 			"                  <, <=, >, >=, LIKE, ILIKE, IN ($n, ...), = ANY($n), aliases from FROM/JOIN) and two or three",
 			"                  scenarios come from pg_stats: hot = most_common_vals[1] (else median histogram bound), cold =",

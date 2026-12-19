@@ -17,8 +17,9 @@ export const initCommand: Command<unknown> = {
 	summary: `scaffold ${CONFIG_FILE} from the repo's drizzle config and compose file`,
 	options: { force: { type: "boolean" } },
 	help: [
-		`  writes ${CONFIG_FILE} at the git root: database env DATABASE_URL (never a URL), drizzle repo and plain schema files`,
-		"           read from the closest drizzle.config.*; Postgres images of compose files are reported, not written",
+		`  writes ${CONFIG_FILE} at the git root: database env DATABASE_URL (never a URL), drizzle repo and schema files`,
+		"           (a glob as the files it matches now) read from the closest drizzle.config.*; Postgres images of compose",
+		"           files are reported, not written",
 		"  --config FILE  write there instead",
 		"  --force        replace an existing file; without it init refuses",
 		"  prints the .gitignore lines for .khazad/ (state ignored, baseline.json committable); it never edits .gitignore",

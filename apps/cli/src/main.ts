@@ -64,12 +64,13 @@ const GLOBAL_HELP = [
 	"                       medium or low (a security finding of that band or above, GitHub's security-severity bands 9.0,",
 	"                       7.0, 4.0, 0.1), or rule ids rule_a,rule_b (config failOn; a config ignore entry with only a rule",
 	"                       drops that rule's findings from --fail-on and --sarif)",
-	"                       new: only a finding absent from .khazad/baseline.json (or with no fingerprint), or accepted but",
-	"                       up by more than 25 % and 100 buffers since; no baseline file means every finding is new; the",
-	"                       findings that fail are named on stderr; commands that report none (statements) never fail",
+	"                       new: only a finding absent from .khazad/baseline.json, or accepted but up by more than 25 % and",
+	"                       100 buffers since; no baseline file means every finding is new; the findings that fail are",
+	"                       named on stderr; commands that report none (statements) never fail",
 	"  --record             append one line to .khazad/runs.jsonl (config state.record, state.dir): command, rule ids,",
-	"                       finding and statement fingerprints, verdicts; never a query or a value; only for commands that",
-	"                       report findings, statements or verdicts (e.g. explain, audit, security, verify, drizzle)",
+	"                       finding and statement fingerprints, verdicts; never a query or a value; explain, compare,",
+	"                       investigate, drizzle, prisma, audit, security and migrations only, the others add no line",
+	"                       (autopilot adds the verdicts it stores, with or without it)",
 	"  -h, --help           help",
 ].join("\n");
 
@@ -341,7 +342,7 @@ function nameRegressions(regressions: readonly Regression[], stderr: OutputStrea
 function record(name: string, output: CommandOutput, findings: readonly CommandFinding[], stateDir: string): void {
 	const reports = output.findings || output.statements || output.verdicts;
 
-	if (!reports) return;
+	if (!reports || LEDGER_READERS.includes(name)) return;
 
 	recordRun(stateDir, {
 		command: name,
@@ -350,6 +351,9 @@ function record(name: string, output: CommandOutput, findings: readonly CommandF
 		verdicts: output.verdicts ?? [],
 	});
 }
+
+/** Commands whose findings come from the ledger: recorded, they would be the last run `baseline` reads. */
+const LEDGER_READERS = ["diff"];
 
 const COMPOSE_REPO_COMMANDS = ["probe"];
 

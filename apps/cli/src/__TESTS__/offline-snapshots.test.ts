@@ -14,9 +14,6 @@ import {
 } from "./commands.ts";
 import { expectGolden, machineMasked } from "./golden.ts";
 
-const IN_FLIGHT = new Set(["autopilot"]);
-const IN_FLIGHT_BLOCK = /^khazad autopilot [\s\S]*?\n\n(?=khazad )/m;
-
 function unchanged(text: string): string {
 	return text;
 }
@@ -31,18 +28,15 @@ async function expectBoth(name: string, command: Command<Session>, args: string[
 }
 
 describe("help goldens: khazad --help and every command's --help, byte for byte", () => {
-	test("khazad --help, autopilot left out while it changes", () => {
-		expectGolden("help.txt", helpText().replace(IN_FLIGHT_BLOCK, "khazad autopilot ...\n\n"), unchanged);
+	test("khazad --help", () => {
+		expectGolden("help.txt", helpText(), unchanged);
 	});
 
-	test.each(COMMANDS.filter(({ name }) => !IN_FLIGHT.has(name)).map(({ name }) => name))(
-		"khazad %s --help",
-		async (name) => {
-			const command = COMMANDS.find((candidate) => candidate.name === name);
+	test.each(COMMANDS.map(({ name }) => name))("khazad %s --help", async (name) => {
+		const command = COMMANDS.find((candidate) => candidate.name === name);
 
-			if (command) expectGolden(`help-${name}.txt`, await printed(command, ["--help"]), unchanged);
-		},
-	);
+		if (command) expectGolden(`help-${name}.txt`, await printed(command, ["--help"]), unchanged);
+	});
 });
 
 describe("goldens of the commands that need no database: --json and plain text", () => {

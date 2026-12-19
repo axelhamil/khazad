@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { HeadlessAgent } from "@packages/agents/headless";
 import { type Analysis, AUTOPILOT_FILES, parseAnalysis, parseVerdict } from "@packages/contract/autopilot";
@@ -41,6 +42,8 @@ export async function analysisOf(context: HookContext, query: HookQuery): Promis
 
 	if (written || !context.cli) return written;
 
+	const refused = join(query.dir, AUTOPILOT_FILES.refusedAnalysis);
+
 	return ask(context, context.cli, query, {
 		hook: "analysis",
 		agent: "sql-optimizer",
@@ -49,6 +52,7 @@ export async function analysisOf(context: HookContext, query: HookQuery): Promis
 			query: query.query,
 			dossier: join(query.dir, AUTOPILOT_FILES.investigate),
 			advice: join(query.dir, AUTOPILOT_FILES.adviseIndex),
+			...(existsSync(refused) ? { refused } : {}),
 		}),
 		parse: parseAnalysis,
 	});

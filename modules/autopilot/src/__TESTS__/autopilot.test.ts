@@ -3,10 +3,11 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Analysis } from "@packages/contract/autopilot";
-import { parseEnvelope } from "@packages/contract/envelope";
+import { parseEnvelope, successEnvelope } from "@packages/contract/envelope";
 import { outputSchemas } from "@packages/contract/outputs";
 import type { VerifierVerdict } from "@packages/contract/verifier";
 import { DatabaseError, UsageError } from "@packages/kit/errors";
+import { writeJson } from "@packages/kit/files";
 import { silentProgress } from "@packages/tui/progress";
 import type { AgentHooks } from "../application/ports/agent-hooks.port.ts";
 import type { StageCommand } from "../application/ports/khazad-commands.port.ts";
@@ -293,6 +294,22 @@ describe("autopilot failures", () => {
 		expect(first.queries.map(({ query }) => query)).toEqual([SLOW]);
 		expect(resumed.queries.map(({ query }) => query)).toEqual([SLOW]);
 		expect(commands.args.get("verify")).not.toContain("--write");
+		expect(announced).toEqual([]);
+	});
+});
+
+describe("autopilot run started by khazad 0.1.1", () => {
+	test("its run.json says nothing of writes: --resume keeps its queries, all reads", async () => {
+		const write = "DELETE FROM orders WHERE id = $1";
+		const statements = { available: true, message: "", rows: [write, SLOW].map(statementRow) };
+		const run = join(stateDir, "autopilot", "2026-12-17T10-00-00-000Z");
+
+		writeJson(join(run, "run.json"), { id: "2026-12-17T10-00-00-000Z", startedAt: "2026-12-17T10:00:00.000Z", top: 2 });
+		writeJson(join(run, "statements.json"), successEnvelope("statements", statements, undefined));
+
+		const result = await runAutopilot(ports(fakeCommands([]), fakeAgents()), input(true));
+
+		expect(result.queries.map(({ query }) => query)).toEqual([SLOW]);
 		expect(announced).toEqual([]);
 	});
 });

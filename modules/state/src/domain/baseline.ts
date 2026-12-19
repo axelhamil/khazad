@@ -1,11 +1,12 @@
-import type { RuleId } from "@packages/contract/rule-ids";
+import { isSecurityRule, type RuleId } from "@packages/contract/rule-ids";
 import type { TrackedFinding } from "./diff.ts";
 
 export interface RunFinding extends TrackedFinding {
-	statement: string;
+	statement?: string;
 }
 
 export interface RunSnapshot {
+	command: string;
 	findings: readonly RunFinding[];
 	statements: readonly string[];
 }
@@ -62,10 +63,13 @@ export function acceptFineStatements(baseline: BaselineContent, run: RunSnapshot
 }
 
 export function pruneBaseline(baseline: BaselineContent, run: RunSnapshot): Change {
+	const isSecurityRun = run.command === "security";
 	const reproduced = new Set(run.findings.map((finding) => finding.fingerprint));
 	const fine = new Set(fineStatements(run));
-	const findings = baseline.findings.filter((entry) => reproduced.has(entry.fingerprint));
-	const stillFine = baseline.fine.filter((entry) => fine.has(entry.fingerprint));
+	const findings = baseline.findings.filter(
+		(entry) => reproduced.has(entry.fingerprint) || isSecurityRule(entry.rule) !== isSecurityRun,
+	);
+	const stillFine = isSecurityRun ? baseline.fine : baseline.fine.filter((entry) => fine.has(entry.fingerprint));
 
 	return {
 		content: { findings, fine: stillFine },

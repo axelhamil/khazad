@@ -21,8 +21,8 @@ export interface RunIdentity {
 const DEFAULT_IDENTITY: RunIdentity = { now: () => new Date(), id: () => randomUUID().slice(0, 8) };
 
 /**
- * Appends one line to `<dir>/runs.jsonl`: command, rule ids, the fingerprint of each finding that has
- * one (a finding without a fingerprint, as audit rows, is left out), the measured statements and the
+ * Appends one line to `<dir>/runs.jsonl`: command, rule ids, the fingerprint of each finding, of its statement
+ * when it was measured on one (a finding without a fingerprint is left out), the measured statements and the
  * verdicts; fingerprints and ids only, never a query or a value. Sorted and deduplicated, so equal runs
  * write equal lines apart from `id` and `at`.
  * Contract: one `O_APPEND` write per line, so concurrent runs never interleave; a truncated last line
@@ -52,11 +52,11 @@ function fingerprinted(findings: RunInput["findings"]): LedgerLine["findings"] {
 	for (const { rule, fingerprint, statement, buffers } of findings) {
 		const known = RULE_IDS.find((id) => id === rule);
 
-		if (known && fingerprint && statement)
+		if (known && fingerprint)
 			byFingerprint.set(fingerprint, {
 				rule: known,
 				fingerprint,
-				statement,
+				...(statement ? { statement } : {}),
 				...(buffers === undefined ? {} : { buffers }),
 			});
 	}

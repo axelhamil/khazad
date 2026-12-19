@@ -19,21 +19,22 @@ import { readLedger } from "../infrastructure/state-files.ts";
 import { recordRun } from "../services/run-recorder.ts";
 
 interface Finding {
-	rule: "seq_scan_selective_filter" | "estimate_off";
+	rule: "seq_scan_selective_filter" | "estimate_off" | "sql_raw_dynamic";
 	fingerprint: string;
-	statement: string;
+	statement?: string;
 }
 
-const FINDING_A: Finding = {
+const FINDING_A = {
 	rule: "seq_scan_selective_filter",
 	fingerprint: "f1:aaaaaaaaaaaaaaaa",
 	statement: "s1:1111111111111111",
-};
-const FINDING_B: Finding = {
+} satisfies Finding;
+const FINDING_B = {
 	rule: "estimate_off",
 	fingerprint: "f1:bbbbbbbbbbbbbbbb",
 	statement: "s1:2222222222222222",
-};
+} satisfies Finding;
+const SECURITY_FINDING = { rule: "sql_raw_dynamic", fingerprint: "f1:dddddddddddddddd" } satisfies Finding;
 const FINE_STATEMENT = "s1:3333333333333333";
 
 let dir = "";
@@ -49,10 +50,10 @@ afterEach(() => {
 	rmSync(dir, { recursive: true, force: true });
 });
 
-function record(findings: Finding[], statements: string[], second = 0): void {
+function record(findings: Finding[], statements: string[], second = 0, command = "investigate"): void {
 	recordRun(
 		stateDir,
-		{ command: "investigate", findings, statements, verdicts: [] },
+		{ command, findings, statements, verdicts: [] },
 		{ now: () => new Date(Date.UTC(2026, 11, 18, 10, 0, second)), id: () => `run${second}` },
 	);
 }
@@ -174,6 +175,34 @@ describe("khazad baseline", () => {
 		expect(pruned.changed).toBe(1);
 		expect(pruned.baseline.findings.map((entry) => entry.fingerprint)).toEqual([FINDING_B.fingerprint]);
 		expect((await baseline(["list"])).baseline.findings).toHaveLength(1);
+	});
+
+	test("a security finding, measured on no statement, is recorded and accepted", async () => {
+		record([SECURITY_FINDING], [], 0, "security");
+
+		const accepted = await baseline(["accept"], { "all-current": true });
+
+		expect(accepted.baseline.findings.map((entry) => entry.fingerprint)).toEqual([SECURITY_FINDING.fingerprint]);
+		expect(readLedger(stateDir).warnings).toEqual([]);
+	});
+
+	test("prune after a security run judges the security findings only, after another run the others only", async () => {
+		record([FINDING_A], [FINDING_A.statement, FINE_STATEMENT], 0);
+		await baseline(["accept"], { "all-current": true });
+		record([SECURITY_FINDING], [], 1, "security");
+		await baseline(["accept"], { "all-current": true });
+
+		expect((await baseline(["prune"])).changed).toBe(0);
+
+		record([], [FINDING_A.statement, FINE_STATEMENT], 2);
+
+		const measured = await baseline(["prune"]);
+
+		expect(measured.baseline.findings.map((entry) => entry.fingerprint)).toEqual([SECURITY_FINDING.fingerprint]);
+
+		record([], [], 3, "security");
+
+		expect((await baseline(["prune"])).baseline.findings).toEqual([]);
 	});
 
 	test("accept needs a recorded run and says how to make one", async () => {

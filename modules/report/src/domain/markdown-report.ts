@@ -6,6 +6,7 @@ import {
 	otherFindings,
 	proposalVerdictLines,
 	type ReportModel,
+	type ReportPlan,
 	type ReportProposal,
 	type ReportStatement,
 	SEVERITIES,
@@ -80,17 +81,17 @@ function statementBlock(statement: ReportStatement): string {
 
 	if (statement.verdict) parts.push(verdictLine(statement.verdict));
 
-	if (statement.planExcerpt) parts.push(`Plan excerpt:\n\n${fenced("", excerpt(statement.planExcerpt))}`);
+	if (statement.plan) parts.push(`Plan excerpt:\n\n${fenced("", excerpt(statement.plan))}`);
 
 	return parts.join("\n\n");
 }
 
-function excerpt(plan: string): string {
-	const lines = plan.split("\n");
+function excerpt({ text, hiddenLines }: ReportPlan): string {
+	const lines = text.split("\n");
+	const shown = lines.slice(0, PLAN_EXCERPT_LINES);
+	const left = lines.length - shown.length + hiddenLines;
 
-	if (lines.length <= PLAN_EXCERPT_LINES) return plan;
-
-	return `${lines.slice(0, PLAN_EXCERPT_LINES).join("\n")}\n... ${lines.length - PLAN_EXCERPT_LINES} more plan lines`;
+	return left > 0 ? `${shown.join("\n")}\n... ${left} more plan lines` : text;
 }
 
 function proposalsSection(proposals: readonly ReportProposal[]): string {

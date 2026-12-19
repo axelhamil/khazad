@@ -60,6 +60,7 @@ export interface ScenarioMeasurement {
 	planShape: string;
 	indexesUsed: string[];
 	textPlan: string;
+	hiddenPlanLines: number;
 }
 
 export interface InvestigatedStatement {
@@ -271,6 +272,7 @@ function scenarioMeasurement(item: ScenarioRun): ScenarioMeasurement {
 		planShape: measurement.planShape,
 		indexesUsed: [...measurement.indexesUsed].sort(compareText),
 		textPlan: measurement.textPlan,
+		hiddenPlanLines: measurement.hiddenPlanLines,
 	};
 }
 

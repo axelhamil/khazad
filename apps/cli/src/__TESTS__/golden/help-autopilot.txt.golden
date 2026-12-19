@@ -1,0 +1,57 @@
+khazad autopilot [--top 5 [--reads-only] | --resume] [--agent auto|claude|codex|opencode|none] [--model M] [--repo DIR [--schema m.ts]...] [--tenant-column c]... [--runs N] [--state-dir DIR]
+  resumable pipeline: top statements, investigate, advise-index, agent proposal, verify, verifier verdict, report
+  --top N         statements of pg_stat_statements to work on, by total time (default 5, max 20),
+                  printed before the run: reads, INSERT, UPDATE, DELETE, MERGE and row locks; utility
+                  statements and catalog queries are left out
+  a write         runs for real on the database named on stderr before the first one, then is rolled back;
+                  --write is passed to every stage; what survives a rollback: see Safety in khazad --help
+  --reads-only    leave the statements that write or lock rows out of the top (kept by --resume)
+  stages          statements, then per query investigate (the dossier), advise-index (on the hot params, the
+                  other scenarios as --also-params), the agent's analysis.json, verify (its candidate), the
+                  sql-verifier's verdict.json, then report.md
+  files           <state dir>/autopilot/<run>/: run.json, statements.json, report.md, and per query
+                  queries/<statement fingerprint>/ the --json envelope of each stage; khazad never applies a fix
+  agent hooks     analysis.json (the proposing agent: propose indexes, afterQuery, params, or no_fix) and
+                  verdict.json (the sql-verifier); a missing one is asked to the agent CLI of --agent, which
+                  khazad spawns headless with the installed agent, khazad as its only shell command and no file
+                  writing tool; khazad validates the JSON answer and writes the file itself
+  --agent A       auto (default: claude, else opencode, on PATH; none inside a Claude Code, Codex or OpenCode
+                  session, whose /khazad-autopilot drives the agents), claude, opencode, or none: stop at the
+                  missing file, then --resume once written; codex is refused (codex exec selects no agent and
+                  its sandbox refuses the database socket); agents missing: run khazad install --harness <cli>
+  --model M       passed to the agent CLI (claude: sonnet, opus or a model id; opencode: provider/model)
+  agent's khazad  a shim in <state dir>/agent/ first on its PATH, on the database of this run only, whatever set it;
+                  it accepts probe, stats, rules, explain, investigate, advise-index, compare and verify, --write only
+                  for a statement that writes, and refuses (exit 2) setups, ORM snippets and options that write a file
+  agent failures  a call that fails or answers off the contract, or a proposal verify cannot run, is the query's
+                  failure and --resume asks again (the proposal and its error stay in refused-analysis.json);
+                  tokens and cost the CLI reported go to agent-calls.jsonl and the report
+  --resume        continue the latest run: a stage whose file parses is skipped, a failed one runs again
+  failures        a failing query gets failure.json (stage, error kind, message) and the others go on
+  verdict         the stored verdict is the sql-verifier's (verified-run.json, one runs.jsonl line), never verify's
+  report          written once no query waits for an agent: summary, failures, then the khazad report of each
+                  dossier and verified run
+  --repo, --schema   forwarded to advise-index (Drizzle lines); --tenant-column to verify; --runs to every stage
+
+Global options:
+  --config FILE        project config (default khazad.config.ts at the git root); every setting below, --repo,
+                       --schema and --tenant-column: a flag wins over the config, the config over the default
+  --url URL            database URL (else config database, else env DATABASE_URL, else .env / .env.example up to the git root)
+  --json               machine output
+  --sarif              SARIF 2.1.0 log of the findings that have a file and line (--file, drizzle --run call site),
+                       uris relative to %SRCROOT% (the git root, else the working directory); a finding without
+                       one (-e, stdin, drizzle build mode) or outside that root is left out; not with --json
+  --timeout 30s        SET LOCAL statement_timeout (config thresholds.statementTimeout)
+  --lock-timeout 2s    SET LOCAL lock_timeout (config thresholds.lockTimeout)
+  --fail-on none       exit 1 when a finding matches: none (default), any, new, a security severity critical, high,
+                       medium or low (a security finding of that band or above, GitHub's security-severity bands 9.0,
+                       7.0, 4.0, 0.1), or rule ids rule_a,rule_b (config failOn; a config ignore entry with only a rule
+                       drops that rule's findings from --fail-on and --sarif)
+                       new: only a finding absent from .khazad/baseline.json, or accepted but up by more than 25 % and
+                       100 buffers since; no baseline file means every finding is new; the findings that fail are
+                       named on stderr; commands that report none (statements) never fail
+  --record             append one line to .khazad/runs.jsonl (config state.record, state.dir): command, rule ids,
+                       finding and statement fingerprints, verdicts; never a query or a value; explain, compare,
+                       investigate, drizzle, prisma, audit, security and migrations only, the others add no line
+                       (autopilot adds the verdicts it stores, with or without it)
+  -h, --help           help

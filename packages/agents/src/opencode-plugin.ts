@@ -1,11 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { YAML } from "bun";
 import { z } from "zod";
-import { MARKDOWN_MARKER } from "./generate.ts";
+import { parseAdapterFile } from "./adapter-file.ts";
 
 const ARGUMENTS = "$ARGUMENTS";
-const ADAPTER = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/;
 const MODEL = /^([^/]+)\/([^#]+)(?:#(.+))?$/;
 
 const AgentHeaderSchema = z.strictObject({
@@ -71,17 +69,13 @@ function readAdapters(dir: string) {
 	return readdirSync(dir)
 		.filter((file) => file.endsWith(".md"))
 		.sort()
-		.map((file) => parseAdapter(join(dir, file)));
+		.map((file) => readAdapter(join(dir, file)));
 }
 
-function parseAdapter(path: string) {
-	const match = ADAPTER.exec(readFileSync(path, "utf8"));
+function readAdapter(path: string) {
+	const { header, prompt } = parseAdapterFile(path, readFileSync(path, "utf8"));
 
-	if (!match) throw new Error(`${path} has no frontmatter.`);
-
-	const [, header = "", body = ""] = match;
-
-	return { name: basename(path, ".md"), header: YAML.parse(header), body: body.replace(MARKDOWN_MARKER, "").trim() };
+	return { name: basename(path, ".md"), header, body: prompt.trim() };
 }
 
 /** Parses `provider/model` with an optional `#variant`, the form of an OpenCode `model` field; throws on any other value. */

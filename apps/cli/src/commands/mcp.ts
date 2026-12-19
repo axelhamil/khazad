@@ -7,6 +7,12 @@ import { MCP_ARGV } from "../package-root.ts";
 
 const PATH_OPTIONS = ["project", "config"];
 const VALUE_OPTIONS = ["url", "timeout", "lock-timeout"];
+const REFUSED_OPTIONS: Record<string, string> = {
+	json: "stdout is the MCP protocol",
+	sarif: "stdout is the MCP protocol",
+	record: "the runs the server starts follow state.record of the config",
+	"fail-on": "a server has no exit code to gate on",
+};
 const STOP_SIGNALS = ["SIGINT", "SIGTERM"] as const;
 
 const WAITING =
@@ -31,11 +37,11 @@ export const mcpCommand: Command<unknown> = {
 		"  tools           probe, statements, investigate, explain, advise-index, compare, verify, audit, security,",
 		"                  migrations-lint, rules; each runs the command of that name and returns its --json result, cut to",
 		"                  about 10,000 tokens, one at a time, stopped after 3 minutes",
-		"  stdout is the MCP protocol: --json and --sarif are refused",
+		"  stdout is the MCP protocol: --json and --sarif are refused; so are --record (set state.record in the config) and",
+		"                  --fail-on, which gate one run and not a server",
 	].join("\n"),
 	run: async ({ values, cwd }) => {
-		if (flagOption(values, "json") || flagOption(values, "sarif"))
-			throw new UsageError("--json and --sarif do not apply: stdout is the MCP protocol.");
+		refuseOptions(values);
 
 		if (process.stdin.isTTY) process.stderr.write(WAITING);
 
@@ -44,6 +50,15 @@ export const mcpCommand: Command<unknown> = {
 		return { text: "", json: {} satisfies CommandResult<"mcp"> };
 	},
 };
+
+/** `fail-on` always holds a value: `none`, its default, asks for nothing. */
+function refuseOptions(values: OptionValues): void {
+	for (const [name, reason] of Object.entries(REFUSED_OPTIONS)) {
+		const value = values[name];
+
+		if (value !== undefined && value !== "none") throw new UsageError(`--${name} does not apply: ${reason}.`);
+	}
+}
 
 function serverArgs(values: OptionValues, cwd: string): string[] {
 	const paths = PATH_OPTIONS.map((name) => [name, existingPath(values, name, cwd)] as const);

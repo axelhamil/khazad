@@ -1,16 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
 	claudeAgentDefinitions,
 	claudeUsage,
+	HEADLESS_CLIS,
 	harnessSession,
 	headlessCommand,
 	installedAgentFile,
 	KHAZAD_AGENT_ENV,
 	parseHeadlessOutput,
 } from "../headless.ts";
+import { defaultAgentsDir, installAdapters } from "../install.ts";
+
+const GENERATED = resolve(import.meta.dir, "..", "..", "..", "..", "tools", "agents", "generated");
 
 const INSTALLED = [
 	"---",
@@ -221,6 +225,39 @@ describe("installed agents", () => {
 		expect(installedAgentFile("claude", "sql-verifier", { cwd: project, home })).toBe(
 			join(project, ".claude", "agents", "sql-verifier.md"),
 		);
+	});
+
+	test.each(HEADLESS_CLIS)("%s: an agent khazad install wrote for the user is found", (cli) => {
+		const home = mkdtempSync(join(tmpdir(), "khazad-headless-home-"));
+		const dir = defaultAgentsDir(cli, home);
+
+		installAdapters({ harness: cli, dir, mode: "copy", force: false, sourceDir: GENERATED });
+
+		expect(installedAgentFile(cli, "sql-verifier", { cwd: join(home, "repo"), home })).toBe(
+			join(dir, "sql-verifier.md"),
+		);
+	});
+
+	const edits: [string, string, string, object][] = [
+		["a quoted model", "model: opus", 'model: "opus"', { model: "opus" }],
+		["a comment", "model: opus", "model: sonnet # cheaper", { model: "sonnet" }],
+		["tools with no space", "Edit, Write, NotebookEdit, Agent", "Edit,Write", { disallowedTools: ["Edit", "Write"] }],
+		[
+			"a YAML list",
+			"Edit, Write, NotebookEdit, Agent",
+			"\n  - Edit\n  - Write",
+			{ disallowedTools: ["Edit", "Write"] },
+		],
+	];
+
+	test.each(edits)("an installed file edited by hand reads as Claude Code reads it: %s", (_, from, to, read) => {
+		const text = INSTALLED.replace(from, to);
+
+		expect(JSON.parse(claudeAgentDefinitions([{ name: "sql-verifier", text }]))["sql-verifier"]).toMatchObject(read);
+	});
+
+	test("an installed file with no frontmatter is refused by name", () => {
+		expect(() => claudeAgentDefinitions([{ name: "sql-verifier", text: "You try." }])).toThrow("sql-verifier");
 	});
 
 	test("claude definitions carry the installed prompt and denied tools, the model given over the file's", () => {

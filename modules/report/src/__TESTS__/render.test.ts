@@ -54,6 +54,16 @@ describe("report templates", () => {
 		expect(output.findings).toBe(1002);
 	});
 
+	test("the plan lines left out are all counted, the ones khazad explain already hid included", () => {
+		const envelope = fixture("compare-run");
+		const result = outputSchemas.compare.parse(envelope.result);
+		const textPlan = Array.from({ length: 100 }, (_, index) => `plan line ${index + 1}`).join("\n");
+		const long = { ...result, after: { ...result.after, textPlan, hiddenPlanLines: 40 } };
+		const { markdown } = renderRun(parseEnvelope({ ...envelope, result: long }), "report");
+
+		expect(markdown).toContain("plan line 24\n... 116 more plan lines");
+	});
+
 	test("a proposal without a verifier verdict is marked unverified", () => {
 		const envelope = fixture("verify-run");
 		const { verified: _, ...result } = outputSchemas.verify.parse(envelope.result);

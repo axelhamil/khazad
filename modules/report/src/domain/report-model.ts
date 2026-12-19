@@ -24,10 +24,15 @@ export interface ReportFinding {
 	security?: SecurityBand;
 }
 
+export interface ReportPlan {
+	text: string;
+	hiddenLines: number;
+}
+
 export interface ReportStatement {
 	label: string;
 	query: string;
-	planExcerpt?: string;
+	plan?: ReportPlan;
 	verdict?: ReportVerdict;
 }
 

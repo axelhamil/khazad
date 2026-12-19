@@ -11,7 +11,7 @@ export function createPrismaCommand(measurer: QueryMeasurer): Command<Session> {
 	return {
 		name: "prisma",
 		usage:
-			"prisma <snippet.ts> --repo <package dir> [--schema schema.prisma] [--run] [--index DDL]... <explain options>",
+			"prisma <snippet.ts> --repo <package dir> [--schema schema.prisma] [--run] [--index DDL]... [--check-results] <explain options>",
 		summary: "get the SQL the repo's Prisma client really sends (through a driver adapter), then explain or compare it",
 		options: {
 			...measurer.options,
@@ -20,6 +20,7 @@ export function createPrismaCommand(measurer: QueryMeasurer): Command<Session> {
 			run: { type: "boolean" },
 			index: { type: "string", multiple: true },
 			"after-setup": { type: "string", multiple: true },
+			"check-results": { type: "boolean" },
 			"sql-only": { type: "boolean" },
 		},
 		help: [
@@ -34,6 +35,7 @@ export function createPrismaCommand(measurer: QueryMeasurer): Command<Session> {
 			"                  (or a client refusing it) --run is refused; groups repeats (N+1), then explains each distinct",
 			"                  statement with its first params, with its call site (file:line, relative to the working dir)",
 			"  --index DDL     compare each statement with this candidate index instead of a plain explain",
+			"  --check-results with --index: also compare the rows, not only the row count",
 			"  --sql-only      print the emitted SQL and params, no measurement (record mode needs no database)",
 		].join("\n"),
 		run: async (context) => {
