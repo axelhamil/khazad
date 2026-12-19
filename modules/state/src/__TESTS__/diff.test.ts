@@ -73,6 +73,7 @@ function acceptAll(findings: Seen[]): void {
 async function diff(positionals: string[], values: OptionValues = {}) {
 	const context: CommandContext<unknown> = {
 		connect: async () => undefined,
+		databaseUrl: () => "",
 		values: { "state-dir": stateDir, tolerance: "25", ...values },
 		positionals,
 		cwd: dir,

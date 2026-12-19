@@ -12,11 +12,13 @@ export type OptionValues = Record<string, string | boolean | (string | boolean)[
 /**
  * What a command receives: parsed options, positionals, the working directory, a lazy connection, the
  * `Ui` its human text is built with (plain unless stdout is a color terminal) and the `Progress` its long
- * steps report to (silent unless stderr animates).
+ * steps report to (silent unless stderr animates). `databaseUrl` is the URL of that connection whatever set
+ * it, read without connecting: a command never reads `--url` itself, which is one source among others.
  * `TSession` is the session type of the database package, kept generic so this kit depends on no driver.
  */
 export interface CommandContext<TSession> {
 	connect(): Promise<TSession>;
+	databaseUrl(): string;
 	values: OptionValues;
 	positionals: string[];
 	cwd: string;

@@ -418,7 +418,7 @@ Without them, the [MCP server](#any-mcp-client) gives the same measures to any c
 
 Every step lands under `.khazad/autopilot/<run>/`, so `khazad autopilot --resume` continues after each hook, skips what is done and retries what failed. khazad never applies a fix.
 
-**One command.** With `claude` (or `opencode`) on your PATH and the agents installed (`khazad install --harness claude`), `khazad autopilot` asks the agent itself at each hook: it spawns the CLI headless with the installed agent, `khazad` as its only shell command and no tool that writes a file, validates the JSON answer, writes the file and goes on to the report. The progress line shows the query, the hook, the agent and the seconds it has been thinking; the tokens and cost the CLI reported land in `report.md`. A real run on the seeded `users` table, 105 s of agent time in all:
+**One command.** With `claude` (or `opencode`) on your PATH and the agents installed (`khazad install --harness claude`), `khazad autopilot` asks the agent itself at each hook: it spawns the CLI headless with the installed agent, the measuring commands of `khazad` as its only shell commands, on the database of the run only, and no tool that writes a file, validates the JSON answer, writes the file and goes on to the report. The progress line shows the query, the hook, the agent and the seconds it has been thinking; the tokens and cost the CLI reported land in `report.md`. A real run on the seeded `users` table, 105 s of agent time in all:
 
 ```text
 $ khazad autopilot --top 3 --agent claude --model sonnet
@@ -462,7 +462,7 @@ On Codex the same loop is the `$khazad-autopilot` skill; on OpenCode, the `/khaz
 
 ## Safety
 
-- **Rollback only.** Every unit of work is `BEGIN ... ROLLBACK` on one reserved connection: seeds, candidate indexes and `--write` queries all vanish.
+- **Rollback only.** Every unit of work is `BEGIN ... ROLLBACK` on one reserved connection: seeds, candidate indexes and `--write` queries all vanish. Without `--write`, the transaction is read only when your query runs, candidate index or not.
 - **Local only.** Production, staging and cloud hosts are refused, with no override flag. A local URL can hide a tunnel, so the server is checked too: a standby, a server with a replica attached, Amazon RDS, Google Cloud SQL, Azure and Neon are refused. A tunnel to a self-hosted server cannot be recognized: never give khazad one.
 - **Writes run for real.** Then they are rolled back: no row changes, but sequence values, dead tuples, WAL and what a trigger does outside the database stay, and row locks are held meanwhile. Use a disposable copy.
 - **Honest limits.** khazad guards against accidents in good faith SQL and ORM code, not adversarial input. Some effects survive a rollback by PostgreSQL design (`ANALYZE` statistics, sequences, `dblink_exec`). [SECURITY.md](SECURITY.md) lists what is and is not guaranteed.

@@ -10,6 +10,7 @@ import type { Progress } from "@packages/tui/progress";
 import type { AgentCli, AgentReply } from "../application/ports/agent-cli.port.ts";
 import type { AgentHooks } from "../application/ports/agent-hooks.port.ts";
 import { analysisPrompt, answerJson, verdictPrompt } from "../domain/agent-request.ts";
+import { changesOrLocks } from "../domain/statement-pick.ts";
 import { appendAgentCall, type RunDir } from "../infrastructure/run-files.ts";
 
 export interface HookContext {
@@ -76,6 +77,7 @@ async function ask<T>(context: HookContext, cli: AgentCli, query: HookQuery, req
 	const reply = await cli.ask({
 		agent: request.agent,
 		prompt: request.prompt,
+		writes: changesOrLocks(query.query),
 		onTick: (seconds) => context.progress.step(`${request.hook}: ${cli.name} ${request.agent}, ${seconds}s`),
 	});
 	const parsed = request.parse(answerJson(reply.text));

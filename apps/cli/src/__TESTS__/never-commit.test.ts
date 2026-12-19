@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isObject } from "@packages/kit/values";
@@ -57,6 +57,70 @@ describe("user SQL never commits", () => {
 
 			await expect(explainWithSetups(setup)).rejects.toThrow(/transaction control/);
 			expect(await tableExists("leak_cr")).toBe(false);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a Drizzle whose transactions cannot become savepoints is refused before the snippet runs",
+		async () => {
+			const library = join(scratch, "node_modules", "drizzle-orm");
+			const ran = join(scratch, "snippet-ran");
+			const snippet = setupFile(
+				"transaction.ts",
+				`export default async ({ db }) => { await Bun.write("${ran}", ""); await db.transaction(async () => undefined); };\n`,
+			);
+
+			mkdirSync(library, { recursive: true });
+			setupFile("package.json", '{"name":"app","dependencies":{"drizzle-orm":"0.0.1"}}');
+			writeFileSync(
+				join(library, "package.json"),
+				'{"name":"drizzle-orm","version":"0.0.1","type":"module","exports":{".":"./index.js","./pg-core":"./index.js","./bun-sql":"./bun-sql.js"}}',
+			);
+			writeFileSync(join(library, "index.js"), "export const version = 1;\n");
+			writeFileSync(
+				join(library, "bun-sql.js"),
+				"export const drizzle = ({ client }) => ({ transaction: async (work) => { await client.unsafe('CREATE TABLE leak_no_savepoint(id int)'); await work(); await client.unsafe('COMMIT'); } });\n",
+			);
+
+			await expect(
+				runCommand(drizzleCommand, ["--url", url13, snippet, "--run", "--repo", scratch], scratch),
+			).rejects.toThrow(/savepoint/);
+			expect(existsSync(ran)).toBe(false);
+			expect(await tableExists("leak_no_savepoint")).toBe(false);
+		},
+		TIMEOUT,
+	);
+
+	test(
+		"a --run snippet goes to the database of the config, not to DATABASE_URL",
+		async () => {
+			const project = mkdtempSync(join(tmpdir(), "khazad-config-run-"));
+			const snippet = setupFile(
+				"which.ts",
+				"export default async ({ db, orm }) => { await db.execute(orm.sql`SELECT 1 / (current_database() = 'khazad_test')::int`); };\n",
+			);
+			const previous = process.env.DATABASE_URL;
+
+			mkdirSync(join(project, ".git"));
+			writeFileSync(
+				join(project, "khazad.config.ts"),
+				`export default { schemaVersion: 1, database: { url: ${JSON.stringify(url13)} } };\n`,
+			);
+			process.env.DATABASE_URL = url13.replace(/\/khazad_test$/, "/postgres");
+
+			try {
+				const printed = await runCommand(
+					drizzleCommand,
+					[snippet, "--run", "--runs", "1", "--repo", join(FIXTURES, "drizzle-app"), "--json"],
+					project,
+				);
+
+				expect(printed).toContain("current_database");
+			} finally {
+				if (previous === undefined) delete process.env.DATABASE_URL;
+				else process.env.DATABASE_URL = previous;
+			}
 		},
 		TIMEOUT,
 	);

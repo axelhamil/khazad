@@ -44,12 +44,12 @@ Tests need Docker in `khazad`, `@apps/mcp`, `@modules/migration-lint` and `bench
 ## Never break
 
 - Local databases only: the URL guard, then the check of the server right after connecting (a local URL can hide a tunnel). No override flag, by design: never add one.
-- Every unit of work is `BEGIN [READ ONLY] ... ROLLBACK` on one reserved connection. khazad never commits; only test and bench fixtures do, in databases they created.
+- Every unit of work is `BEGIN [READ ONLY] ... ROLLBACK` on one reserved connection. khazad never commits; only test and bench fixtures do, in databases they created. Without `--write` the user's query runs read only, also after a setup or a candidate index needed write mode.
 - User SQL goes one statement per extended-protocol query, so the server refuses a second command the guard missed.
 - No load loops: khazad measures a few runs, it never stresses a server.
 - khazad guards against accidents in good-faith SQL and ORM code, not against adversarial input. `SECURITY.md` lists what is guaranteed and what is not: a change that weakens a guarantee updates it, `--help` and the agent prompts in the same commit.
 - No runtime dependency (Bun.SQL is the driver). Exceptions: Zod in `@packages/contract`, `@packages/agents` and `apps/mcp`; the MCP SDK in `apps/mcp`.
-- No version, tag, `CHANGELOG.md` edit or `npm publish` by hand: release-please and `release.yml` own them (`RELEASING.md`).
+- No version, tag, `CHANGELOG.md` edit or `npm publish` by hand: release-please and `release.yml` own them (`RELEASING.md`), the khazad version `plugins/khazad-mcp` runs included.
 
 ## Boundaries that surprise
 

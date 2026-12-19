@@ -598,3 +598,26 @@ describe("a verified write leaves nothing behind", () => {
 		TIMEOUT,
 	);
 });
+
+describe("a read stays read only in the hypothetical pass", () => {
+	test(
+		"a candidate that writes while hypopg plans it is refused, and nothing persists",
+		async () => {
+			await commitSql(
+				url,
+				"CREATE SEQUENCE planned_leaks; CREATE FUNCTION write_when_planned() RETURNS int LANGUAGE plpgsql IMMUTABLE AS $$ BEGIN RETURN nextval('planned_leaks'); END $$;",
+			);
+
+			const before = await databaseContent(url);
+			const candidate = sqlFile("planned.sql", "SELECT id FROM orders WHERE id = write_when_planned()");
+			const args = ["--url", url, "--runs", "1", "-e", "SELECT id FROM orders WHERE id = 1", "--after-file", candidate];
+
+			await expect(runJson(compareCommand, [...args, "--index", "CREATE INDEX ON orders (id)"])).rejects.toThrow(
+				/read-only transaction/,
+			);
+
+			expect(await databaseContent(url)).toEqual(before);
+		},
+		TIMEOUT,
+	);
+});

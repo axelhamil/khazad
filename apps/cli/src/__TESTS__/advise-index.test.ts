@@ -355,6 +355,7 @@ describe("index measurer and catalog on the reserved connection", () => {
 
 				const context = {
 					connect: async () => session,
+					databaseUrl: () => withHypopg,
 					values: { runs: "5" },
 					positionals: [],
 					cwd: FIXTURES,

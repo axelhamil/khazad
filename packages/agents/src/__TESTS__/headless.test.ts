@@ -54,8 +54,14 @@ describe("headless command", () => {
 		expect(argv.join(" ")).not.toMatch(/Write|Edit|WebFetch|bypass/);
 	});
 
-	test("opencode runs standalone with every shell command but khazad and every edit denied", () => {
-		const { argv, env } = headlessCommand({ cli: "opencode", agent: "sql-optimizer", prompt: "analyze", readDirs: [] });
+	test("opencode denies everything, then allows khazad, reads in the project and the state directory", () => {
+		const { argv, env } = headlessCommand({
+			cli: "opencode",
+			agent: "sql-optimizer",
+			prompt: "analyze",
+			readDirs: ["/repo/.khazad"],
+			shell: "/repo/.khazad/agent/shell/bash",
+		});
 		const config = JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? "{}");
 
 		expect(argv).toEqual([
@@ -68,14 +74,18 @@ describe("headless command", () => {
 			"json",
 			"analyze",
 		]);
-		expect(config.permissions).toEqual([
-			{ action: "shell", resource: "*", effect: "deny" },
+		expect(config.permissions[0]).toEqual({ action: "*", resource: "*", effect: "deny" });
+		expect(config.permissions.slice(1)).toEqual([
+			{ action: "read", resource: "*", effect: "allow" },
+			{ action: "read", resource: "*.env", effect: "deny" },
+			{ action: "read", resource: "*.env.*", effect: "deny" },
+			{ action: "glob", resource: "*", effect: "allow" },
+			{ action: "grep", resource: "*", effect: "allow" },
+			{ action: "external_directory", resource: "/repo/.khazad/*", effect: "allow" },
 			{ action: "shell", resource: "khazad *", effect: "allow" },
-			{ action: "edit", resource: "*", effect: "deny" },
-			{ action: "webfetch", resource: "*", effect: "deny" },
-			{ action: "websearch", resource: "*", effect: "deny" },
-			{ action: "subagent", resource: "*", effect: "deny" },
 		]);
+		expect(config.agents).toEqual({ "sql-optimizer": { permissions: config.permissions } });
+		expect(config.shell).toBe("/repo/.khazad/agent/shell/bash");
 	});
 
 	test("opencode takes the model as given", () => {

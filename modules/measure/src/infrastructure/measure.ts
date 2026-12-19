@@ -72,9 +72,14 @@ export async function withPreparedCatalog<T>(
 	return session.transaction(changesCatalog(changes) ? "write" : "read", async (tx) => {
 		await runSetups(tx, changes.setups);
 		await analyzeTables(tx, changes.analyzeTables);
+		await endWrites(tx);
 
 		return work(tx);
 	});
+}
+
+export async function endWrites(tx: Tx): Promise<void> {
+	await tx.rows("SET TRANSACTION READ ONLY");
 }
 
 async function measureInTransaction(tx: Tx, capabilities: Capabilities, input: MeasureInput): Promise<Measurement> {
@@ -133,6 +138,8 @@ async function prepareCatalog(tx: Tx, input: MeasureInput): Promise<NewIndex[]> 
 	await tx.rows(`SET LOCAL plan_cache_mode = ${input.mode === "generic" ? "force_generic_plan" : "force_custom_plan"}`);
 
 	if (input.query.effect === "write") await checkConstraintsNow(tx, input.setups);
+
+	if (!input.write) await endWrites(tx);
 
 	return created;
 }

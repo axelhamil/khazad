@@ -54,6 +54,7 @@ async function measuredCost(tx: Tx, ddl: string): Promise<WriteCost> {
 	const target = await writeTarget(tx, ddl);
 
 	await tx.rows(`ROLLBACK TO SAVEPOINT ${SAVEPOINT}`);
+	await silenceTriggers(tx, target.table);
 
 	const without = await writeSamples(tx, target);
 
@@ -79,6 +80,9 @@ async function writeTarget(tx: Tx, ddl: string): Promise<WriteTarget> {
 
 	const table = str(row, "table_name");
 	const key = optStr(row, "key_column");
+
+	await silenceTriggers(tx, table);
+
 	const [count] = await tx.rows(`SELECT count(*)::float8 AS n FROM (SELECT 1 FROM ${table} LIMIT ${SAMPLE_ROWS}) s`);
 
 	return {
@@ -86,6 +90,11 @@ async function writeTarget(tx: Tx, ddl: string): Promise<WriteTarget> {
 		update: key === undefined ? undefined : await otherValueUpdate(tx, table, quoteIdentifier(key)),
 		rows: count ? num(count, "n") : 0,
 	};
+}
+
+async function silenceTriggers(tx: Tx, table: string): Promise<void> {
+	await tx.attempt("SET LOCAL session_replication_role = replica");
+	await tx.rows(`ALTER TABLE ${table} DISABLE TRIGGER USER`);
 }
 
 function sampleOf(table: string): string {

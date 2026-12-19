@@ -69,7 +69,7 @@ Neither plugin starts the [MCP server](mcp.md) by default. The agents already me
   { "plugins": [{ "package": "khazad@latest", "options": { "mcp": true } }] }
   ```
 
-- Claude Code: a second plugin of the same marketplace, `claude plugin install khazad-mcp@khazad`. It runs `bunx khazad mcp`, read only. For writes, declare the server yourself instead, see [writes](mcp.md#writes).
+- Claude Code: a second plugin of the same marketplace, `claude plugin install khazad-mcp@khazad`. It runs `bunx khazad@<plugin version> mcp`, read only, never a khazad the project holds. For writes, declare the server yourself instead, see [writes](mcp.md#writes).
 
 ## What still needs `khazad install`
 

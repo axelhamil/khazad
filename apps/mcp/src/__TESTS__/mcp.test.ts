@@ -152,6 +152,35 @@ describe("khazad mcp over stdio", () => {
 	);
 
 	test(
+		"a rewrite that writes through a function is refused by a read only server, index built or not",
+		async () => {
+			await commitSql(
+				url,
+				"CREATE SEQUENCE mcp_leaks; CREATE FUNCTION mcp_write() RETURNS bigint LANGUAGE sql VOLATILE AS $$ SELECT nextval('mcp_leaks') $$;",
+			);
+
+			const before = await databaseContent(url);
+			const client = await connect(url);
+			const rewrite = { sql: QUERY, candidateSql: "SELECT mcp_write()", runs: 2 };
+			const runs = [
+				await call(client, "compare", rewrite),
+				await call(client, "compare", { ...rewrite, indexes: [INDEX] }),
+				await call(client, "verify", { ...rewrite, indexes: [INDEX] }),
+			];
+
+			await client.close();
+
+			for (const { isError, envelope } of runs) {
+				expect(isError).toBe(true);
+				expect(envelope.error?.message).toContain("read-only transaction");
+			}
+
+			expect(await databaseContent(url)).toEqual(before);
+		},
+		TIMEOUT,
+	);
+
+	test(
 		"a managed server behind a local URL is refused by every tool that connects, writes allowed or not",
 		async () => {
 			const managed = new URL(url);

@@ -5,6 +5,8 @@ const GENERATED = "tools/agents/generated";
 const PLUGIN_DIR = ".claude-plugin";
 
 const SHIM = "bin/khazad";
+const MCP_PLUGIN = `plugins/khazad-mcp/${PLUGIN_DIR}/plugin.json`;
+const MCP_RELEASE = /"khazad@([^"]+)"/;
 const SHIM_RELEASE = /^release=(\S+) # x-release-please-version$/m;
 
 interface Plugin {
@@ -21,8 +23,9 @@ interface Marketplace {
 /**
  * Problems of the Claude Code plugin manifests under `root/.claude-plugin/`: `[]` when the
  * `agents` and `commands` paths of `plugin.json` exist and are exactly the generated Claude Code
- * adapters of `tools/agents/generated/`, its `version` and the npm release `bin/khazad` runs are the
- * version of the root `package.json` (so the plugin never calls another khazad), and the `marketplace.json` entry points at this plugin at
+ * adapters of `tools/agents/generated/`, its `version` and the npm releases `bin/khazad` and the MCP plugin
+ * run are the version of the root `package.json` (so no plugin calls another khazad, such as the one a project
+ * holds in `node_modules`, which an unpinned `bunx khazad` prefers), and the `marketplace.json` entry points at this plugin at
  * the repository root, every other entry at a folder holding a plugin of its name. `check:agents` fails on any entry.
  */
 export function pluginProblems(root: string): string[] {
@@ -70,12 +73,19 @@ function versionProblems(root: string, pluginVersion: string): string[] {
 
 	if (typeof expected === "string") return [expected];
 
-	const release = SHIM_RELEASE.exec(readFileSync(join(root, SHIM), "utf8"))?.[1];
-	const found = { [`${PLUGIN_DIR}/plugin.json`]: pluginVersion, [SHIM]: release };
+	const found = {
+		[`${PLUGIN_DIR}/plugin.json`]: pluginVersion,
+		[SHIM]: pinnedRelease(join(root, SHIM), SHIM_RELEASE),
+		[MCP_PLUGIN]: pinnedRelease(join(root, MCP_PLUGIN), MCP_RELEASE),
+	};
 
 	return Object.entries(found)
 		.filter(([, version]) => version !== expected.version)
 		.map(([path, version]) => `${path}: version ${version ?? "not found"}, package.json has ${expected.version}`);
+}
+
+function pinnedRelease(path: string, pattern: RegExp): string | undefined {
+	return existsSync(path) ? pattern.exec(readFileSync(path, "utf8"))?.[1] : undefined;
 }
 
 function pathProblems(root: string, listed: string[], generatedDir: string): string[] {

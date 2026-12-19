@@ -153,7 +153,10 @@ async function runMode(
 function installSavepointTransactions(db: unknown, repo: RepoDrizzle, internal: { active: boolean }): void {
 	const run = isObject(db) ? internalRunner(db, repo.orm, internal) : undefined;
 
-	if (!isObject(db) || !run) return;
+	if (!isObject(db) || !run)
+		throw new KhazadError(
+			`drizzle-orm ${repo.version} gives khazad no db.execute or sql.raw to turn db.transaction into a savepoint, so the snippet could commit: nothing ran. Measure its SQL without --run.`,
+		);
 
 	Reflect.set(db, "transaction", savepointTransaction(db, run, repo.orm.TransactionRollbackError));
 }

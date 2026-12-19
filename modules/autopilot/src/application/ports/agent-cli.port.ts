@@ -3,6 +3,7 @@ import type { HeadlessAgent, HeadlessUsage } from "@packages/agents/headless";
 export interface AgentQuestion {
 	agent: HeadlessAgent;
 	prompt: string;
+	writes: boolean;
 	onTick(seconds: number): void;
 }
 
