@@ -2,6 +2,8 @@ name: Dependabot merge
 
 # Minor and patch updates merge themselves once the required checks of dev are green; a major waits for a person.
 # Security updates are opened against main, which only receives releases: they are moved to dev first.
+# A tooling update that changes the output of the formatter or the linter gets its fixes pushed on the pull request,
+# so it never waits for a person over something `pnpm fix` repairs.
 on:
   pull_request:
     types: [opened, reopened, synchronize]
@@ -39,3 +41,105 @@ jobs:
       - name: Merge when the checks are green
         if: steps.update.outputs.update-type == 'version-update:semver-minor' || steps.update.outputs.update-type == 'version-update:semver-patch'
         run: gh pr merge "$PR" --auto --squash
+
+  # Runs the updated tools without any secret: only the patch they produce leaves this job.
+  fix:
+    name: Autofix
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # migrate moves the schema of biome.json to the installed version; check --write is `pnpm fix`.
+      # An error check cannot fix stays for the Checks job to report.
+      - run: pnpm exec biome migrate --write
+
+      - run: pnpm exec biome check --write . || true
+
+      - id: diff
+        run: |
+          git diff --binary > "$RUNNER_TEMP/autofix.patch"
+          if [ -s "$RUNNER_TEMP/autofix.patch" ]; then
+            git diff --stat
+            echo changed=true >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.diff.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: autofix
+          path: ${{ runner.temp }}/autofix.patch
+          retention-days: 1
+
+  # Never runs code of the pull request: it applies the patch and commits it through the API, which signs it.
+  # The App token makes the checks run again; [dependabot skip] lets Dependabot keep rebasing, and the next run
+  # finds nothing left to fix.
+  push:
+    name: Push the autofix
+    needs: fix
+    if: needs.fix.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - id: bot
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          # A run Dependabot triggers only reads the Dependabot secrets: both live there too.
+          client-id: ${{ secrets.BOT_CLIENT_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+          permission-contents: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: autofix
+          path: ${{ runner.temp }}
+
+      - name: Commit the fixes on the pull request
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git apply "$RUNNER_TEMP/autofix.patch"
+          files=$(git diff --name-only)
+          if grep -q '^\.github/' <<<"$files"; then
+            echo "::error::The autofix touches .github/, a formatter never should"
+            exit 1
+          fi
+
+          additions=$(git diff --name-only --diff-filter=d | while read -r file; do
+            jq -n --arg path "$file" --arg contents "$(base64 -w0 "$file")" '{path: $path, contents: $contents}'
+          done | jq -s .)
+          deletions=$(git diff --name-only --diff-filter=D | jq -R '{path: .}' | jq -s .)
+
+          jq -n \
+            --arg repo "$REPO" --arg branch "$BRANCH" --arg head "$HEAD_SHA" \
+            --argjson additions "$additions" --argjson deletions "$deletions" \
+            '{
+              query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+              variables: { input: {
+                branch: { repositoryNameWithOwner: $repo, branchName: $branch },
+                expectedHeadOid: $head,
+                message: { headline: "style: apply the fixes of the updated tooling", body: "[dependabot skip]" },
+                fileChanges: { additions: $additions, deletions: $deletions }
+              } }
+            }' | gh api graphql --input -
