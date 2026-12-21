@@ -11,8 +11,7 @@ import { type Environment, onPath } from "../infrastructure/agent-process.ts";
 export const AGENT_OPTIONS = ["auto", "claude", "codex", "opencode", "none"] as const;
 
 export type AgentChoice =
-	| { cli: HeadlessCli; agentFiles: Record<HeadlessAgent, string> }
-	| { cli: null; reason: string };
+	{ cli: HeadlessCli; agentFiles: Record<HeadlessAgent, string> } | { cli: null; reason: string };
 
 export interface AgentLookup {
 	env: Environment;
