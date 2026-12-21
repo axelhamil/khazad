@@ -33,6 +33,7 @@ npx release-please release-pr --dry-run --token "$(gh auth token)" --repo-url ax
 - Releases are immutable: a published tag never moves, a mistake is fixed by the next version.
 - GitHub reads `.github/dependabot.yml` on `main`: a change there waits for the next release.
 - Updates merged by Dependabot join the release pull request at the daily run of `release.yml`, or at the next push to `dev`. An update of a shipped dependency is a `fix`, so it raises the version; tooling and CI updates do not, the package is the same without them.
+- A Dependabot update that changes the output of Biome gets `biome migrate --write` and `pnpm fix` pushed on its pull request by the release App (`.github/workflows/dependabot.yml`), so it still merges itself. The App key has to be in the Dependabot secrets too (`BOT_CLIENT_ID`, `BOT_PRIVATE_KEY`): a run Dependabot triggers reads no Actions secret.
 
 ## Publishing to npm
 
