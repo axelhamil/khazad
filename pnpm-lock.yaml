@@ -176,8 +176,8 @@ importers:
         specifier: ^21.3.0
         version: 21.3.0
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       dependency-cruiser:
         specifier: ^18.9.1
         version: 18.9.1
@@ -185,17 +185,17 @@ importers:
         specifier: ^9.1.7
         version: 9.1.7
       jscpd:
-        specifier: ^5.4.3
-        version: 5.4.3
+        specifier: ^5.4.4
+        version: 5.4.4
       knip:
-        specifier: ^6.56.0
-        version: 6.56.0
+        specifier: ^6.57.0
+        version: 6.57.0
       lint-staged:
-        specifier: ^17.7.0
-        version: 17.7.0
+        specifier: ^17.7.1
+        version: 17.7.1
       turbo:
-        specifier: ^2.11.14
-        version: 2.11.14
+        specifier: ^2.11.17
+        version: 2.11.17
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -258,8 +258,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -295,8 +295,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -311,8 +311,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -339,8 +339,8 @@ importers:
         specifier: workspace:*
         version: link:../packages/typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -361,8 +361,8 @@ importers:
         specifier: workspace:*
         version: link:../packages/typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       '@typescript/typescript6':
         specifier: ^6.0.2
         version: 6.0.2
@@ -392,8 +392,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -417,8 +417,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -442,8 +442,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -467,8 +467,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -492,8 +492,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -520,8 +520,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -545,8 +545,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -567,8 +567,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -592,8 +592,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       '@typescript/typescript6':
         specifier: ^6.0.2
         version: 6.0.2
@@ -617,8 +617,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -642,8 +642,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -661,8 +661,8 @@ importers:
         specifier: workspace:*
         version: link:../typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -680,8 +680,8 @@ importers:
         specifier: workspace:*
         version: link:../typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
@@ -699,8 +699,8 @@ importers:
         specifier: workspace:*
         version: link:../typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -718,8 +718,8 @@ importers:
         specifier: workspace:*
         version: link:../typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -734,8 +734,8 @@ importers:
         specifier: workspace:*
         version: link:../typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -746,8 +746,8 @@ importers:
         specifier: workspace:*
         version: link:../typescript-config
       '@types/bun':
-        specifier: ^1.4.4
-        version: 1.4.5
+        specifier: ^1.5.0
+        version: 1.5.0
       typescript:
         specifier: ^7.1.0
         version: 7.1.2
@@ -1189,41 +1189,41 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
-  '@turbo/darwin-64@2.11.14':
-    resolution: {integrity: sha512-ti7YYdhZf2RemBVwDAl1fp3GfpnmSX/mT6tfMzAroFhg6r/b4fB+bTUGLCH8sHDe4Bg2uy91mM4ASsrc84NDRg==}
+  '@turbo/darwin-64@2.11.17':
+    resolution: {integrity: sha512-MpAFeWLH3DSXtT/N47Ix8LceqMuFXiPc9PBkRSu7vcx+0rUcQwzWP0SOfhxeceKxcoyT15H4LTxKb8JCwtrE8Q==}
     cpu: [x64]
     os: [darwin]
 
-  '@turbo/darwin-arm64@2.11.14':
-    resolution: {integrity: sha512-4kT3JrXkyn9DHvBmwkFJBxN1uz83cXoHl/JSlwyi2QADpVhb63Wj8ItRFNssOQcIl5siU44EL0eiXz7JIBQrng==}
+  '@turbo/darwin-arm64@2.11.17':
+    resolution: {integrity: sha512-vlLEfRblrxKhhe+V2GjogzaLK0r1KmHljcnll+ZPtfJ8Ywt9RANhey1i7P6wFgxU30My0MBW2Ud+aYiyXe0Gig==}
     cpu: [arm64]
     os: [darwin]
 
-  '@turbo/linux-64@2.11.14':
-    resolution: {integrity: sha512-AqmDeAQy8w4ABe4PQ9letFbE6OW/2VZu+O6yG9mxTPoXtc4kMR3sG6k4oJnzrt01bc7S5csVgxL80zqbp8NMOA==}
+  '@turbo/linux-64@2.11.17':
+    resolution: {integrity: sha512-5mMPoTqd0t/ysG/C8MwVzGtYvEd6D5X7TfUfLho7sgHwVkpo4qZCuK2xvkpA03dr54yVSDS0PDqdiR8eDylEaA==}
     cpu: [x64]
     os: [android, linux]
 
-  '@turbo/linux-arm64@2.11.14':
-    resolution: {integrity: sha512-iOWbqKASlqtE0hvOAgvdxZkAeC/oeZIzkGNpwjXFHZh+VpGo83PkB5e+LHY04f0/0xxOfCTD75fQ4QCKjGk6Mw==}
+  '@turbo/linux-arm64@2.11.17':
+    resolution: {integrity: sha512-Zn6KWvQHJXdhionK/dshA7AQSdu6x/vwpG2COXWJo6za3b93bHVYJnHilKbGtTuom+X1qMtmyySC2iLnKtW/Lw==}
     cpu: [arm64]
     os: [android, linux]
 
-  '@turbo/windows-64@2.11.14':
-    resolution: {integrity: sha512-Yg1b0RZLzcahJiaJKkYdPkFzZjrNBoffe+3moSXsXlHQQD5SW7hrn6xLhwtRdUCjK3wmQbaM9Dt/vKoNun2O5Q==}
+  '@turbo/windows-64@2.11.17':
+    resolution: {integrity: sha512-KMDGd+pWezbzjY8u7ThpDTUdAjMq0joj+SlfjgFCiMTf0vuQgvFE1YEd4vQydeHWYao7MZrvYIf2fJMrkA9IUw==}
     cpu: [x64]
     os: [win32]
 
-  '@turbo/windows-arm64@2.11.14':
-    resolution: {integrity: sha512-jPN+YTn5XkP7OY8Wh2qhdbF4XuBCFjIJDAwse2Vp3hHVCxGnosnKYr4bf7Mm1qECxWdeipFObb9WMhA3fvhEAA==}
+  '@turbo/windows-arm64@2.11.17':
+    resolution: {integrity: sha512-5/uqWt1QcGV9uMcIhAwVmr3iN4KiQNV6a16+MgXjl77Qqcg+guwerDfwvWoJ6vqEIz3oY6srD+NLbUWSNcGScQ==}
     cpu: [arm64]
     os: [win32]
 
   '@tybys/wasm-util@0.10.5':
     resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
 
-  '@types/bun@1.4.5':
-    resolution: {integrity: sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q==}
+  '@types/bun@1.5.0':
+    resolution: {integrity: sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ==}
 
   '@types/node@26.6.11':
     resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
@@ -1401,8 +1401,8 @@ packages:
     resolution: {integrity: sha512-h8QG03KSAympQnbZe0k5h/mnQCCkoKO9rVQ0L+F99+NNTV4vm18Lq70WwIKE0aLN3mM1EUf42l960bl6Dd0jOw==}
     engines: {node: '>=22'}
 
-  bun-types@1.4.5:
-    resolution: {integrity: sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg==}
+  bun-types@1.5.0:
+    resolution: {integrity: sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w==}
 
   callsites@3.1.0:
     resolution: {integrity: sha512-P8BjAsXvZS+VIDUI11hHCQEv74YT67YUi5JJFNWIqL235sBmjX4+qx9Muvls5ivyNENctx46xQLQ3aTuE7ssaQ==}
@@ -1527,8 +1527,8 @@ packages:
     resolution: {integrity: sha512-1pgFdhK3J2LeM+dVf2Pd424yHx2ou338lC0ErNP2hPx4j8eW1Sp0XqSjNxtk6Tc4Kr5wlWtSvz8cn2yb7/SG/w==}
     engines: {node: '>=20'}
 
-  globster@1.0.1:
-    resolution: {integrity: sha512-vQKXkjX2W/gG5tm4ONpQTQe/7kDnij4Zb7M+QD7px80jVo9xZLwep2jz3UuYvY18WrsJkzKPGafp1nvwshe/0w==}
+  globster@1.0.2:
+    resolution: {integrity: sha512-v8H9jN8c5LfRsefPOHfLctPjjH1+HpsdF+p0GrhuCC7Nnk/Ha51m1+xto9oB172tWyVyQB/1AzucWwVXW7FTwA==}
     engines: {node: ^20.19.0 || >=22.12.0}
 
   graceful-fs@4.2.12:
@@ -1603,52 +1603,52 @@ packages:
     resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
     hasBin: true
 
-  jscpd-darwin-arm64@5.4.3:
-    resolution: {integrity: sha512-2Zu6FrML6exhznj4hryUrnfVRM6dmfH0N7nldeY09cs7fA2TRQD+xzo5wA7SIqzhRDaUo0CBPBNVJz/XFmUEbg==}
+  jscpd-darwin-arm64@5.4.4:
+    resolution: {integrity: sha512-RoMU+VZlAUx5edP1k4FPyrC7vEmFF577b2kcyCUAG+lr9ZY4VAezCdH+17H4Ct4m9nieCX2R5kcC39csdmEtrg==}
     cpu: [arm64]
     os: [darwin]
 
-  jscpd-darwin-x64@5.4.3:
-    resolution: {integrity: sha512-Y4KykQqxMtVEV3pdjtfYbzONCmLOEgAyX8d2fUbwLW+uH/IZqUVCIwB3LrgCVv4Y+b/7mbOsdrGuIragTGpC/Q==}
+  jscpd-darwin-x64@5.4.4:
+    resolution: {integrity: sha512-jOTs2AbWigMeqobAFGTv8WBG3lOWfc1OFVbC9rJBCdCIrya/FCURnXESWpSYLAqz2ubATi1MlATma3Jrya9aCg==}
     cpu: [x64]
     os: [darwin]
 
-  jscpd-linux-arm64-gnu@5.4.3:
-    resolution: {integrity: sha512-08d2DKt9BELglfZj0ZfhEs7I4gxiAk9Iflgjnsd0z4pB1OjWA4+DGDbfWmGOf6W2sVMDpwkVoa5Q5DWaOMPyoA==}
+  jscpd-linux-arm64-gnu@5.4.4:
+    resolution: {integrity: sha512-KS2yv5NGBFD+WexnigQmQss0+OheEIlmx4Y1bud6k2dxi4VVSthn79OdQ9Slt9Geb35tLkPSwWktjO0r3O6TzA==}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  jscpd-linux-arm64-musl@5.4.3:
-    resolution: {integrity: sha512-YbgJ7tQzztL441UCKX6UVN6n8zXc7eEwuJ4MHCdFtTf5w6EGpfFDi7+lgBi+MtwampG2k1PoltCYYiRZyPg4/g==}
+  jscpd-linux-arm64-musl@5.4.4:
+    resolution: {integrity: sha512-GH0Wwp5FDFgYSpH+7azf+gUSo7jTBJphywzrQyjljntF/gVHm3VC1T+UU8HqYuWxqCU/qA8d+emMCbHQWsWFvg==}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  jscpd-linux-x64-gnu@5.4.3:
-    resolution: {integrity: sha512-BbL0HypadbjpxNfK/KY4CfpD4sCd2zf9HpFnGwwOjdryjdTG098isft/95BiS/XvZjVT3p6lwLf5ToI97OoqCg==}
+  jscpd-linux-x64-gnu@5.4.4:
+    resolution: {integrity: sha512-xmjIL0RKYi4h0qcQ/A1naEsrQrdbZr1J1koUot9yPYi/HhHcq9P/mON/AmUV+vAS/AwYiLPR5p1PbpE6mHj1Ww==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  jscpd-linux-x64-musl@5.4.3:
-    resolution: {integrity: sha512-0DlkzVDuuZ83JRZMOc4Fd2tBFKIrtXDHkHvxdF6d4HK+b954PZxuKhwBMArg76CtVSOQcuiICd/zxU9HtdT+mg==}
+  jscpd-linux-x64-musl@5.4.4:
+    resolution: {integrity: sha512-JImVFGgw5oPid7SWjbYSdMWdbETwDwd0exKBsn+0xR06GDjT1H8ubYvpAlsA+czs2Xxgsjp5+BMSvBrDa6dtUQ==}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  jscpd-windows-arm64-msvc@5.4.3:
-    resolution: {integrity: sha512-BUD8kCzLyXUomw3vWRDbaBcIPByX6yU3VyqsKSf7/sjzr8y9ZmTRcn0cwmCV2WChrzD5JF4HeQl+hZlb7+s8lg==}
+  jscpd-windows-arm64-msvc@5.4.4:
+    resolution: {integrity: sha512-1TaLnuiVch+VZbZcJs3CjwaHaWvE0kz9AsvamALyPsyd5vWbyzIkdJnyZbguqUPfkEvxU3uaEL02mRznldcJRg==}
     cpu: [arm64]
     os: [win32]
 
-  jscpd-windows-x64-msvc@5.4.3:
-    resolution: {integrity: sha512-qYSVGZE2WP0NNdZU1S8DsfcCDpjwKSExvsUd86c4Vx9eWwZdw1i+V7h/9FWazo3PxEa+FzPLsCD5YjVawaarRA==}
+  jscpd-windows-x64-msvc@5.4.4:
+    resolution: {integrity: sha512-Xb+lZF0JNmSfhh0JPGsYJFG7pIkjc/h0APsIvo24Uq/uIczk2qpPe5xylaq537MY69QQ/mH/yG0/ftyLRsRbtg==}
     cpu: [x64]
     os: [win32]
 
-  jscpd@5.4.3:
-    resolution: {integrity: sha512-2Ult/j407sgAx4Z8kW4nOB3wfGwvtyKyPN9XE+tbvNEP/QemBN8pijKtG6zC+8nfMuIiiWjNcez7VZo5ZjJRtA==}
+  jscpd@5.4.4:
+    resolution: {integrity: sha512-Y4zM3S7/pDoWGT2mxxhy03VAKXvfRtpPZWh8LZdBRmGvd5Vg6NqwRIml9EvrJbcrRR8DrQ3uZe0JqEaRa3JLPw==}
     engines: {node: '>=18'}
     hasBin: true
 
@@ -1667,16 +1667,16 @@ packages:
     resolution: {integrity: sha512-eTIzlVOSUR+JxdDFepEYcBMtZ9Qqdef+rnzWdRZuMbOywu5tO2w2N7rqjoANZ5k9vywhL6Br1VRjUIgTQx4E8w==}
     engines: {node: '>=6'}
 
-  knip@6.56.0:
-    resolution: {integrity: sha512-G4J4elDW07P/LHRQosNL2UZghTN+0sjYYaY0dg8e6+gbqhoddguY0oLv0gz4Eb3oUhX0cHTs2N51AInFqD0Ehg==}
+  knip@6.57.0:
+    resolution: {integrity: sha512-F/cqjUy10RKqdWN241Qx4CGNmifNr+Evk7NKp9fO8dLfTOjVqjfkpzZdzMdvkObHD+wtc1kvjP/HXCT6WLzXog==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
 
   lines-and-columns@1.2.4:
     resolution: {integrity: sha512-7ylylesZQ/PV29jhEDl3Ufjo6ZX7gCqJr5F7PKrqc93v7fzSymt1BpwEU8nAUXs8qzzvqhbjhK5QZg6Mt/HkBg==}
 
-  lint-staged@17.7.0:
-    resolution: {integrity: sha512-Sd6NxkMgy7tSRicpCTSUWxnE6gIdAdaZvHGqo/AVlhkosx5YbN+TGAY5Vz8qMn/4KKTceXRQidrkYd6paMybRw==}
+  lint-staged@17.7.1:
+    resolution: {integrity: sha512-JdwpDBcnWeHQY1XLVQVErxcpt5ty2s0u4gAEQ36n8GuJIa32R6w9FDg6uRJlPHt9jPigKHpM/TQkpWqkTvxj5Q==}
     engines: {node: '>=22.22.1'}
     hasBin: true
 
@@ -1803,9 +1803,9 @@ packages:
     resolution: {integrity: sha512-vavAMRXOgBVNF6nyEEmL3DBK19iRpDcoIwW+swQ+CbGiu7lju6t+JklA1MHweoWtadgt4ISVUsXLyDq34ddcwA==}
     engines: {node: '>=4'}
 
-  strip-json-comments@5.1.0:
-    resolution: {integrity: sha512-ErcwpJBYr8EfX/Br7JauOIGXoRE92w0hVtuS9j92UFgbATxA+WRSIZksSUDzEeItfWB/0QCEprTZT55RSINUHQ==}
-    engines: {node: '>=22'}
+  strip-json-comments@5.0.3:
+    resolution: {integrity: sha512-1tB5mhVo7U+ETBKNf92xT4hrQa3pm0MZ0PQvuDnWgAAGHDsfp4lPSpiS6psrSiet87wyGPh9ft6wmhOMQ0hDiw==}
+    engines: {node: '>=14.16'}
 
   supports-color@7.2.0:
     resolution: {integrity: sha512-qpCAvRl9stuOHveKsn7HncJRvv501qIacKzQlO/+Lwxc9+0q2wLyv4Dfvt80/DPn2pqOBsJdDiogXGR9+OvwRw==}
@@ -1834,8 +1834,8 @@ packages:
   tslib@2.9.1:
     resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
 
-  turbo@2.11.14:
-    resolution: {integrity: sha512-Gbr1JioMrSQDTDOsDiyTslb5SHtmsoG51U9N10umeX/in6wvQL0Ph978WyMR1e4nc6L9j/xPFLdq/wMJRuEHbw==}
+  turbo@2.11.17:
+    resolution: {integrity: sha512-ISA2d/v3zKaj1OCzV+KX6kAzjU44x0+1p6YrP+NYWzxm7L4CoXwxFAJhzpWEsMmTwOs8bFiV8ms8olpu8QTY0w==}
     hasBin: true
 
   typescript@6.0.3:
@@ -2244,22 +2244,22 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
-  '@turbo/darwin-64@2.11.14':
+  '@turbo/darwin-64@2.11.17':
     optional: true
 
-  '@turbo/darwin-arm64@2.11.14':
+  '@turbo/darwin-arm64@2.11.17':
     optional: true
 
-  '@turbo/linux-64@2.11.14':
+  '@turbo/linux-64@2.11.17':
     optional: true
 
-  '@turbo/linux-arm64@2.11.14':
+  '@turbo/linux-arm64@2.11.17':
     optional: true
 
-  '@turbo/windows-64@2.11.14':
+  '@turbo/windows-64@2.11.17':
     optional: true
 
-  '@turbo/windows-arm64@2.11.14':
+  '@turbo/windows-arm64@2.11.17':
     optional: true
 
   '@tybys/wasm-util@0.10.5':
@@ -2267,9 +2267,9 @@ snapshots:
       tslib: 2.9.1
     optional: true
 
-  '@types/bun@1.4.5':
+  '@types/bun@1.5.0':
     dependencies:
-      bun-types: 1.4.5
+      bun-types: 1.5.0
 
   '@types/node@26.6.11':
     dependencies:
@@ -2377,7 +2377,7 @@ snapshots:
 
   argue-cli@3.2.1: {}
 
-  bun-types@1.4.5:
+  bun-types@1.5.0:
     dependencies:
       '@types/node': 26.6.11
       undici-types: 8.14.0
@@ -2513,7 +2513,7 @@ snapshots:
     dependencies:
       ini: 6.0.0
 
-  globster@1.0.1:
+  globster@1.0.2:
     dependencies:
       picomatch: 4.0.7
 
@@ -2567,40 +2567,40 @@ snapshots:
     dependencies:
       argparse: 2.0.1
 
-  jscpd-darwin-arm64@5.4.3:
+  jscpd-darwin-arm64@5.4.4:
     optional: true
 
-  jscpd-darwin-x64@5.4.3:
+  jscpd-darwin-x64@5.4.4:
     optional: true
 
-  jscpd-linux-arm64-gnu@5.4.3:
+  jscpd-linux-arm64-gnu@5.4.4:
     optional: true
 
-  jscpd-linux-arm64-musl@5.4.3:
+  jscpd-linux-arm64-musl@5.4.4:
     optional: true
 
-  jscpd-linux-x64-gnu@5.4.3:
+  jscpd-linux-x64-gnu@5.4.4:
     optional: true
 
-  jscpd-linux-x64-musl@5.4.3:
+  jscpd-linux-x64-musl@5.4.4:
     optional: true
 
-  jscpd-windows-arm64-msvc@5.4.3:
+  jscpd-windows-arm64-msvc@5.4.4:
     optional: true
 
-  jscpd-windows-x64-msvc@5.4.3:
+  jscpd-windows-x64-msvc@5.4.4:
     optional: true
 
-  jscpd@5.4.3:
+  jscpd@5.4.4:
     optionalDependencies:
-      jscpd-darwin-arm64: 5.4.3
-      jscpd-darwin-x64: 5.4.3
-      jscpd-linux-arm64-gnu: 5.4.3
-      jscpd-linux-arm64-musl: 5.4.3
-      jscpd-linux-x64-gnu: 5.4.3
-      jscpd-linux-x64-musl: 5.4.3
-      jscpd-windows-arm64-msvc: 5.4.3
-      jscpd-windows-x64-msvc: 5.4.3
+      jscpd-darwin-arm64: 5.4.4
+      jscpd-darwin-x64: 5.4.4
+      jscpd-linux-arm64-gnu: 5.4.4
+      jscpd-linux-arm64-musl: 5.4.4
+      jscpd-linux-x64-gnu: 5.4.4
+      jscpd-linux-x64-musl: 5.4.4
+      jscpd-windows-arm64-msvc: 5.4.4
+      jscpd-windows-x64-msvc: 5.4.4
 
   json-parse-even-better-errors@2.3.1: {}
 
@@ -2610,17 +2610,17 @@ snapshots:
 
   kleur@3.0.3: {}
 
-  knip@6.56.0:
+  knip@6.57.0:
     dependencies:
       formatly: 0.12.3
       get-tsconfig: 4.14.7
-      globster: 1.0.1
+      globster: 1.0.2
       jiti: 2.7.0
       oxc-parser: 0.162.0
       oxc-resolver: 11.25.0
       picomatch: 4.0.7
       smol-toml: 1.9.1
-      strip-json-comments: 5.1.0
+      strip-json-comments: 5.0.3
       unbash: 6.0.6
       yaml: 2.9.1
     transitivePeerDependencies:
@@ -2628,7 +2628,7 @@ snapshots:
 
   lines-and-columns@1.2.4: {}
 
-  lint-staged@17.7.0:
+  lint-staged@17.7.1:
     dependencies:
       picomatch: 4.0.7
       string-argv: 0.4.0
@@ -2772,7 +2772,7 @@ snapshots:
 
   strip-bom@3.0.0: {}
 
-  strip-json-comments@5.1.0: {}
+  strip-json-comments@5.0.3: {}
 
   supports-color@7.2.0:
     dependencies:
@@ -2800,14 +2800,14 @@ snapshots:
   tslib@2.9.1:
     optional: true
 
-  turbo@2.11.14:
+  turbo@2.11.17:
     optionalDependencies:
-      '@turbo/darwin-64': 2.11.14
-      '@turbo/darwin-arm64': 2.11.14
-      '@turbo/linux-64': 2.11.14
-      '@turbo/linux-arm64': 2.11.14
-      '@turbo/windows-64': 2.11.14
-      '@turbo/windows-arm64': 2.11.14
+      '@turbo/darwin-64': 2.11.17
+      '@turbo/darwin-arm64': 2.11.17
+      '@turbo/linux-64': 2.11.17
+      '@turbo/linux-arm64': 2.11.17
+      '@turbo/windows-64': 2.11.17
+      '@turbo/windows-arm64': 2.11.17
 
   typescript@6.0.3: {}
 
