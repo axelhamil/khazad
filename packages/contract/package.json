@@ -27,7 +27,7 @@
 	},
 	"devDependencies": {
 		"@packages/typescript-config": "workspace:*",
-		"@types/bun": "^1.4.4",
+		"@types/bun": "^1.5.0",
 		"ajv": "^8.20.0",
 		"typescript": "^7.1.0"
 	}
